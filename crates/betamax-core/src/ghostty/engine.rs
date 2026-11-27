@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Instant;
 
 use libghostty_vt::color::PaletteIndex;
 use libghostty_vt::effect::{
@@ -145,6 +146,11 @@ pub struct GhosttySession {
     title_capture: Rc<TitleCapture>,
     /// Frame left on screen by the current synchronized update.
     render_hold: Rc<RenderHold>,
+    /// Clock for kitty image animations, which libghostty-vt plays only when ticked.
+    animation_clock: Instant,
+    /// When the next kitty animation frame is due on `animation_clock`, in milliseconds, or
+    /// `None` when nothing was playing at the last tick.
+    next_animation_frame: Option<u64>,
     mouse: MouseInput,
     cell_size: (u32, u32),
     /// Grid and canvas at the start, which later canvases are measured from.
@@ -248,6 +254,8 @@ impl GhosttySession {
             renderer,
             title_capture,
             render_hold,
+            animation_clock: Instant::now(),
+            next_animation_frame: None,
             cell_size: (cell_width, cell_height),
             inline_images: InlineImages::new(Extent {
                 width: cell_width,
@@ -293,10 +301,10 @@ impl TerminalSession for GhosttySession {
                 tracing::trace!("capturing the frame left by a synchronized update");
                 frame?
             }
-            _ => self
-                .renderer
-                .borrow_mut()
-                .render(&self.terminal, cursor_visible)?,
+            _ => {
+                self.tick_animations();
+                self.render_screen(cursor_visible)?
+            }
         };
         tracing::trace!(
             width = frame.width,
@@ -387,6 +395,10 @@ impl TerminalSession for GhosttySession {
         self.terminal.mode(Mode::SYNC_OUTPUT).unwrap_or(false)
     }
 
+    fn animating(&self) -> bool {
+        self.next_animation_frame.is_some()
+    }
+
     fn held_frame_ready(&self) -> bool {
         self.render_hold.frame_ready()
     }
@@ -436,6 +448,48 @@ impl GhosttySession {
     /// Feed raw PTY bytes into libghostty-vt.
     pub fn write_vt(&mut self, bytes: &[u8]) {
         <Self as TerminalSession>::write_vt(self, bytes);
+    }
+
+    /// Render the live screen without advancing animations.
+    pub(super) fn render_screen(&self, cursor_visible: bool) -> Result<Frame> {
+        self.renderer
+            .borrow_mut()
+            .render(&self.terminal, cursor_visible)
+    }
+
+    /// Advance playing kitty animations to the frame due now.
+    fn tick_animations(&mut self) {
+        let now_ms = u64::try_from(self.animation_clock.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.tick_animations_at(now_ms);
+    }
+
+    /// Advance playing kitty animations to the frame due at `now_ms` on the animation clock.
+    ///
+    /// libghostty-vt has no timer, so animations move only when ticked. Each tick moves at most
+    /// one frame and times the next from the tick, so ticking only at captures would slow an
+    /// animation down. Ticking at the time each frame was due keeps the animation's own timing
+    /// and skips frames that came and went between captures. A frame that changes gets a new
+    /// image generation, which the compositor's cache keys on.
+    pub(super) fn tick_animations_at(&mut self, now_ms: u64) {
+        /// Bounds catch-up after a long pause, such as hidden setup, to a few hundred frames.
+        const MAX_TICKS: usize = 256;
+        let mut next = self.next_animation_frame;
+        let tick = self.terminal.kitty_graphics().and_then(|mut graphics| {
+            for _ in 0..MAX_TICKS {
+                match next {
+                    Some(due) if due < now_ms => next = graphics.tick_animation(due)?,
+                    _ => break,
+                }
+            }
+            graphics.tick_animation(now_ms)
+        });
+        self.next_animation_frame = match tick {
+            Ok(next) => next,
+            Err(error) => {
+                tracing::debug!(%error, "failed to tick kitty animations");
+                None
+            }
+        };
     }
 
     /// Capture a frame with the cursor visible when libghostty-vt says it is visible.

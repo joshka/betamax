@@ -308,6 +308,14 @@ pub trait TerminalSession {
         false
     }
 
+    /// Whether an inline image animation is playing, so the screen changes without new output.
+    ///
+    /// The runner renders due captures while this is true instead of extending the last frame.
+    /// Default is `false` for backends without animated images.
+    fn animating(&self) -> bool {
+        false
+    }
+
     /// Whether the current synchronized update began since the last capture, leaving a frame to
     /// record.
     ///

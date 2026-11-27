@@ -10,6 +10,7 @@ use crate::ghostty::{
     TextSettings,
 };
 use crate::media::Frame;
+use crate::runner::TerminalSession;
 
 const RED: [u8; 4] = [255, 0, 0, 255];
 const BLUE: [u8; 4] = [0, 0, 255, 255];
@@ -191,5 +192,57 @@ fn placeholders_without_an_image_draw_nothing() {
                 background
             );
         }
+    }
+}
+
+#[test]
+fn kitty_animations_play_on_the_capture_clock() {
+    let (mut session, text) = session();
+    let rgba = |color: [u8; 4]| STANDARD.encode(color);
+    // A red frame shown for 200 ms, then a blue one, looping (s=3), each scaled to two cells.
+    session.write_vt(&kitty("a=T,f=32,i=2,s=1,v=1,c=2,r=1,q=2", &rgba(RED)));
+    session.write_vt(&kitty("a=f,f=32,i=2,s=1,v=1,z=200,q=2", &rgba(BLUE)));
+    session.write_vt(b"\x1b_Ga=a,i=2,r=1,z=200,q=2\x1b\\");
+    session.write_vt(b"\x1b_Ga=a,i=2,s=3,q=2\x1b\\");
+
+    let first = session.capture_frame_with_cursor(false).unwrap();
+    assert_eq!(cell_pixel(&first, &text, 0, 0), RED);
+    assert!(session.animating());
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let second = session.capture_frame_with_cursor(false).unwrap();
+    assert_eq!(cell_pixel(&second, &text, 0, 0), BLUE);
+}
+
+/// Captures are often further apart than an animation's frames, so one capture must be able to
+/// skip several frames, and a late capture must not delay the frames after it.
+#[test]
+fn kitty_animations_keep_their_own_timing_between_captures() {
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+    let (mut session, text) = session();
+    let rgba = |color: [u8; 4]| STANDARD.encode(color);
+    // Red, green, then blue for 20 ms each, looping every 60 ms.
+    session.write_vt(&kitty("a=T,f=32,i=2,s=1,v=1,c=2,r=1,q=2", &rgba(RED)));
+    session.write_vt(&kitty("a=f,f=32,i=2,s=1,v=1,z=20,q=2", &rgba(GREEN)));
+    session.write_vt(&kitty("a=f,f=32,i=2,s=1,v=1,z=20,q=2", &rgba(BLUE)));
+    session.write_vt(b"\x1b_Ga=a,i=2,r=1,z=20,q=2\x1b\\");
+    session.write_vt(b"\x1b_Ga=a,i=2,s=3,q=2\x1b\\");
+
+    let start = 1000;
+    let captures = [
+        (0, RED),
+        (25, GREEN),
+        (45, BLUE),
+        (100, BLUE),
+        (130, RED),
+        (205, GREEN),
+    ];
+    for (elapsed, expected) in captures {
+        session.tick_animations_at(start + elapsed);
+        let frame = session.render_screen(false).unwrap();
+        assert_eq!(
+            cell_pixel(&frame, &text, 0, 0),
+            expected,
+            "after {elapsed} ms"
+        );
     }
 }

@@ -100,8 +100,7 @@ Betamax uses its own renderer, so output can differ from Ghostty and VHS. Known 
 
 - no ligature shaping parity guarantee with Ghostty;
 - inline images cover the kitty graphics protocol (including unicode placeholders), sixel, and
-  iTerm2 `OSC 1337 File=inline=1`; kitty animation frames and iTerm2 multipart transfers are not
-  rendered;
+  iTerm2 `OSC 1337 File=inline=1`; iTerm2 multipart transfers are not rendered;
 - limited cursor/text composition compared with full terminal renderers;
 - possible differences in wide glyphs, combining marks, emoji, and fallback fonts.
 

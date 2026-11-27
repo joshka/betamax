@@ -597,7 +597,7 @@ impl PtySession {
             };
             let wait = deadline.min(next_due).saturating_duration_since(now);
             let read = self.read_burst_into(terminal, wait, capture_interval)?;
-            changed |= read;
+            changed |= read || terminal.animating();
             let due = capture.visible
                 && (last_capture_at.elapsed() >= capture_interval || Instant::now() >= deadline);
             collect_title_changes(terminal, settings, capture)?;
