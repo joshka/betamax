@@ -35,9 +35,6 @@ raster rendering, terminal-state compaction, frame decoration, and GIF encoding.
 
 The terminal engine offers more than Betamax uses. Adopt:
 
-- **Exact synchronized-update boundaries** (`on_render_hold`). Betamax checks mode 2026 after each
-  PTY read, so when one read ends an update and starts the next, the frame in between is never
-  recorded. The callback fires at the byte where the mode changes, so that frame can be kept.
 - **Prompt detection** (`is_cursor_at_prompt`). For shells that emit OSC 133 prompt markers, a plain
   `Wait` and shell startup could wait for the prompt itself rather than match `WaitPattern` text or
   wait for output to stop.

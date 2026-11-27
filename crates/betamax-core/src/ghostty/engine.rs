@@ -6,7 +6,7 @@ use std::rc::Rc;
 use libghostty_vt::color::PaletteIndex;
 use libghostty_vt::effect::{
     ConformanceLevel, DeviceAttributeFeature, DeviceAttributes, DeviceType, OnColorScheme,
-    OnDeviceAttributes, OnPtyWrite, OnSize, OnTitleChanged, PrimaryDeviceAttributes,
+    OnDeviceAttributes, OnPtyWrite, OnRenderHold, OnSize, OnTitleChanged, PrimaryDeviceAttributes,
     SecondaryDeviceAttributes, TertiaryDeviceAttributes,
 };
 use libghostty_vt::mode::Mode;
@@ -18,6 +18,7 @@ use super::color::relative_luminance;
 use super::graphics;
 use super::inline_image::{Extent, InlineImages};
 use super::mouse::MouseInput;
+use super::render_hold::RenderHold;
 use super::renderer::RasterRenderer;
 use super::state::TerminalState;
 use super::theme::{TerminalTheme, TextSettings};
@@ -141,6 +142,8 @@ pub struct GhosttySession {
     /// Software renderer and reusable render iterators.
     renderer: Rc<RefCell<RasterRenderer>>,
     title_capture: Rc<TitleCapture>,
+    /// Frame left on screen by the current synchronized update.
+    render_hold: Rc<RenderHold>,
     mouse: MouseInput,
     cell_size: (u32, u32),
     /// Grid and canvas at the start, which later canvases are measured from.
@@ -212,6 +215,7 @@ impl GhosttySession {
             cell_height,
         )));
         let title_capture = Rc::<TitleCapture>::default();
+        let render_hold = Rc::<RenderHold>::default();
         tracing::debug!("installing libghostty-vt callbacks");
         terminal
             .register_effects(SessionEffects {
@@ -220,6 +224,7 @@ impl GhosttySession {
                 color_scheme,
                 renderer: Rc::clone(&renderer),
                 title_capture: Rc::clone(&title_capture),
+                render_hold: Rc::clone(&render_hold),
             })
             .and_then(|effects| {
                 effects
@@ -227,6 +232,7 @@ impl GhosttySession {
                     .with_on_size()?
                     .with_on_device_attributes()?
                     .with_on_color_scheme()?
+                    .with_on_render_hold()?
                     .with_on_title_changed()?;
                 Ok(())
             })
@@ -240,6 +246,7 @@ impl GhosttySession {
             mouse: MouseInput::new(grid, cell_width, cell_height)?,
             renderer,
             title_capture,
+            render_hold,
             cell_size: (cell_width, cell_height),
             inline_images: InlineImages::new(Extent {
                 width: cell_width,
@@ -276,10 +283,20 @@ impl TerminalSession for GhosttySession {
 
     fn capture_frame_with_cursor(&mut self, cursor_visible: bool) -> Result<Frame> {
         tracing::trace!(cursor_visible, "capturing frame from libghostty-vt state");
-        let frame = self
-            .renderer
-            .borrow_mut()
-            .render(&self.terminal, cursor_visible)?;
+        self.render_hold.set_cursor(cursor_visible);
+        // A kept frame is used only while the update is still open. Ending a timed-out update
+        // with `set_mode` does not invoke the hold callback, so its frame is dropped here.
+        let held = self.render_hold.take();
+        let frame = match held {
+            Some(frame) if self.synchronized_update_active() => {
+                tracing::trace!("capturing the frame left by a synchronized update");
+                frame?
+            }
+            _ => self
+                .renderer
+                .borrow_mut()
+                .render(&self.terminal, cursor_visible)?,
+        };
         tracing::trace!(
             width = frame.width,
             height = frame.height,
@@ -363,6 +380,16 @@ impl TerminalSession for GhosttySession {
 
     fn synchronized_update_active(&self) -> bool {
         self.terminal.mode(Mode::SYNC_OUTPUT).unwrap_or(false)
+    }
+
+    fn held_frame_ready(&self) -> bool {
+        self.render_hold.frame_ready()
+    }
+
+    fn end_synchronized_update(&mut self) {
+        if let Err(error) = self.terminal.set_mode(Mode::SYNC_OUTPUT, false) {
+            tracing::debug!(%error, "failed to end libghostty-vt synchronized update");
+        }
     }
 
     fn take_pending_pty_reply(&mut self) -> Vec<u8> {
@@ -474,6 +501,7 @@ struct SessionEffects {
     color_scheme: ColorScheme,
     renderer: Rc<RefCell<RasterRenderer>>,
     title_capture: Rc<TitleCapture>,
+    render_hold: Rc<RenderHold>,
 }
 
 impl OnPtyWrite for SessionEffects {
@@ -517,6 +545,12 @@ impl OnDeviceAttributes for SessionEffects {
 impl OnColorScheme for SessionEffects {
     fn on_color_scheme(&mut self, _terminal: &Terminal<'_>) -> Option<ColorScheme> {
         Some(self.color_scheme)
+    }
+}
+
+impl OnRenderHold for SessionEffects {
+    fn on_render_hold(&mut self, terminal: &Terminal<'_>, held: bool) {
+        self.render_hold.changed(terminal, &self.renderer, held);
     }
 }
 
