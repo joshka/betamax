@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use libghostty_vt::style::RgbColor;
+use libghostty_vt::color::Rgb as RgbColor;
 use miette::miette;
 
 use super::decorator::{Decorator, Job};

@@ -98,7 +98,7 @@ impl MarginImage {
         width: u32,
         height: u32,
         tape_dir: Option<&Path>,
-        fallback: libghostty_vt::style::RgbColor,
+        fallback: libghostty_vt::color::Rgb,
     ) -> Result<Canvas> {
         let path = self.resolve(tape_dir)?;
         let image = decode(&path)?;
@@ -210,7 +210,7 @@ fn fit(
     fit: ImageFit,
     width: u32,
     height: u32,
-    fallback: libghostty_vt::style::RgbColor,
+    fallback: libghostty_vt::color::Rgb,
 ) -> RgbaImage {
     match fit {
         ImageFit::Stretch => resize(image, width, height),

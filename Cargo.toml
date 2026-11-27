@@ -68,3 +68,8 @@ opt-level = 3
 
 [profile.dev.package.betamax-core]
 opt-level = 3
+
+# libghostty-rs has not released its 1.1 API. This revision builds Ghostty vt-1.1.0.
+[patch.crates-io]
+libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "2ebb50de3415da4fe3c473f3a10951347a268c87" }
+libghostty-vt-sys = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "2ebb50de3415da4fe3c473f3a10951347a268c87" }

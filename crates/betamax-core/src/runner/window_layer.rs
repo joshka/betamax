@@ -4,7 +4,7 @@
 //! Everything drawn once per window size lives here: the shadowed margin, the shell fill, the bar,
 //! and the outline. Presentation decides which size a frame needs and draws the rest over it.
 
-use libghostty_vt::style::RgbColor;
+use libghostty_vt::color::Rgb as RgbColor;
 
 use super::canvas::{Canvas, PixelRect};
 use super::window::WindowStyle;

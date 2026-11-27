@@ -1,7 +1,6 @@
 //! Ordered title notifications and event-boundary raster capture from Ghostty.
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 
 use libghostty_vt::Terminal;
 use miette::miette;
@@ -13,26 +12,24 @@ use crate::Result;
 /// Callback state shared with a session. No renderer borrow is held across `vt_write`.
 #[derive(Debug, Default)]
 pub(super) struct TitleCapture {
+    enabled: Cell<bool>,
     cursor: Cell<Option<bool>>,
     changes: RefCell<Vec<Result<TitleChange>>>,
 }
 
 impl TitleCapture {
-    pub(super) fn install(
-        self: &Rc<Self>,
-        terminal: &mut Terminal<'static, 'static>,
-        renderer: Rc<RefCell<RasterRenderer>>,
-    ) -> Result<()> {
-        let capture = Rc::clone(self);
-        terminal
-            .on_title_changed(move |terminal| {
-                // Failures cannot unwind through the C callback. Return them at the next runner
-                // drain.
-                let change = capture.snapshot(terminal, &renderer);
-                capture.changes.borrow_mut().push(change);
-            })
-            .map_err(|error| miette!("failed to install title callback: {error}"))?;
-        Ok(())
+    /// Start recording title changes.
+    pub(super) fn enable(&self) {
+        self.enabled.set(true);
+    }
+
+    /// Record a title change, if capture is enabled.
+    pub(super) fn changed(&self, terminal: &Terminal<'_>, renderer: &RefCell<RasterRenderer>) {
+        if self.enabled.get() {
+            // Failures cannot unwind through the callback. Return them at the next runner drain.
+            let change = self.snapshot(terminal, renderer);
+            self.changes.borrow_mut().push(change);
+        }
     }
 
     pub(super) fn set_cursor(&self, cursor: Option<bool>) {
@@ -45,7 +42,7 @@ impl TitleCapture {
 
     fn snapshot(
         &self,
-        terminal: &Terminal<'static, 'static>,
+        terminal: &Terminal<'_>,
         renderer: &RefCell<RasterRenderer>,
     ) -> Result<TitleChange> {
         let title = terminal
@@ -61,7 +58,10 @@ impl TitleCapture {
             }
             None => None,
         };
-        Ok(TitleChange { title, frame })
+        Ok(TitleChange {
+            title: String::from_utf8_lossy(&title).into_owned(),
+            frame,
+        })
     }
 }
 

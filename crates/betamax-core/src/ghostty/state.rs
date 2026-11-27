@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 
-use libghostty_vt::style::{RgbColor, Style, Underline};
+use libghostty_vt::color::Rgb as RgbColor;
+use libghostty_vt::style::{Style, Underline};
 use serde::{Deserialize, Serialize};
 
 use super::color::hex_color;

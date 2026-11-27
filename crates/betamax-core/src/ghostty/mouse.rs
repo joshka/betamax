@@ -21,16 +21,18 @@ impl MouseInput {
     pub(super) fn new(grid: TerminalGrid, cell_width: u32, cell_height: u32) -> Result<Self> {
         let mut encoder = mouse::Encoder::new().map_err(mouse_error)?;
         // Exclude presentation padding. Positions and geometry use the terminal grid itself.
-        encoder.set_size(mouse::EncoderSize {
-            screen_width: u32::from(grid.columns) * cell_width,
-            screen_height: u32::from(grid.rows) * cell_height,
-            cell_width,
-            cell_height,
-            padding_top: 0,
-            padding_bottom: 0,
-            padding_left: 0,
-            padding_right: 0,
-        });
+        encoder
+            .set_size(mouse::EncoderSize {
+                screen_width: u32::from(grid.columns) * cell_width,
+                screen_height: u32::from(grid.rows) * cell_height,
+                cell_width,
+                cell_height,
+                padding_top: 0,
+                padding_bottom: 0,
+                padding_left: 0,
+                padding_right: 0,
+            })
+            .map_err(mouse_error)?;
         Ok(Self {
             encoder,
             grid,
@@ -41,25 +43,28 @@ impl MouseInput {
         })
     }
 
-    pub(super) fn resize(&mut self, grid: TerminalGrid) {
+    pub(super) fn resize(&mut self, grid: TerminalGrid) -> Result<()> {
         self.grid = grid;
         self.position.0 = self.position.0.min(grid.columns - 1);
         self.position.1 = self.position.1.min(grid.rows - 1);
-        self.encoder.set_size(mouse::EncoderSize {
-            screen_width: u32::from(grid.columns) * self.cell_width,
-            screen_height: u32::from(grid.rows) * self.cell_height,
-            cell_width: self.cell_width,
-            cell_height: self.cell_height,
-            padding_top: 0,
-            padding_bottom: 0,
-            padding_left: 0,
-            padding_right: 0,
-        });
+        self.encoder
+            .set_size(mouse::EncoderSize {
+                screen_width: u32::from(grid.columns) * self.cell_width,
+                screen_height: u32::from(grid.rows) * self.cell_height,
+                cell_width: self.cell_width,
+                cell_height: self.cell_height,
+                padding_top: 0,
+                padding_bottom: 0,
+                padding_left: 0,
+                padding_right: 0,
+            })
+            .map_err(mouse_error)?;
+        Ok(())
     }
 
     pub(super) fn encode(
         &mut self,
-        terminal: &Terminal<'_, '_>,
+        terminal: &Terminal<'_>,
         event: MouseEvent,
         modifiers: KeyModifiers,
     ) -> Result<Vec<u8>> {

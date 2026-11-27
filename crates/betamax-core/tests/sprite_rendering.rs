@@ -13,7 +13,7 @@ use betamax_core::ghostty::{
 use betamax_core::media::{write_gif, write_png, Frame};
 use image::codecs::gif::GifDecoder;
 use image::AnimationDecoder;
-use libghostty_vt::style::RgbColor;
+use libghostty_vt::color::Rgb as RgbColor;
 
 const PADDING: u32 = 8;
 const COLUMNS: u16 = 48;

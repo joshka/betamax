@@ -1,6 +1,6 @@
 //! Color helpers shared by Ghostty theme loading, rasterization, and state snapshots.
 
-use libghostty_vt::style::RgbColor;
+use libghostty_vt::color::Rgb as RgbColor;
 
 use crate::{DiagnosticCode, Error, Result};
 

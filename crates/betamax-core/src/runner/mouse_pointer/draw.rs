@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use libghostty_vt::style::RgbColor;
+use libghostty_vt::color::Rgb as RgbColor;
 
 use super::{CellPoint, PointerFrame, PointerStyle, Scroll, CLICK_FADE, SCROLL_FADE};
 use crate::ghostty::TextSettings;

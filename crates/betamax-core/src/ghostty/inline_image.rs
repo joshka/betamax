@@ -113,7 +113,7 @@ impl InlineImages {
     /// Feed PTY bytes, writing everything except image sequences straight to `terminal`.
     ///
     /// Sequences may be split across calls; partial state is kept until the next call.
-    pub(super) fn write(&mut self, terminal: &mut Terminal<'static, 'static>, bytes: &[u8]) {
+    pub(super) fn write(&mut self, terminal: &mut Terminal<'_>, bytes: &[u8]) {
         let mut start = 0;
         let mut index = 0;
         while index < bytes.len() {
@@ -208,7 +208,7 @@ impl InlineImages {
     /// Give up on a possible sequence start: write the held bytes and resume in the ground state.
     ///
     /// Returns the index where passthrough resumes; the current byte is processed again there.
-    fn replay_pending(&mut self, terminal: &mut Terminal<'static, 'static>, index: usize) -> usize {
+    fn replay_pending(&mut self, terminal: &mut Terminal<'_>, index: usize) -> usize {
         terminal.vt_write(&self.pending);
         self.pending.clear();
         self.state = State::Ground;
@@ -235,7 +235,7 @@ impl InlineImages {
         self.body.extend_from_slice(bytes);
     }
 
-    fn finish_body(&mut self, terminal: &mut Terminal<'static, 'static>, kind: Kind) {
+    fn finish_body(&mut self, terminal: &mut Terminal<'_>, kind: Kind) {
         self.state = State::Ground;
         let body = std::mem::take(&mut self.body);
         if self.oversized {
@@ -265,12 +265,7 @@ impl InlineImages {
     }
 
     /// Transmit `image` as a kitty virtual placement and cover its cells with placeholders.
-    fn place(
-        &mut self,
-        terminal: &mut Terminal<'static, 'static>,
-        image: RgbaImage,
-        cursor: CursorAfter,
-    ) {
+    fn place(&mut self, terminal: &mut Terminal<'_>, image: RgbaImage, cursor: CursorAfter) {
         let (Ok(columns_total), Ok(x0), Ok(y0)) =
             (terminal.cols(), terminal.cursor_x(), terminal.cursor_y())
         else {
@@ -290,7 +285,7 @@ impl InlineImages {
         let id = (IMAGE_ID_HIGH << 24) | id_low;
         terminal.vt_write(&transmit_virtual(&image, id, columns, rows));
 
-        let pen = terminal.cursor_style().ok();
+        let pen = terminal.cursor_visual_style().ok();
         let visible = columns
             .min(u32::from(columns_total.saturating_sub(x0)))
             .max(1);

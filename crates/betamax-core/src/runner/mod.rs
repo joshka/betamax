@@ -128,7 +128,7 @@ pub trait TerminalSession {
     ///
     /// The runner fills the few pixels between the frame and the window's edge with it, so a
     /// background that a program sets reaches the edge. The default, `None`, uses the theme's.
-    fn frame_background(&self) -> Option<libghostty_vt::style::RgbColor> {
+    fn frame_background(&self) -> Option<libghostty_vt::color::Rgb> {
         None
     }
 

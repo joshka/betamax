@@ -6,9 +6,10 @@ use cosmic_text::{
     Attrs, Buffer, CacheKey, Color, Family, FontSystem, Metrics, Shaping, Style as TextStyle,
     SwashCache, SwashContent, Weight,
 };
+use libghostty_vt::color::Rgb as RgbColor;
 use libghostty_vt::render::{CellIteration, CellIterator, Colors, Dirty, RowIterator, Snapshot};
 use libghostty_vt::screen::CellWide;
-use libghostty_vt::style::{RgbColor, Style, Underline};
+use libghostty_vt::style::{Style, Underline};
 use libghostty_vt::terminal::ScrollViewport;
 use libghostty_vt::{RenderState, Terminal};
 use miette::miette;
@@ -103,7 +104,7 @@ impl RasterRenderer {
     /// rounded corners, and synthetic window bars is applied after this method returns.
     pub(super) fn render(
         &mut self,
-        terminal: &Terminal<'static, 'static>,
+        terminal: &Terminal<'_>,
         cursor_visible: bool,
     ) -> Result<Frame> {
         let span = tracing::trace_span!(
@@ -299,7 +300,7 @@ impl RasterRenderer {
     /// Extract visible screen text from the render state.
     ///
     /// Empty cells become spaces so substring matching sees the same column layout as the renderer.
-    pub(super) fn screen_text(&mut self, terminal: &Terminal<'static, 'static>) -> Result<String> {
+    pub(super) fn screen_text(&mut self, terminal: &Terminal<'_>) -> Result<String> {
         let span = tracing::trace_span!("ghostty_screen_text");
         let _enter = span.enter();
         tracing::trace!("updating libghostty-vt render state for screen text");
@@ -344,10 +345,7 @@ impl RasterRenderer {
     ///
     /// Unlike [`Self::screen_text`], wide-glyph spacer cells are skipped so each glyph appears
     /// once, matching what xterm.js `translateToString` reports for VHS text outputs.
-    pub(super) fn viewport_lines(
-        &mut self,
-        terminal: &Terminal<'static, 'static>,
-    ) -> Result<Vec<String>> {
+    pub(super) fn viewport_lines(&mut self, terminal: &Terminal<'_>) -> Result<Vec<String>> {
         let snapshot = self
             .render_state
             .update(terminal)
@@ -396,10 +394,7 @@ impl RasterRenderer {
     /// compact styled rows for snapshot tests. The styled form keeps the default style expanded and
     /// interns non-default styles into a side table, which keeps JSON shorter than per-cell style
     /// objects without losing style boundaries.
-    pub(super) fn terminal_state(
-        &mut self,
-        terminal: &mut Terminal<'static, 'static>,
-    ) -> Result<TerminalState> {
+    pub(super) fn terminal_state(&mut self, terminal: &mut Terminal<'_>) -> Result<TerminalState> {
         let span = tracing::trace_span!("ghostty_terminal_state");
         let _enter = span.enter();
         tracing::trace!("reading libghostty-vt terminal metadata");
@@ -417,12 +412,12 @@ impl RasterRenderer {
             .map_err(vt_error("failed to read terminal scrollback rows"))?;
         let title = terminal
             .title()
-            .map_err(vt_error("failed to read terminal title"))?
-            .to_string();
+            .map_err(vt_error("failed to read terminal title"))
+            .map(|title| String::from_utf8_lossy(title).into_owned())?;
         let working_directory = terminal
             .pwd()
-            .map_err(vt_error("failed to read terminal working directory"))?
-            .to_string();
+            .map_err(vt_error("failed to read terminal working directory"))
+            .map(|pwd| String::from_utf8_lossy(pwd).into_owned())?;
         let cursor = StateCursor {
             x: terminal
                 .cursor_x()
@@ -453,17 +448,23 @@ impl RasterRenderer {
         };
         let mut all_rows = Vec::new();
         tracing::trace!("scrolling libghostty-vt viewport to collect state rows");
-        terminal.scroll_viewport(ScrollViewport::Top);
+        terminal
+            .scroll_viewport(ScrollViewport::Top)
+            .map_err(vt_error("failed to scroll terminal viewport to top"))?;
         let top_rows = self.state_rows(terminal)?;
         all_rows.extend(top_rows);
         for _ in 1..=scrollback_rows {
-            terminal.scroll_viewport(ScrollViewport::Delta(1));
+            terminal
+                .scroll_viewport(ScrollViewport::Delta(1))
+                .map_err(vt_error("failed to scroll terminal viewport"))?;
             let rows = self.state_rows(terminal)?;
             if let Some(row) = rows.last() {
                 all_rows.push(row.clone());
             }
         }
-        terminal.scroll_viewport(restore);
+        terminal
+            .scroll_viewport(restore)
+            .map_err(vt_error("failed to restore terminal viewport"))?;
         tracing::trace!("restored libghostty-vt viewport after state row collection");
 
         let viewport = trim_empty_rows(self.state_rows(terminal)?);
@@ -507,7 +508,7 @@ impl RasterRenderer {
     /// Return untrimmed visible cells for coordinate assertions and failure diagnostics.
     pub(super) fn viewport_cells(
         &mut self,
-        terminal: &Terminal<'static, 'static>,
+        terminal: &Terminal<'_>,
     ) -> Result<Vec<Vec<TerminalCell>>> {
         Ok(self
             .state_cells(terminal)?
@@ -527,10 +528,7 @@ impl RasterRenderer {
     ///
     /// Rows are "pending" because styles are still full values. A later interning step compares
     /// them against the default style and emits compact JSON spans.
-    fn state_rows(
-        &mut self,
-        terminal: &Terminal<'static, 'static>,
-    ) -> Result<Vec<Vec<PendingStateSpan>>> {
+    fn state_rows(&mut self, terminal: &Terminal<'_>) -> Result<Vec<Vec<PendingStateSpan>>> {
         Ok(self
             .state_cells(terminal)?
             .into_iter()
@@ -538,10 +536,7 @@ impl RasterRenderer {
             .collect())
     }
 
-    fn state_cells(
-        &mut self,
-        terminal: &Terminal<'static, 'static>,
-    ) -> Result<Vec<Vec<StateCellSnapshot>>> {
+    fn state_cells(&mut self, terminal: &Terminal<'_>) -> Result<Vec<Vec<StateCellSnapshot>>> {
         tracing::trace!("updating libghostty-vt render state for state rows");
         let snapshot = self
             .render_state

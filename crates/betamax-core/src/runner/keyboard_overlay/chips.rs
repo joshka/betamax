@@ -1,7 +1,7 @@
 //! Key-chip panel measurement, wrapping, glyph shaping, and drawing.
 
 use cosmic_text::{Attrs, Buffer, Color, Metrics, Shaping};
-use libghostty_vt::style::RgbColor;
+use libghostty_vt::color::Rgb as RgbColor;
 
 use crate::ghostty::{fonts, TextSettings};
 use crate::runner::canvas::{rgb, Canvas, PixelRect};

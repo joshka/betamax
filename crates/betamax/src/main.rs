@@ -11,7 +11,7 @@ use clap::builder::styling::AnsiColor;
 use clap::builder::{StyledStr, Styles};
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::Parser;
-use libghostty_vt::log::{Level, Logger, TracingLogger};
+use libghostty_vt::sys::{Level, Logger, TracingLogger, LOGGER};
 use miette::Result;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::EnvFilter;
@@ -35,7 +35,7 @@ fn main() -> Result<()> {
         .with_timer(tracing_subscriber::fmt::time::uptime())
         .with_writer(std::io::stderr)
         .init();
-    if let Err(error) = libghostty_vt::set_logger(Some(Box::new(TerminalLogger))) {
+    if let Err(error) = LOGGER.install(&TerminalLogger) {
         tracing::debug!(%error, "failed to install libghostty-vt logger");
     }
     Cli::run()
