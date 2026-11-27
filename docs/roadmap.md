@@ -33,9 +33,6 @@ The terminal engine offers more than Betamax uses. Adopt:
 - **Prompt detection** (`is_cursor_at_prompt`). For shells that emit OSC 133 prompt markers, a plain
   `Wait` and shell startup could wait for the prompt itself rather than match `WaitPattern` text or
   wait for output to stop.
-- **Image placement** (`render::ImageIterator`). Ghostty resolves each inline image's position,
-  layer, and placeholder runs, which could replace most of Betamax's own placement code if the
-  rendered output matches.
 - **Animated kitty images** (`kitty_graphics_animation_tick`). Recordings show only the first frame
   of an animated image today; the tick would advance animations on Betamax's capture clock.
 - **Replies to more queries.** `set_terminfo_name` lets programs that detect features read terminal

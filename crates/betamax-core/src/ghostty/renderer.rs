@@ -16,7 +16,7 @@ use miette::miette;
 
 use super::engine::{CaptureRequest, PixelSize};
 use super::fonts;
-use super::graphics::placeholder::{PlaceholderCell, PlaceholderRow};
+use super::graphics::placeholder::PLACEHOLDER;
 use super::graphics::{GridGeometry, ImageCompositor};
 use super::sprites::{Decoration, SpriteRenderer};
 use super::state::{
@@ -76,7 +76,7 @@ impl RasterRenderer {
             rows: RowIterator::new().expect("libghostty-vt row iterator"),
             cells: CellIterator::new().expect("libghostty-vt cell iterator"),
             cell_renderer,
-            images: ImageCompositor::default(),
+            images: ImageCompositor::new().expect("libghostty-vt image iterator"),
             previous: None,
         }
     }
@@ -169,8 +169,6 @@ impl RasterRenderer {
             let mut y = 0u16;
             let mut frame_text = Vec::new();
             let mut decorations = Vec::new();
-            let mut placeholders: Vec<PlaceholderCell> = Vec::new();
-            let mut placeholder_row = PlaceholderRow::default();
             while let Some(row) = row_iter.next() {
                 row.set_dirty(false)
                     .map_err(vt_error("failed to clear libghostty-vt row dirty state"))?;
@@ -210,14 +208,9 @@ impl RasterRenderer {
                         };
                         decorations.push(((x_px, y_px), foreground, underline, style));
                     }
-                    // Kitty unicode placeholders are image cells, never glyphs.
-                    let is_placeholder = placeholder_row.push(
-                        x,
-                        y,
-                        &graphemes,
-                        style.fg_color,
-                        style.underline_color,
-                    );
+                    // Kitty unicode placeholders are image cells, never glyphs; libghostty-vt
+                    // lists the image slices they show.
+                    let is_placeholder = graphemes.first() == Some(&PLACEHOLDER);
                     if !is_placeholder && !style.invisible && !graphemes.is_empty() {
                         let text: String = graphemes.into_iter().collect();
                         frame_text.push((text, x_px, y_px, foreground, style));
@@ -225,7 +218,6 @@ impl RasterRenderer {
 
                     x = x.saturating_add(1);
                 }
-                placeholder_row.finish(&mut placeholders);
                 y = y.saturating_add(1);
             }
             let geometry = GridGeometry {
@@ -239,7 +231,7 @@ impl RasterRenderer {
                 ),
                 rows: u32::from(y),
             };
-            let images = self.images.prepare(terminal, geometry, &placeholders)?;
+            let images = self.images.prepare(terminal, &snapshot, geometry)?;
             images.draw_below_text(&mut target, geometry);
             // Decorate every styled cell, including spaces and wide-glyph continuations. Like
             // Ghostty, draw underlines and overlines below the text, so a colored underline does
@@ -273,7 +265,7 @@ impl RasterRenderer {
                 self.cell_renderer
                     .draw_strikethrough(&mut target, origin, foreground, style);
             }
-            images.draw_above_text(&mut target, geometry, &placeholders);
+            images.draw_above_text(&mut target, geometry);
             tracing::trace!(rows = y, "iterated libghostty-vt render rows");
         }
         snapshot
