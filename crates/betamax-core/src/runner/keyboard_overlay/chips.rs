@@ -1,9 +1,10 @@
 //! Key-chip panel measurement, wrapping, glyph shaping, and drawing.
 
-use cosmic_text::{Attrs, Buffer, Color, FontSystem, Metrics, Shaping, SwashCache};
+use cosmic_text::{Attrs, Buffer, Color, Metrics, Shaping};
 
 use crate::ghostty::{fonts, TextSettings};
 use crate::runner::canvas::{rgb, Canvas, PixelRect};
+use crate::runner::caption::CaptionRenderer;
 
 /// Maximum number of recent overlay events drawn over the output frame.
 const KEYBOARD_OVERLAY_MAX_CHIPS: usize = 5;
@@ -96,54 +97,41 @@ struct KeyboardOverlayChip {
     width: u32,
 }
 
-/// Text renderer used for keyboard overlay labels.
-struct OverlayTextRenderer {
-    /// Preferred font family inherited from terminal text settings.
-    font_family: Option<String>,
-    /// Font database and shaping context.
-    font_system: FontSystem,
-    /// Glyph raster cache.
-    swash_cache: SwashCache,
-}
-
-impl OverlayTextRenderer {
-    /// Create a renderer for overlay text.
-    fn new(font_family: Option<String>) -> Self {
-        Self {
-            font_family,
-            font_system: fonts::font_system(),
-            swash_cache: SwashCache::new(),
-        }
+/// Draw one overlay label, clipped to the provided width.
+fn draw_label(
+    renderer: &mut CaptionRenderer,
+    font_family: Option<&str>,
+    target: &mut Canvas,
+    text: &str,
+    position: (u32, u32),
+    width: u32,
+) {
+    if width == 0 {
+        return;
     }
 
-    /// Draw one overlay label, clipped to the provided width.
-    fn draw(&mut self, target: &mut Canvas, text: &str, x: u32, y: u32, width: u32) {
-        if width == 0 {
-            return;
-        }
+    let (x, y) = position;
+    let metrics = Metrics::new(KEYBOARD_OVERLAY_FONT_SIZE, KEYBOARD_OVERLAY_LINE_HEIGHT);
+    let family = fonts::resolve_family(&renderer.font_system, font_family);
+    let mut buffer = Buffer::new(&mut renderer.font_system, metrics);
+    let mut buffer = buffer.borrow_with(&mut renderer.font_system);
+    let attrs = Attrs::new().family(family);
 
-        let metrics = Metrics::new(KEYBOARD_OVERLAY_FONT_SIZE, KEYBOARD_OVERLAY_LINE_HEIGHT);
-        let family = fonts::resolve_family(&self.font_system, self.font_family.as_deref());
-        let mut buffer = Buffer::new(&mut self.font_system, metrics);
-        let mut buffer = buffer.borrow_with(&mut self.font_system);
-        let attrs = Attrs::new().family(family);
-
-        buffer.set_size(Some(width as f32), Some(KEYBOARD_OVERLAY_LINE_HEIGHT));
-        buffer.set_text(text, &attrs, Shaping::Advanced, None);
-        buffer.draw(
-            &mut self.swash_cache,
-            Color::rgb(0x10, 0x18, 0x27),
-            |glyph_x, glyph_y, width, height, glyph_color| {
-                target.blend_rect(
-                    x as i32 + glyph_x,
-                    y as i32 + glyph_y,
-                    width,
-                    height,
-                    glyph_color,
-                );
-            },
-        );
-    }
+    buffer.set_size(Some(width as f32), Some(KEYBOARD_OVERLAY_LINE_HEIGHT));
+    buffer.set_text(text, &attrs, Shaping::Advanced, None);
+    buffer.draw(
+        &mut renderer.swash_cache,
+        Color::rgb(0x10, 0x18, 0x27),
+        |glyph_x, glyph_y, width, height, glyph_color| {
+            target.blend_rect(
+                x as i32 + glyph_x,
+                y as i32 + glyph_y,
+                width,
+                height,
+                glyph_color,
+            );
+        },
+    );
 }
 
 /// Draw the configured input sequence as compact key chips over the bottom of the frame.
@@ -152,6 +140,7 @@ pub(in crate::runner) fn draw_keyboard_overlay(
     labels: &[String],
     text_settings: &TextSettings,
     anchor: KeyboardOverlayAnchor,
+    renderer: &mut CaptionRenderer,
 ) {
     let labels = recent_keyboard_overlay_labels(labels);
     let rows = keyboard_overlay_rows(&labels, anchor.width());
@@ -182,7 +171,6 @@ pub(in crate::runner) fn draw_keyboard_overlay(
         VerticalAnchor::Top => panel_top_y,
         VerticalAnchor::Bottom => panel_bottom_y.saturating_sub(row_block_height),
     };
-    let mut text = OverlayTextRenderer::new(text_settings.font_family.clone());
     for row in rows {
         let row_width = keyboard_overlay_row_width(&row);
         let mut x = match anchor.horizontal {
@@ -203,11 +191,15 @@ pub(in crate::runner) fn draw_keyboard_overlay(
                 KEYBOARD_OVERLAY_CHIP_ALPHA,
                 KEYBOARD_OVERLAY_CHIP_CORNER_RADIUS,
             );
-            text.draw(
+            draw_label(
+                renderer,
+                text_settings.font_family.as_deref(),
                 target,
                 &chip.label,
-                x.saturating_add(KEYBOARD_OVERLAY_CHIP_PAD_X),
-                y.saturating_add(KEYBOARD_OVERLAY_TEXT_OFFSET_Y),
+                (
+                    x.saturating_add(KEYBOARD_OVERLAY_CHIP_PAD_X),
+                    y.saturating_add(KEYBOARD_OVERLAY_TEXT_OFFSET_Y),
+                ),
                 chip.width
                     .saturating_sub(KEYBOARD_OVERLAY_CHIP_PAD_X.saturating_mul(2)),
             );

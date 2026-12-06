@@ -331,11 +331,11 @@ impl Presentation {
         )
     }
 
-    /// Decorate captured frames with one reusable caption renderer.
+    /// Decorate captured frames with one reusable text renderer.
     ///
-    /// Animated outputs may render hundreds of frames with the same caption text and font. Keeping
-    /// one renderer here preserves the shaping and glyph caches for the batch without making cache
-    /// lifetime part of `Presentation`.
+    /// Animated outputs may render hundreds of frames with the same caption or key labels and
+    /// font. Keeping one renderer here preserves the shaping and glyph caches for the batch without
+    /// making cache lifetime part of `Presentation`.
     pub(super) fn decorate_captured_frames(
         &self,
         frames: impl IntoIterator<Item = (super::capture::CapturedFrame, Duration)>,
@@ -401,6 +401,7 @@ impl Presentation {
                 keyboard_overlay_labels,
                 &self.text,
                 self.keyboard_overlay_anchor(),
+                caption_renderer,
             );
         }
         Ok(output.into_frame())
