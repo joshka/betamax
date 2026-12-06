@@ -5,6 +5,13 @@ versions and identify the core version shipped in the release lockfile.
 
 ## [Unreleased]
 
+## [0.4.2](https://github.com/joshka/betamax/compare/betamax-v0.4.1...betamax-v0.4.2) - 2026-12-06
+
+### Other
+
+- update Cargo.toml dependencies
+- load fonts once per run for the keyboard overlay, not once per frame ([#327](https://github.com/joshka/betamax/pull/327))
+
 ## [0.4.1](https://github.com/joshka/betamax/compare/betamax-v0.4.0...betamax-v0.4.1) - 2026-11-23
 
 ### Added
