@@ -1523,6 +1523,56 @@ mod tests {
     }
 
     #[test]
+    fn batch_decoration_draws_keyboard_overlay_like_a_single_frame() {
+        let tape = Tape::parse(
+            r#"
+            Set Preset Default-0.1
+            Set Width 180
+            Set Height 120
+            Set Padding 0
+            Set KeyboardOverlay Input
+            Type "abc"
+            "#,
+        )
+        .unwrap();
+        let settings = Settings::from_tape(&tape).unwrap();
+        let frame = sized_test_frame(
+            settings.presentation.terminal_canvas_width(),
+            settings.presentation.terminal_canvas_height(),
+            [255, 0, 0, 255],
+        );
+        let captured = |labels: &[&str]| {
+            (
+                CapturedFrame {
+                    frame: frame.clone(),
+                    title_transition: false,
+                    window_title: None,
+                    caption: None,
+                    keyboard_overlay_labels: labels.iter().map(ToString::to_string).collect(),
+                },
+                Duration::from_millis(40),
+            )
+        };
+
+        // The batch shares one text renderer, so later frames reuse its font and glyph caches.
+        let batch = settings
+            .presentation
+            .decorate_captured_frames([captured(&["a"]), captured(&["a", "Enter"]), captured(&[])])
+            .unwrap();
+
+        for ((decorated, _), labels) in batch.iter().zip([vec!["a"], vec!["a", "Enter"], vec![]]) {
+            let labels: Vec<String> = labels.into_iter().map(String::from).collect();
+            let single = settings
+                .presentation
+                .decorate_frame_with_overlays(&frame, None, &labels)
+                .unwrap();
+            assert!(frames_equal(decorated, &single), "labels {labels:?}");
+        }
+        assert!(!frames_equal(&batch[0].0, &batch[1].0));
+        assert!(!frames_equal(&batch[0].0, &batch[2].0));
+    }
+
+    #[test]
     fn frame_style_reduces_terminal_canvas_like_vhs() {
         let tape = Tape::parse(
             r#"

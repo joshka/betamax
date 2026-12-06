@@ -46,16 +46,17 @@ pub(super) struct LineStyle<'a> {
     pub(super) centered: bool,
 }
 
-/// Shared single-line renderer for captions and window titles.
+/// Shared text renderer for captions, window titles, and keyboard overlay labels.
 ///
 /// This owns `cosmic_text`'s mutable shaping and raster caches. The renderer is kept outside
 /// `Settings` so decoration remains a pure operation from caller input to media frame, while
-/// callers that render many frames can still reuse the expensive font state.
+/// callers that render many frames can still reuse the expensive font state. Creating one loads
+/// the system font database, so anything drawn per frame must borrow the caller's renderer.
 pub(super) struct CaptionRenderer {
     /// Font database and shaping context.
-    font_system: FontSystem,
+    pub(super) font_system: FontSystem,
     /// Glyph raster cache.
-    swash_cache: SwashCache,
+    pub(super) swash_cache: SwashCache,
 }
 
 impl CaptionRenderer {
