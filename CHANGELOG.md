@@ -5,6 +5,12 @@ versions and identify the core version shipped in the release lockfile.
 
 ## [Unreleased]
 
+## [0.4.3](https://github.com/joshka/betamax/compare/betamax-v0.4.2...betamax-v0.4.3) - 2026-12-07
+
+### Other
+
+- update Cargo.lock dependencies
+
 ## [0.4.2](https://github.com/joshka/betamax/compare/betamax-v0.4.1...betamax-v0.4.2) - 2026-12-06
 
 ### Other
