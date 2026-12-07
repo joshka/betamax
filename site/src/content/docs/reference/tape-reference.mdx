@@ -655,8 +655,8 @@ fail the tape. With reporting disabled, input produces no PTY bytes while pointe
 still updates. Betamax does not emulate a terminal window's local selection; use `ScrollUp` and
 `ScrollDown` to move the viewport through scrollback.
 
-Use an output wait after each action to synchronize with application redraw. Mouse commands do not
-accept `@duration`; use `Sleep` separately for recording pacing. Mouse input requires a terminal
+Use an output wait after each action to synchronize with application redraw; `@<duration>` paces
+the recording and does not wait for the application. Mouse input requires a terminal
 backend even when the tape requests no media. Custom `TerminalSession` implementations can opt in
 by implementing `mouse_input`; its default reports unsupported input when a mouse command runs.
 
