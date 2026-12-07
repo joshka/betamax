@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mise tools
-        uses: jdx/mise-action@v5.2.10
+        uses: jdx/mise-action@v5.4.0
         with:
           install: true
 
