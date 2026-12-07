@@ -2,7 +2,7 @@
 
 This repo locks every GitHub Action its workflows use, so CI runs only code that someone reviewed
 in a PR. This guide covers what that means, and what to do when you add an action, review a
-Dependabot PR, or see the lockfile check fail.
+Renovate PR, or see the lockfile check fail.
 
 ## Why
 
@@ -40,7 +40,8 @@ gh extension install github/gh-actions-lock --pin v0.4.1
 ```
 
 Use the same version that the `lockfile` job pins, because a newer or older version may write a
-different lockfile.
+different lockfile. `renovate.json` pins the same version in `constraints.ghActionsLock`; bump all
+three together.
 
 ## Common tasks
 
@@ -53,9 +54,10 @@ different lockfile.
 2. Run `gh actions-lock`. It writes the new entry and doesn't change the existing ones.
 3. Commit the workflow and `actions.lock` together. In the PR, say why you chose that ref.
 
-### Review a Dependabot PR
+### Review a Renovate PR
 
-Dependabot updates the workflow and `actions.lock` in the same PR. Before merging, check:
+Renovate updates the workflow and regenerates `actions.lock` in the same PR. It doesn't automerge
+Actions updates, so review each one. Before merging, check:
 
 - the release notes for the new version.
 - that only the commit for the action being bumped changed in `actions.lock`.

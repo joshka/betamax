@@ -1,0 +1,55 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:best-practices"
+  ],
+  "ignorePresets": [
+    "helpers:pinGitHubActionDigests"
+  ],
+  "semanticCommits": "enabled",
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  "major": {
+    "dependencyDashboardApproval": true
+  },
+  "packageRules": [
+    {
+      "description": "Merge non-major Rust, docs and tool updates once required checks pass; Actions bumps get a human review (docs/github-actions.md)",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest",
+        "lockFileMaintenance"
+      ],
+      "automerge": true,
+      "matchManagers": [
+        "cargo",
+        "npm",
+        "mise"
+      ]
+    },
+    {
+      "description": "One PR per ecosystem for non-major updates; CI is slow",
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "{{manager}} non-major",
+      "groupSlug": "{{manager}}-non-major"
+    },
+    {
+      "description": "Zig upgrades need manual macOS SDK checks",
+      "matchManagers": [
+        "mise"
+      ],
+      "matchPackageNames": [
+        "zig"
+      ],
+      "enabled": false
+    }
+  ],
+  "constraints": {
+    "ghActionsLock": "v0.4.1"
+  }
+}
