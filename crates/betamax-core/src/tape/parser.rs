@@ -972,6 +972,34 @@ fn parse_char_key(name: &str) -> Option<KeyCode> {
     chars.next().is_none().then_some(KeyCode::Char(ch))
 }
 
+/// Commands matched by exact name. Keys, `Wait`, and mouse commands also take `+` forms, so
+/// [`is_command_token`] recognizes those separately.
+const NAMED_COMMANDS: &[&str] = &[
+    "Output",
+    "Require",
+    "Set",
+    "Sleep",
+    "Type",
+    "Hide",
+    "Show",
+    "Env",
+    "Copy",
+    "Paste",
+    "ScrollUp",
+    "ScrollDown",
+    "Caption",
+    "WindowTitle",
+    "Source",
+    "Screenshot",
+    "State",
+    "Resize",
+    "AssertText",
+    "AssertAbsent",
+    "AssertCells",
+    "AssertStyle",
+    "AssertState",
+];
+
 /// Return whether a token could begin a new command.
 ///
 /// This is used while parsing optional arguments such as wait patterns. A false positive here is
@@ -984,32 +1012,8 @@ fn is_command_token(token: &Token) -> bool {
     let Ok((name, _)) = parse_timed_name(token) else {
         return false;
     };
-    matches!(
-        name,
-        "Output"
-            | "Require"
-            | "Set"
-            | "Sleep"
-            | "Type"
-            | "Hide"
-            | "Show"
-            | "Env"
-            | "Copy"
-            | "Paste"
-            | "ScrollUp"
-            | "ScrollDown"
-            | "Caption"
-            | "WindowTitle"
-            | "Source"
-            | "Screenshot"
-            | "State"
-            | "Resize"
-            | "AssertText"
-            | "AssertAbsent"
-            | "AssertCells"
-            | "AssertStyle"
-            | "AssertState"
-    ) || name.split('+').any(|part| part.starts_with("Mouse"))
+    NAMED_COMMANDS.contains(&name)
+        || name.split('+').any(|part| part.starts_with("Mouse"))
         || name == "Wait"
         || name.starts_with("Wait+")
         || parse_key(name).is_some()
@@ -1970,5 +1974,35 @@ Wait+Screen ready WindowTitle final"#,
     fn source_without_a_file_context_is_an_error() {
         let error = Tape::parse("Source other.tape").unwrap_err().to_string();
         assert!(error.contains("Tape::parse_file"), "{error}");
+    }
+
+    #[test]
+    fn new_tape_template_lists_every_command() {
+        let template = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../betamax/src/commands/new.tape"
+        ))
+        .unwrap();
+        let listed: Vec<&str> = template
+            .lines()
+            .filter_map(|line| line.strip_prefix("#   "))
+            .filter_map(|line| line.split([' ', '[', '@']).next())
+            .collect();
+        let suffixed = [
+            "Wait",
+            "Wait+Line",
+            "Wait+Screen",
+            "MouseMove",
+            "MouseDown",
+            "MouseUp",
+            "MouseScroll",
+        ];
+
+        for command in NAMED_COMMANDS.iter().chain(&suffixed) {
+            assert!(
+                listed.contains(command),
+                "`{command}` is missing from new.tape"
+            );
+        }
     }
 }

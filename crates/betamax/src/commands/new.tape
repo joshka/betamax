@@ -11,16 +11,27 @@
 #   Output <path>.mp4               Create an MP4 output at the given <path>
 #   Output <path>.webm              Create a WebM output at the given <path>
 #   Output <path>.json              Write final terminal state at the given <path>
+#   Output <path>.txt|.ascii        Write a plain-text screen snapshot after each command
 #   Output <dir>                    Write a numbered PNG frame sequence
 #
 # Require:
 #   Require <string>                Ensure a program is on the $PATH to proceed
 #
-# Settings:
+# Env:
+#   Env <key> <value>               Set an environment variable for the recorded shell
+#
+# Source:
+#   Source <path>.tape              Run the commands of another tape at this point
+#
+# Settings (put these before the first command that types, waits, or captures):
+#   Set Shell <string>              Set the shell to record. Default is bash
+#   Set Preset <name>               Set the baseline look: Default, Framed, Bare, Inset, Default-0.1
 #   Set FontSize <number>           Set the font size of the terminal
 #   Set FontFamily <string>         Set the font family of the terminal
-#   Set Height <number>             Set the height of the terminal
-#   Set Width <number>              Set the width of the terminal
+#   Set Width <number>              Set the output width in pixels
+#   Set Height <number>             Set the output height in pixels
+#   Set Columns <number>            Size the output to fit this many columns, instead of Width
+#   Set Rows <number>               Size the output to fit this many rows, instead of Height
 #   Set LetterSpacing <float>       Set the font letter spacing (tracking)
 #   Set LineHeight <float>          Set the font line height
 #   Set LoopOffset <float>%         Set the starting frame offset for the GIF loop
@@ -28,18 +39,31 @@
 #   Set Padding <number>            Set the padding of the terminal
 #   Set Framerate <number>          Set the framerate of the recording
 #   Set PlaybackSpeed <float>       Set the playback speed of the recording
-#   Set MarginFill <#000000>        Set the margin color, gradient, or `transparent`.
-#   Set Margin <number>             Set the size of the outer margin.
+#   Set WebpQuality <0-100>         Make WebP output lossy and smaller. Default is Lossless
+#   Set MarginFill <string>         Set the margin color, gradient, image path, or `transparent`.
+#   Set Margin <number|string>      Set the outer margin, or "<top> <right> <bottom> <left>"
 #   Set BorderRadius <number>       Set terminal border radius, in pixels.
 #   Set WindowBar <string>          Set window bar type. (one of: Rings, RingsRight, Colorful, ColorfulRight)
 #   Set WindowBarSize <number>      Set window bar size, in pixels. Default is 30.
+#   Set WindowBarColor <#000000>    Set the window bar color
+#   Set WindowTitle <string>        Set the initial title shown in the window bar
+#   Set WindowTitleColor <color>    Set the title color: `auto` or #000000
+#   Set WindowTitleFromTerminal <bool>
+#                                   Let the recorded program change the title. Default is true
+#   Set WindowBorder <number>       Set the window outline width, in pixels. 0 disables it
+#   Set WindowBorderColor <color>   Set the outline color: `auto` or #000000
+#   Set WindowBorderOpacity <0-1>   Set the outline opacity
+#   Set Shadow <bool>               Toggle the window shadow
+#   Set ShadowBlur <number>         Set the shadow blur radius, in pixels
+#   Set ShadowOffset <number>       Set the vertical shadow offset, in pixels
+#   Set ShadowOpacity <0-1>         Set the shadow opacity
 #   Set TypingSpeed <time>          Set the typing speed of the terminal. Default is 50ms.
 #   Set CursorBlink <bool>          Toggle cursor blinking in captured frames
 #   Set KeyboardOverlay <mode>      Draw recent input labels over generated media
 #                                   Modes: Off, Keys, Input, All
 #   Set KeyboardOverlayLocation <location>
 #                                   Locations: CaptionRow, TopLeft, TopRight, BottomLeft, BottomRight
-#   Set WaitTimeout <time>          Set the default timeout for Wait commands
+#   Set WaitTimeout <time>          Set the timeout for Wait and Assert. Default is 15s
 #   Set WaitPattern <regex>         Set the default regex for bare Wait commands
 #
 # Screenshot:
@@ -49,8 +73,24 @@
 # State:
 #   State <path>.json               Capture compact terminal text, styles, and scrollback
 #
+# Assert (fails the tape if the condition is not met):
+#   Assertions retry until they pass or WaitTimeout expires, so they need no Wait or Sleep first.
+#   Only AssertAbsent accepts @<time>. Columns and rows are terminal cells counted from 0.
+#
+#   AssertText <text>               Require literal text on the visible screen
+#   AssertAbsent <text>             Wait for text to be gone from the screen
+#   AssertAbsent@<time> <text>      Require text to stay absent for all of <time>
+#   AssertCells <column> <row> <json>
+#                                   Match cells from left to right, one string per cell:
+#                                   AssertCells 4 2 '["1", "5"]'
+#   AssertStyle <column> <row> <width> <json>
+#                                   Match the style of <width> cells. Omitted colors are ignored;
+#                                   omitted attributes must be off:
+#                                   AssertStyle 4 2 3 '{{"fg":"#7ecf91","bold":true}}'
+#   AssertState <path>.json         Match a baseline file written by State
+#
 # Sleep:
-#   Sleep <time>                    Sleep for a set amount of <time> in seconds
+#   Sleep <time>                    Sleep for <time>, such as 500ms or 2s. Bare numbers are seconds
 #
 # Type:
 #   Type[@<time>] "<characters>"    Type <characters> into the terminal with a
@@ -72,7 +112,6 @@
 #   Backspace[@<time>] [number]     Press the Backspace key
 #   Delete[@<time>] [number]        Press the Delete key
 #   Insert[@<time>] [number]        Press the Insert key
-#   Down[@<time>] [number]          Press the Down key
 #   Enter[@<time>] [number]         Press the Enter key
 #   Space[@<time>] [number]         Press the Space key
 #   Tab[@<time>] [number]           Press the Tab key
@@ -92,7 +131,22 @@
 #   Alt+<key>                       Press Alt + <key> (e.g. Alt+F)
 #   Ctrl+Alt+Shift+<key>            Press combined modifiers
 #
+# Mouse (columns and rows are terminal cells counted from 0):
+#   MouseMove[@<time>] <column> <row> [duration: <time>]
+#                                   Move the pointer, gliding there over `duration:` if given.
+#                                   Moving with a button held drags
+#   MouseDown[@<time>] <button>     Press and hold Left, Middle, or Right
+#   MouseUp[@<time>] <button>       Release a held button
+#   MouseScroll[@<time>] <direction> <number>
+#                                   Turn the wheel Up, Down, Left, or Right
+#   Ctrl+, Alt+, and Shift+ prefixes work here too (e.g. Shift+MouseDown Left)
+#
+# Resize:
+#   Resize <columns> <rows>         Resize the running terminal. The output size stays the same
+#
 # Display:
+#   Caption <text>                  Show a caption below the terminal. "" clears it
+#   WindowTitle <text>              Change the window bar title at this point in the tape
 #   Hide                            Stop recording frames while still executing commands
 #   Show                            Resume recording and capture the current terminal frame
 
