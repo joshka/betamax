@@ -24,14 +24,37 @@ impl New {
     /// Returns an error if the target path has no file stem, template interpolation fails, or the
     /// output file cannot be written.
     pub fn run(&self) -> Result<()> {
+        write(&self.name, self.contents()?).into_diagnostic()?;
+        Ok(())
+    }
+
+    /// Fill in the template, where literal braces are written as `{{` and `}}`.
+    fn contents(&self) -> Result<String> {
         let template = include_str!("new.tape");
         let name = self
             .name
             .file_stem()
             .ok_or(miette!("No file name"))?
             .to_string_lossy();
-        let contents = iformat!(template, name).into_diagnostic()?;
-        write(&self.name, contents).into_diagnostic()?;
-        Ok(())
+        iformat!(template, name).into_diagnostic()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use betamax_core::Tape;
+
+    use super::*;
+
+    #[test]
+    fn template_renders_a_valid_tape() {
+        let new = New {
+            name: PathBuf::from("demos/hello.tape"),
+        };
+        let contents = new.contents().unwrap();
+
+        assert!(contents.contains("Output hello.gif"));
+        assert!(contents.contains(r##"'{"fg":"#7ecf91","bold":true}'"##));
+        Tape::parse(&contents).unwrap();
     }
 }

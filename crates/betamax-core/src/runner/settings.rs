@@ -494,51 +494,53 @@ fn round_up_to_even(pixels: u32) -> u32 {
     pixels.saturating_add(pixels % 2)
 }
 
+/// Every `Set` name that `apply_set` accepts. `Preset` is resolved separately.
+const KNOWN_SETTINGS: &[&str] = &[
+    "Shell",
+    "Width",
+    "Height",
+    "Columns",
+    "Rows",
+    "FontSize",
+    "FontFamily",
+    "LetterSpacing",
+    "LineHeight",
+    "Padding",
+    "Framerate",
+    "TypingSpeed",
+    "PlaybackSpeed",
+    "LoopOffset",
+    "Margin",
+    "MarginFill",
+    "WindowBar",
+    "WindowBarColor",
+    "WindowBarSize",
+    "WindowBorder",
+    "WindowBorderColor",
+    "WindowBorderOpacity",
+    "WindowTitleFromTerminal",
+    "WindowTitle",
+    "WindowTitleColor",
+    "BorderRadius",
+    "Shadow",
+    "ShadowBlur",
+    "ShadowOffset",
+    "ShadowOpacity",
+    "CursorBlink",
+    "WebpQuality",
+    "KeyboardOverlay",
+    "KeyboardOverlayLocation",
+    "WaitTimeout",
+    "WaitPattern",
+    "Theme",
+];
+
 /// Return whether a key is a recognized `Set` setting.
 ///
 /// This is separate from `apply_set`'s main match so diagnostics can distinguish unknown setting
 /// names from known settings with the wrong value kind.
 fn known_setting(key: &str) -> bool {
-    matches!(
-        key,
-        "Shell"
-            | "Width"
-            | "Height"
-            | "Columns"
-            | "Rows"
-            | "FontSize"
-            | "FontFamily"
-            | "LetterSpacing"
-            | "LineHeight"
-            | "Padding"
-            | "Framerate"
-            | "TypingSpeed"
-            | "PlaybackSpeed"
-            | "LoopOffset"
-            | "Margin"
-            | "MarginFill"
-            | "WindowBar"
-            | "WindowBarColor"
-            | "WindowBarSize"
-            | "WindowBorder"
-            | "WindowBorderColor"
-            | "WindowBorderOpacity"
-            | "WindowTitleFromTerminal"
-            | "WindowTitle"
-            | "WindowTitleColor"
-            | "BorderRadius"
-            | "Shadow"
-            | "ShadowBlur"
-            | "ShadowOffset"
-            | "ShadowOpacity"
-            | "CursorBlink"
-            | "WebpQuality"
-            | "KeyboardOverlay"
-            | "KeyboardOverlayLocation"
-            | "WaitTimeout"
-            | "WaitPattern"
-            | "Theme"
-    )
+    KNOWN_SETTINGS.contains(&key)
 }
 
 /// Return the expected tape value kind for a supported `Set` key.
@@ -974,5 +976,21 @@ Set Width "wide""#,
         let tape = Tape::parse("Set LoopOffset soon\n").unwrap();
         let error = Settings::from_tape(&tape).unwrap_err().to_string();
         assert!(error.contains("percentage or duration"), "{error}");
+    }
+
+    #[test]
+    fn new_tape_template_lists_every_setting() {
+        let template = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../betamax/src/commands/new.tape"
+        ))
+        .unwrap();
+
+        for setting in KNOWN_SETTINGS.iter().chain(&["Preset"]) {
+            assert!(
+                template.contains(&format!("#   Set {setting} ")),
+                "`Set {setting}` is missing from new.tape"
+            );
+        }
     }
 }
