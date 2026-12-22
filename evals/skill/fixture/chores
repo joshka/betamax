@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""chores: a small full-screen task list."""
+
+import argparse
+import os
+import re
+import signal
+import sys
+import termios
+import time
+import tty
+
+TASKS = ["water plants", "sweep porch", "sort recycling", "mend fence", "clean gutters"]
+
+
+def color_enabled():
+    return not (os.environ.get("CI") or os.environ.get("FORCE_COLOR") == "0")
+
+
+def paint(text, code):
+    return f"\x1b[{code}m{text}\x1b[0m" if color_enabled() else text
+
+
+def draw(cursor, done, status):
+    lines = [paint(" chores ", "1;30;46"), ""]
+    for index, task in enumerate(TASKS):
+        mark = paint("[x]", "32") if index in done else "[ ]"
+        lines.append(f"{paint('>', '1;33') if index == cursor else ' '} {mark} {task}")
+    keys = "j/k move  space or click toggle  q quit"
+    if os.get_terminal_size().columns < len(keys):
+        keys = "j/k spc q"
+    lines += ["", f"{len(done)} of {len(TASKS)} done", status, "", keys]
+    sys.stdout.write("\x1b[?2026h\x1b[H\x1b[2J" + "\r\n".join(lines) + "\x1b[?2026l")
+    sys.stdout.flush()
+
+
+def main():
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    if not sys.stdin.isatty():
+        sys.exit("chores: needs a terminal")
+    fd = sys.stdin.fileno()
+    saved = termios.tcgetattr(fd)
+    tty.setraw(fd)
+    sys.stdout.write("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h")
+    cursor, done, status = 0, set(), "loading..."
+    try:
+        draw(cursor, done, status)
+        time.sleep(0.8)
+        termios.tcflush(fd, termios.TCIFLUSH)  # keys typed while loading are lost
+        status = "loaded 5 chores"
+        signal.signal(signal.SIGWINCH, lambda *_: draw(cursor, done, status))
+        while True:
+            draw(cursor, done, status)
+            key = os.read(fd, 1).decode(errors="ignore")
+            if key == "\x1b":
+                click = re.match(r"\[<0;\d+;(\d+)M", os.read(fd, 32).decode(errors="ignore"))
+                row = int(click[1]) - 3 if click else -1
+                if 0 <= row < len(TASKS):
+                    cursor, key = row, " "
+            time.sleep(0.25)
+            if key in ("q", "\x03"):
+                return
+            if key == "j":
+                cursor = min(cursor + 1, len(TASKS) - 1)
+            elif key == "k":
+                cursor = max(cursor - 1, 0)
+            elif key == " ":
+                done ^= {cursor}
+                status = f"{'finished' if cursor in done else 'reopened'} {TASKS[cursor]}"
+    finally:
+        sys.stdout.write("\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l")
+        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+
+
+if __name__ == "__main__":
+    main()

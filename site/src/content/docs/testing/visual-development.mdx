@@ -55,6 +55,29 @@ cell for cell after the same eight down-scrolls.
 Check the screenshots for spacing, contrast, clipping, and whether the interaction is readable. Use
 cell assertions for exact text, position, and styles.
 
+## Install the agent skill
+
+The [Betamax skill](https://github.com/joshka/betamax/blob/main/skills/betamax/SKILL.md) teaches an
+agent to show you the interface as it works: the current screen before it edits, a screenshot after
+each visible change, and a GIF of the result. Install it for your agent with the
+[GitHub CLI](https://cli.github.com/):
+
+```sh
+gh skill install joshka/betamax betamax --pin main --agent claude-code --scope user
+gh skill install joshka/betamax betamax --pin main --agent codex --scope user
+```
+
+`--pin main` installs the current skill rather than the one in the latest release. To update it, run
+the same command again with `--force`.
+
+Agents load the skill when a task looks relevant, and smaller models can miss that on small edits.
+To make it dependable, add a line to the project's `AGENTS.md` or `CLAUDE.md`:
+
+```md title="AGENTS.md"
+Before changing anything visible in the terminal UI, load the betamax skill and show me pictures as
+you go, starting with the current screen.
+```
+
 ## Ask your agent to capture a change
 
 Name the behavior and ask to see it:
