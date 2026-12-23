@@ -155,6 +155,7 @@ dependencies = [
  "clap-stdin",
  "glob",
  "indicatif",
+ "insta",
  "interpolator",
  "libghostty-vt",
  "miette",

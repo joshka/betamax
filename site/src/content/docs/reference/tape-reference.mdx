@@ -1228,6 +1228,7 @@ Betamax currently exposes these CLI commands:
 | Command                            | Behavior                                               |
 | ---------------------------------- | ------------------------------------------------------ |
 | `betamax new <path>`               | Write a starter tape with an inline command summary    |
+| `betamax new --force <path>`       | Also replace the tape if it already exists             |
 | `betamax run <path>`               | Parse, execute, render, and write requested outputs    |
 | `betamax run -`                    | Read a tape from standard input                        |
 | `betamax run -o out.gif demo.tape` | Append one CLI-provided output to the tape             |
@@ -1237,6 +1238,10 @@ Betamax currently exposes these CLI commands:
 | `betamax themes`                   | List theme names available to `Set Theme`              |
 | `betamax themes --json`            | Print theme names as JSON                              |
 | `betamax themes --markdown`        | Print theme names as Markdown bullets                  |
+
+`betamax new` adds `.tape` when the path doesn't end in it, so `demo` and `demo.tape` both write
+`demo.tape`, and `v1.2` writes `v1.2.tape`. It fails without changing the file if the tape already
+exists, unless you pass `--force`.
 
 `betamax run --publish` is accepted so existing VHS scripts get a clear not-implemented error. See
 [Differences from VHS](../vhs-differences/#not-supported) for VHS commands Betamax omits. Theme

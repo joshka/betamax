@@ -1,60 +1,104 @@
 //! `betamax new` command.
 //!
 //! This command writes a starter tape from a bundled template. It exists for VHS CLI familiarity;
-//! it does not inspect the target directory or infer project-specific settings.
+//! it does not infer project-specific settings. Unlike VHS, it refuses to replace an existing file
+//! unless `--force` is set.
 
-use std::fs::write;
-use std::path::PathBuf;
+use std::fs::OpenOptions;
+use std::io::{ErrorKind, Write};
+use std::path::{Path, PathBuf};
 
 use clap::Parser;
 use interpolator::iformat;
-use miette::{miette, IntoDiagnostic, Result};
+use miette::{miette, Context, IntoDiagnostic, Result};
 
 #[derive(Debug, Parser)]
 pub struct New {
-    /// The name of the tape file to create
+    /// The tape file to create; `.tape` is added when missing
     name: PathBuf,
+
+    /// Overwrite the tape file if it already exists
+    #[arg(long)]
+    force: bool,
 }
 
 impl New {
-    /// Render the bundled template and write it to the requested path.
+    /// Render the bundled template, write it to the requested path, and print that path.
     ///
     /// # Errors
     ///
-    /// Returns an error if the target path has no file stem, template interpolation fails, or the
-    /// output file cannot be written.
+    /// Returns an error if the target path has no file name, template interpolation fails, the
+    /// output file cannot be written, or it already exists and `--force` is not set.
     pub fn run(&self) -> Result<()> {
-        write(&self.name, self.contents()?).into_diagnostic()?;
+        let path = tape_path(&self.name)?;
+        let contents = contents(&path)?;
+
+        let mut options = OpenOptions::new();
+        options.write(true);
+        if self.force {
+            options.create(true).truncate(true);
+        } else {
+            // Checking and creating in one step never truncates a file that appears in between.
+            options.create_new(true);
+        }
+        let mut file = match options.open(&path) {
+            Err(error) if !self.force && error.kind() == ErrorKind::AlreadyExists => {
+                return Err(miette!(
+                    "{} already exists; use --force to overwrite it",
+                    path.display()
+                ));
+            }
+            result => result
+                .into_diagnostic()
+                .wrap_err_with(|| format!("failed to create {}", path.display()))?,
+        };
+        file.write_all(contents.as_bytes())
+            .into_diagnostic()
+            .wrap_err_with(|| format!("failed to write {}", path.display()))?;
+        println!("wrote {}", path.display());
         Ok(())
     }
+}
 
-    /// Fill in the template, where literal braces are written as `{{` and `}}`.
-    fn contents(&self) -> Result<String> {
-        let template = include_str!("new.tape");
-        let name = self
-            .name
-            .file_stem()
-            .ok_or(miette!("No file name"))?
-            .to_string_lossy();
-        iformat!(template, name).into_diagnostic()
+/// Add `.tape` to a name that does not end in it.
+///
+/// Any other extension is kept as part of the name, as in VHS, so `v1.2` becomes `v1.2.tape`.
+fn tape_path(name: &Path) -> Result<PathBuf> {
+    let mut file_name = name
+        .file_name()
+        .ok_or_else(|| miette!("{} has no file name", name.display()))?
+        .to_owned();
+    if name.extension().is_none_or(|extension| extension != "tape") {
+        file_name.push(".tape");
     }
+    Ok(name.with_file_name(file_name))
+}
+
+/// Fill in the template, where literal braces are written as `{{` and `}}`.
+fn contents(path: &Path) -> Result<String> {
+    let template = include_str!("new.tape");
+    let name = path
+        .file_stem()
+        .ok_or_else(|| miette!("{} has no file name", path.display()))?
+        .to_string_lossy();
+    iformat!(template, name).into_diagnostic()
 }
 
 #[cfg(test)]
 mod tests {
-    use betamax_core::Tape;
-
     use super::*;
 
     #[test]
-    fn template_renders_a_valid_tape() {
-        let new = New {
-            name: PathBuf::from("demos/hello.tape"),
-        };
-        let contents = new.contents().unwrap();
-
-        assert!(contents.contains("Output hello.gif"));
-        assert!(contents.contains(r##"'{"fg":"#7ecf91","bold":true}'"##));
-        Tape::parse(&contents).unwrap();
+    fn adds_the_tape_extension_when_missing() {
+        for (name, expected) in [
+            ("demo", "demo.tape"),
+            ("demo.tape", "demo.tape"),
+            ("demos/demo", "demos/demo.tape"),
+            ("demo.txt", "demo.txt.tape"),
+            ("v1.2", "v1.2.tape"),
+        ] {
+            assert_eq!(tape_path(Path::new(name)).unwrap(), Path::new(expected));
+        }
+        assert!(tape_path(Path::new("..")).is_err());
     }
 }

@@ -96,6 +96,9 @@ These tapes parse, but run differently or print a warning that VHS doesn't.
 | Backtick strings or `\` in `"…"`      | Strings follow shell quoting rules              | Single quotes for literal text: `'C:\path'` |
 | `Output frames.png`                   | Writes one PNG of the final frame               | `Output frames/` for a frames directory     |
 
+`vhs new` replaces an existing tape without asking. `betamax new` fails instead; pass `--force` to
+replace it.
+
 A `Set` after runtime commands works as in VHS: `Set TypingSpeed` applies from that point, and other
 settings are ignored with a warning. See
 [Startup commands after runtime commands](../tape-reference/#startup-commands-after-runtime-commands).
