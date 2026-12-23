@@ -1,4 +1,5 @@
 use super::*;
+use crate::media::FrameSource;
 use crate::runner::settings::Settings;
 use crate::tape::Tape;
 
@@ -263,9 +264,9 @@ fn transparent_margin_plates_the_caption_row_only_for_gif() {
         .unwrap();
     let delay = Duration::from_millis(40);
     let frames = [(shared.clone(), delay)];
-    let gif = presentation.gif_frames(&frames).unwrap();
-    let (gif_frame, gif_delay) = &gif[0];
-    assert_eq!(*gif_delay, delay);
+    let gif = presentation.gif_frames(frames.as_slice());
+    let gif_frame = &*gif.frame(0).unwrap();
+    assert_eq!(gif.delay(0), delay);
 
     let layout = presentation.caption_layout(0).unwrap();
     let y = layout.text_y + layout.text_height / 2;
@@ -304,8 +305,9 @@ fn opaque_margin_gif_frames_are_the_shared_frames() {
         .unwrap()
         .into_frame();
     let frames = [(frame, Duration::from_millis(40))];
+    let gif = settings.presentation.gif_frames(frames.as_slice());
     assert!(matches!(
-        settings.presentation.gif_frames(&frames).unwrap(),
+        gif.frame(0).unwrap(),
         std::borrow::Cow::Borrowed(_)
     ));
 }

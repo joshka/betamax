@@ -81,9 +81,9 @@ use self::capture::{assign_title, collect_title_changes, protect_title_holds};
 use crate::ghostty::{CaptureRequest, GhosttyFrameCapture, PixelSize, TerminalGrid};
 use crate::key::key_bytes;
 use crate::media::{
-    write_gif_with_progress, write_json, write_mp4_with_progress, write_png,
-    write_png_sequence_with_progress, write_webm_with_progress, write_webp,
-    write_webp_animation_with_options, Frame, MediaProgressReporter, NoMediaProgress,
+    write_gif_from, write_json, write_png, write_png_sequence_from, write_video_with_progress,
+    write_webp, write_webp_animation_from, Frame, MediaProgressReporter, NoMediaProgress,
+    VideoFormat,
 };
 use crate::output::{classify_outputs, Outputs};
 use crate::tape::{
@@ -767,17 +767,14 @@ where
             write_json(&path, &final_state)?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
         }
-        let gif_frames = if outputs.gifs.is_empty() {
-            std::borrow::Cow::Borrowed(media_frames.as_slice())
-        } else {
-            settings.presentation.gif_frames(&media_frames)?
-        };
+        let media_frames = media_frames.as_slice();
+        let gif_frames = settings.presentation.gif_frames(media_frames);
         for path in outputs.gifs {
             self.progress(
                 ANSI_YELLOW,
                 format_args!("combining frames into gif {}", path.display()),
             );
-            write_gif_with_progress(&path, &gif_frames, &mut self.media_progress)?;
+            write_gif_from(&path, &gif_frames, &mut self.media_progress)?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
         }
         for path in outputs.webps {
@@ -785,9 +782,9 @@ where
                 ANSI_YELLOW,
                 format_args!("encoding webp {}", path.display()),
             );
-            write_webp_animation_with_options(
+            write_webp_animation_from(
                 &path,
-                &media_frames,
+                media_frames,
                 settings.webp_compression,
                 &mut self.media_progress,
             )?;
@@ -798,15 +795,16 @@ where
                 ANSI_YELLOW,
                 format_args!("writing frame sequence {}", path.display()),
             );
-            write_png_sequence_with_progress(&path, &media_frames, &mut self.media_progress)?;
+            write_png_sequence_from(&path, media_frames, &mut self.media_progress)?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
         }
         for path in outputs.mp4s {
             self.progress(ANSI_YELLOW, format_args!("encoding mp4 {}", path.display()));
-            write_mp4_with_progress(
+            write_video_with_progress(
                 &path,
-                &media_frames,
+                media_frames,
                 settings.output_framerate(),
+                VideoFormat::Mp4,
                 &mut self.media_progress,
             )?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
@@ -816,10 +814,11 @@ where
                 ANSI_YELLOW,
                 format_args!("encoding webm {}", path.display()),
             );
-            write_webm_with_progress(
+            write_video_with_progress(
                 &path,
-                &media_frames,
+                media_frames,
                 settings.output_framerate(),
+                VideoFormat::Webm,
                 &mut self.media_progress,
             )?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));

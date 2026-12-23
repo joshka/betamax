@@ -24,14 +24,18 @@ use crate::Result;
 
 mod gif;
 mod output_file;
+mod source;
 mod webp;
 
 pub(crate) use output_file::OutputFile;
+pub(crate) use source::FrameSource;
+pub(crate) use webp::write_webp_animation_from;
 pub use webp::{
     write_webp, write_webp_animation, write_webp_animation_with_options,
     write_webp_animation_with_progress, WebpCompression,
 };
 
+pub(crate) use self::gif::write_gif_from;
 pub use self::gif::{write_gif, write_gif_with_progress};
 
 /// Number of bytes in one RGBA or BGRA pixel.
@@ -242,6 +246,15 @@ pub fn write_png_sequence_with_progress(
     frames: &[(Frame, Duration)],
     progress: &mut impl MediaProgressReporter,
 ) -> Result<()> {
+    write_png_sequence_from(path, frames, progress)
+}
+
+/// Write a directory of numbered PNG frames from any [`FrameSource`].
+pub(crate) fn write_png_sequence_from(
+    path: &Path,
+    frames: &(impl FrameSource + ?Sized),
+    progress: &mut impl MediaProgressReporter,
+) -> Result<()> {
     if frames.is_empty() {
         return Err(miette!("cannot write PNG sequence with no frames").into());
     }
@@ -249,8 +262,11 @@ pub fn write_png_sequence_with_progress(
         .into_diagnostic()
         .map_err(|error| error.wrap_err(format!("failed to create {}", path.display())))?;
     let total = frames.len();
-    for (index, (frame, _)) in frames.iter().enumerate() {
-        write_png(&path.join(png_sequence_frame(index)), frame)?;
+    for index in 0..total {
+        write_png(
+            &path.join(png_sequence_frame(index)),
+            &*frames.frame(index)?,
+        )?;
         progress.report(MediaProgress {
             kind: MediaProgressKind::PngSequence,
             position: index + 1,
@@ -373,7 +389,7 @@ pub fn write_webm_with_progress(
 
 /// Video container and codec preset selected from the requested output extension.
 #[derive(Debug, Clone, Copy)]
-enum VideoFormat {
+pub(crate) enum VideoFormat {
     /// H.264-compatible MP4 output using ffmpeg's default video encoder.
     Mp4,
     /// VP9 WebM output with a quality-oriented constant-rate-factor preset.
@@ -438,9 +454,9 @@ fn write_video(
     write_video_with_progress(path, frames, framerate, format, &mut NoMediaProgress)
 }
 
-fn write_video_with_progress(
+pub(crate) fn write_video_with_progress(
     path: &Path,
-    frames: &[(Frame, Duration)],
+    frames: &(impl FrameSource + ?Sized),
     framerate: f64,
     format: VideoFormat,
     progress: &mut impl MediaProgressReporter,
@@ -503,7 +519,7 @@ pub(crate) fn ensure_parent_dir(path: &Path) -> Result<()> {
 /// runner already handles playback speed before this point.
 fn write_video_inner(
     output_file: &OutputFile,
-    frames: &[(Frame, Duration)],
+    frames: &(impl FrameSource + ?Sized),
     framerate: f64,
     format: VideoFormat,
     ffmpeg: &Path,
@@ -512,7 +528,8 @@ fn write_video_inner(
 ) -> Result<()> {
     let total = frames.len();
     let mut alpha = false;
-    for (index, (frame, _)) in frames.iter().enumerate() {
+    for index in 0..total {
+        let frame = frames.frame(index)?;
         let rgba = frame.rgba()?;
         alpha = alpha
             || rgba
@@ -525,7 +542,7 @@ fn write_video_inner(
                 "frame-{index:0width$}.png",
                 width = FRAME_INDEX_WIDTH
             )),
-            frame,
+            &frame,
         )?;
         progress.report(MediaProgress {
             kind: MediaProgressKind::VideoFrames,
@@ -549,7 +566,7 @@ fn write_video_inner(
     // Let the EOF timestamp round upward so even subframe clips produce a frame, then cap
     // the result at the nearest whole output interval to exclude the timeline sentinel.
     let rate: f64 = framerate.parse().into_diagnostic()?;
-    let duration: Duration = frames.iter().map(|(_, delay)| *delay).sum();
+    let duration = frames.duration();
     let output_frames = (duration.as_secs_f64() * rate).round().max(1.0);
     command
         .arg("-frames:v")
@@ -579,13 +596,13 @@ fn write_video_inner(
 /// PNG's default 25 Hz demuxer clock would round timestamps before output resampling. Use a
 /// microsecond clock and round cumulative boundaries so sub-microsecond errors do not accumulate.
 /// The repeated last image establishes its end timestamp; the output frame limit excludes it.
-fn write_video_timeline(path: &Path, frames: &[(Frame, Duration)]) -> Result<()> {
+fn write_video_timeline(path: &Path, frames: &(impl FrameSource + ?Sized)) -> Result<()> {
     let mut file = BufWriter::new(File::create(path).into_diagnostic()?);
     writeln!(file, "ffconcat version 1.0").into_diagnostic()?;
     let mut elapsed = Duration::ZERO;
     let mut previous_micros = 0;
-    for (index, (_, delay)) in frames.iter().enumerate() {
-        elapsed += *delay;
+    for index in 0..frames.len() {
+        elapsed += frames.delay(index);
         let micros = (elapsed.as_nanos() + 500) / 1000;
         let hold = micros - previous_micros;
         writeln!(

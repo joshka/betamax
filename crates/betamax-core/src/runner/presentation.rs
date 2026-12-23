@@ -22,7 +22,7 @@ use super::mouse_pointer::{draw_pointer, PointerFrame, PointerSettings};
 use super::window::WindowStyle;
 use super::window_shape::WindowOutline;
 use crate::ghostty::{TerminalTheme, TextSettings};
-use crate::media::Frame;
+use crate::media::{Frame, FrameSource};
 use crate::Result;
 
 /// Default final output width in pixels.
@@ -39,6 +39,32 @@ const PRESENTATION_ROW_PLATE_GAP: u32 = 6;
 
 /// Gap between caption text and right-aligned keyboard chips.
 const PRESENTATION_OVERLAY_GAP: u32 = 16;
+
+/// Frames as a GIF writer reads them: over the presentation-row plate when there is one.
+pub(super) struct GifFrames<'a, S: ?Sized> {
+    frames: &'a S,
+    plate: Option<&'a (Canvas, PixelRect)>,
+}
+
+impl<S: FrameSource + ?Sized> FrameSource for GifFrames<'_, S> {
+    fn len(&self) -> usize {
+        self.frames.len()
+    }
+
+    fn delay(&self, index: usize) -> Duration {
+        self.frames.delay(index)
+    }
+
+    fn frame(&self, index: usize) -> Result<Cow<'_, Frame>> {
+        let frame = self.frames.frame(index)?;
+        let Some((plate, rect)) = self.plate else {
+            return Ok(frame);
+        };
+        let mut canvas = Canvas::from_frame(&frame)?;
+        canvas.underlay(plate, *rect);
+        Ok(Cow::Owned(canvas.into_frame()))
+    }
+}
 
 /// Output configuration and cached backdrop for one tape run.
 #[derive(Debug, Clone)]
@@ -225,23 +251,15 @@ impl Presentation {
     /// Return frames prepared for GIF encoding, keeping every frame's hold time.
     ///
     /// Over a non-opaque margin each frame is composited over the presentation-row plate from
-    /// [`Self::prepare_gif_row_plate`]; otherwise the shared frames are borrowed unchanged.
-    pub(super) fn gif_frames<'a>(
-        &self,
-        frames: &'a [(Frame, Duration)],
-    ) -> Result<Cow<'a, [(Frame, Duration)]>> {
-        let Some((plate, rect)) = &self.gif_row_plate else {
-            return Ok(Cow::Borrowed(frames));
-        };
-        frames
-            .iter()
-            .map(|(frame, delay)| {
-                let mut canvas = Canvas::from_frame(frame)?;
-                canvas.underlay(plate, *rect);
-                Ok((canvas.into_frame(), *delay))
-            })
-            .collect::<Result<Vec<_>>>()
-            .map(Cow::Owned)
+    /// [`Self::prepare_gif_row_plate`] as the writer reads it; otherwise frames pass through.
+    pub(super) fn gif_frames<'a, S: FrameSource + ?Sized>(
+        &'a self,
+        frames: &'a S,
+    ) -> GifFrames<'a, S> {
+        GifFrames {
+            frames,
+            plate: self.gif_row_plate.as_ref(),
+        }
     }
 
     /// Width of the terminal canvas before margin and window-bar decoration.
