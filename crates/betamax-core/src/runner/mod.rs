@@ -355,6 +355,35 @@ impl Runner<GhosttyFrameCapture> {
     pub fn new() -> Self {
         Self::with_capture(GhosttyFrameCapture)
     }
+
+    /// Check a tape's settings without starting a shell or writing anything.
+    ///
+    /// This finds the setting errors a run would stop at, including a theme that is not installed.
+    /// It does not open a `MarginFill` image, so a missing one is reported only by the run.
+    ///
+    /// ```
+    /// use betamax_core::{DiagnosticCode, Runner, Tape};
+    ///
+    /// # fn main() -> betamax_core::Result<()> {
+    /// let tape = Tape::parse("Output demo.gif\nSet Width wide")?;
+    /// let error = Runner::check_settings(&tape).unwrap_err();
+    /// assert_eq!(error.code(), Some(DiagnosticCode::InvalidSetting));
+    /// assert_eq!(
+    ///     error.to_string(),
+    ///     "line 2: Set Width expects number, got string"
+    /// );
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for the first setting that is unknown, has a value it does not accept, or
+    /// conflicts with another, or when the settings leave no room for the terminal. An error about
+    /// one setting starts with its [`Tape::location`].
+    pub fn check_settings(tape: &Tape) -> Result<()> {
+        Settings::resolve(tape).map(|_| ())
+    }
 }
 
 impl Default for Runner<GhosttyFrameCapture> {

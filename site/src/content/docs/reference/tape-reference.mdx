@@ -349,7 +349,7 @@ window corners and the caption row. It does not change the terminal's background
 With no explicit `MarginFill`, the backdrop follows the selected preset and final theme. An explicit
 color or gradient is preserved regardless of `Set Theme` ordering. `Set MarginFill ""` disables the
 margin. Invalid colors and malformed gradients are errors that name the expected syntax. `betamax
-validate` checks tape syntax, so it does not reject malformed fill strings. Radial
+validate` does not check fills, so it does not reject malformed fill strings. Radial
 gradients are not supported. See `examples/margin-gradient.tape` for a complete
 example.
 
@@ -1310,7 +1310,7 @@ Betamax currently exposes these CLI commands:
 | `betamax run -`                    | Read a tape from standard input                        |
 | `betamax run -o out.gif demo.tape` | Append one CLI-provided output to the tape             |
 | `betamax run --failure-dir <dir>`  | Put [failure bundles](#failure-bundles) in `<dir>`     |
-| `betamax validate <path-or-glob>`  | Parse tapes without starting shells or writing outputs |
+| `betamax validate <path-or-glob>`  | Check commands and settings without running the tape   |
 | `betamax validate --strict <path>` | Also fail when a tape has warnings                     |
 | `betamax themes`                   | List theme names available to `Set Theme`              |
 | `betamax themes --json`            | Print theme names as JSON                              |

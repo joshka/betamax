@@ -175,6 +175,15 @@ impl Settings {
     /// Relative asset paths such as a `MarginFill` image resolve against the working directory,
     /// then `tape_dir`.
     pub(super) fn from_tape_in(tape: &Tape, tape_dir: Option<&Path>) -> Result<Self> {
+        let mut settings = Self::resolve(tape)?;
+        settings.presentation.prepare_backdrop(tape_dir)?;
+        Ok(settings)
+    }
+
+    /// Resolve and check every setting without opening the `MarginFill` image.
+    ///
+    /// Errors about one setting start with its tape location.
+    pub(super) fn resolve(tape: &Tape) -> Result<Self> {
         let theme = TerminalTheme::default();
         let mut settings = Self {
             shell: vec![OsString::from(DEFAULT_SHELL)],
@@ -209,19 +218,23 @@ impl Settings {
                         key,
                     ));
                 }
-                Command::Set { key, value } => settings.apply_set(key, value)?,
+                Command::Set { key, value } => settings
+                    .apply_set(key, value)
+                    .map_err(|error| error.at(&location(tape, index)))?,
                 _ => {}
             }
         }
-        for command in &tape.commands[tape.header_len()..] {
+        for (index, command) in tape.commands.iter().enumerate().skip(tape.header_len()) {
             match command {
                 // These are applied as the run reaches them; validate them now so a bad value
                 // fails before the shell starts.
                 Command::Set { key, value } if key == "TypingSpeed" => {
-                    typing_delay(value)?;
+                    typing_delay(value).map_err(|error| error.at(&location(tape, index)))?;
                 }
                 Command::Set { key, value } if PointerSettings::handles(key) => {
-                    PointerSettings::default().set(key, value)?;
+                    PointerSettings::default()
+                        .set(key, value)
+                        .map_err(|error| error.at(&location(tape, index)))?;
                 }
                 Command::Caption(text) if !text.trim().is_empty() => {
                     settings.presentation.caption_overlay = true;
@@ -232,7 +245,7 @@ impl Settings {
 
         preset.resolve_surfaces(&mut settings.presentation);
         settings.apply_terminal_grid();
-        settings.presentation.prepare_backdrop(tape_dir)?;
+        settings.presentation.check_terminal_room()?;
         Ok(settings)
     }
 

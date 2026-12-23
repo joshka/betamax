@@ -122,13 +122,22 @@ impl Presentation {
         })
     }
 
+    /// Fail when the margin and window bar leave no pixels for the terminal.
+    pub(super) fn check_terminal_room(&self) -> Result<()> {
+        if self.terminal_canvas_width() == 0 || self.terminal_canvas_height() == 0 {
+            return Err(Error::new(
+                DiagnosticCode::NoRoomForTerminal,
+                "Width and Height leave no terminal canvas; increase the dimensions or use \
+                 Set Preset Bare",
+            ));
+        }
+        Ok(())
+    }
+
     /// Prepare the backdrop once after all startup settings have been applied.
     ///
     /// `tape_dir` is a fallback base for relative `MarginFill` image paths.
     pub(super) fn prepare_backdrop(&mut self, tape_dir: Option<&Path>) -> Result<()> {
-        if self.terminal_canvas_width() == 0 || self.terminal_canvas_height() == 0 {
-            return Err(Error::new(DiagnosticCode::NoRoomForTerminal, "Width and Height leave no terminal canvas; increase the dimensions or use Set Preset Bare".to_string()));
-        }
         self.backdrop = margin_backdrop(
             self.width,
             self.height,

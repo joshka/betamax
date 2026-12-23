@@ -100,6 +100,19 @@ impl Error {
         }
     }
 
+    /// Start the message with a tape location such as `line 3`, keeping the code and the help.
+    ///
+    /// Causes join the message, because replacing it would drop them.
+    pub(crate) fn at(&self, location: &str) -> Self {
+        let mut message = format!("{location}: {self}");
+        let mut source = std::error::Error::source(self);
+        while let Some(cause) = source {
+            message.push_str(&format!(": {cause}"));
+            source = cause.source();
+        }
+        self.with_message(message)
+    }
+
     /// Add a note unless the error already has one.
     pub(crate) fn or_note(mut self, note: impl FnOnce() -> String) -> Self {
         self.note = self

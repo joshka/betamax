@@ -1,13 +1,13 @@
 //! `betamax validate` command.
 //!
-//! Validation parses tape files without running commands, spawning a shell, loading themes, or
-//! writing outputs. It is therefore a syntax check, not a full execution preflight. Tape warnings
-//! are printed to stderr; `--strict` makes them fail validation.
+//! Validation parses tape files and checks their settings, including that themes exist, without
+//! running commands, spawning a shell, opening images, or writing outputs. It is not a full
+//! execution preflight. Tape warnings are printed to stderr; `--strict` makes them fail validation.
 
 use std::path::{Path, PathBuf};
 
 use betamax_core::tape::Tape;
-use betamax_core::DiagnosticCode;
+use betamax_core::{DiagnosticCode, Runner};
 use clap::ValueHint;
 use glob::glob;
 use miette::{miette, Context, Result};
@@ -36,8 +36,8 @@ impl Validate {
     /// # Errors
     ///
     /// Returns an error if no inputs are provided, a glob cannot be read, an input matches no
-    /// files, a file cannot be read, a tape cannot be parsed, or `--strict` is set and a tape has
-    /// warnings.
+    /// files, a file cannot be read, a tape cannot be parsed or has a bad setting, or `--strict` is
+    /// set and a tape has warnings.
     pub fn run(&self) -> Result<()> {
         if self.inputs.is_empty() {
             return Err(coded(
@@ -95,7 +95,7 @@ impl Validate {
     }
 }
 
-/// Parse one tape, printing its warnings and adding them to `warned`.
+/// Parse one tape and check its settings, printing its warnings and adding them to `warned`.
 fn validate_tape(path: &Path, warned: &mut usize) -> Result<()> {
     let source = std::fs::read_to_string(path).map_err(|error| {
         coded(
@@ -103,11 +103,13 @@ fn validate_tape(path: &Path, warned: &mut usize) -> Result<()> {
             format!("failed to read {}: {error}", path.display()),
         )
     })?;
-    Tape::parse_with_sources(&source, Some(path), &mut |warning| {
+    let tape = Tape::parse_with_sources(&source, Some(path), &mut |warning| {
         print_tape_warning(path.display(), &warning);
         *warned += 1;
     })
     .wrap_err_with(|| format!("failed to parse {}", path.display()))?;
+    Runner::check_settings(&tape)
+        .wrap_err_with(|| format!("failed to validate {}", path.display()))?;
     Ok(())
 }
 

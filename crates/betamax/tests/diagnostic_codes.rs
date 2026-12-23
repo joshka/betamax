@@ -81,6 +81,70 @@ fn tape_errors_print_the_code_and_its_docs_link() {
 }
 
 #[test]
+fn validate_and_run_name_the_line_of_a_bad_setting() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("diagnostic-codes-settings");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("style.tape"), "\nSet Height tall\n").unwrap();
+    for (name, source, message) in [
+        (
+            "type",
+            "Output a.gif\nSet Width wide",
+            "line 2: Set Width expects number",
+        ),
+        ("name", "Output a.gif\nSet Colour red", "line 2: betamax "),
+        (
+            "preset",
+            "Output a.gif\nSet Preset Bear",
+            "line 2: unknown Preset `Bear`",
+        ),
+        (
+            "theme",
+            "Output a.gif\nSet Theme Drakula",
+            "line 2: theme was not found",
+        ),
+        (
+            "json",
+            "Output a.gif\nSet Theme '{bad'",
+            "line 2: invalid theme JSON: ",
+        ),
+        ("late", "Enter\nSet TypingSpeed fast", "line 2: "),
+        (
+            "conflict",
+            "Set Width 900\nSet Columns 80",
+            "line 2: cannot set both Width and Columns",
+        ),
+        ("sourced", "Source style.tape", "style.tape line 2"),
+    ] {
+        let tape = format!("{name}.tape");
+        fs::write(dir.join(&tape), source).unwrap();
+        for command in ["validate", "run"] {
+            let output = Command::new(env!("CARGO_BIN_EXE_betamax"))
+                .args([command, &tape])
+                .current_dir(&dir)
+                .env("NO_COLOR", "1")
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8(output.stderr).unwrap();
+            assert!(!output.status.success(), "{command} {name}: {stderr}");
+            assert!(stderr.contains(message), "{command} {name}: {stderr}");
+        }
+    }
+}
+
+#[test]
+fn validate_does_not_open_margin_images() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("diagnostic-codes-image");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("image.tape"), "Set MarginFill missing.png\n").unwrap();
+    let status = Command::new(env!("CARGO_BIN_EXE_betamax"))
+        .args(["validate", "image.tape"])
+        .current_dir(&dir)
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+#[test]
 fn cli_and_output_errors_print_a_code() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("diagnostic-codes-cli");
     fs::create_dir_all(&dir).unwrap();

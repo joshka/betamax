@@ -769,7 +769,8 @@ fn log_input(bytes: &[u8]) {
     }
 }
 
-/// Writing to a PTY fails once the program on it has gone, with only `Input/output error`.
+/// On macOS, writing to a PTY fails once the program on it has gone, with only `Input/output
+/// error`. Linux accepts the write, so a later wait reports the exit.
 fn input_closed(error: std::io::Error) -> Error {
     Error::new(
         DiagnosticCode::ShellExited,
