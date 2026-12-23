@@ -644,7 +644,11 @@ where
         self.progress_environment(&session);
         let run_started = Instant::now();
         tracing::trace!("spawned PTY session");
-        let mut capture = CaptureState::default();
+        let writes_animated_media = outputs.writes_animated_media();
+        let mut capture = CaptureState {
+            keep_frames: writes_animated_media,
+            ..CaptureState::default()
+        };
         capture.pointer.configure(settings.presentation.pointer);
         let mut text_output = TextOutput::new(outputs.texts.clone());
         let mut clipboard = String::new();
@@ -716,12 +720,7 @@ where
         session.read_for_frame(&mut terminal, settings.capture_interval())?;
         collect_title_changes(&mut terminal, &settings, &mut capture)?;
         tracing::trace!("drained final PTY output");
-        let final_raw_frame = capture_frame(&mut terminal, &settings, capture.frames.len())?;
-        let writes_animated_media = !outputs.gifs.is_empty()
-            || !outputs.mp4s.is_empty()
-            || !outputs.webms.is_empty()
-            || !outputs.webps.is_empty()
-            || !outputs.frame_dirs.is_empty();
+        let final_raw_frame = capture_frame(&mut terminal, &settings, capture.frame_count())?;
         if writes_animated_media {
             append_final_gif_frame(
                 &mut capture,
@@ -738,7 +737,11 @@ where
             capture.window_title.as_deref(),
             None,
         )?;
-        let media_frames = decorate_captured_frames(&settings, &mut capture)?;
+        let media_frames = if writes_animated_media {
+            decorate_captured_frames(&settings, &mut capture)?
+        } else {
+            Vec::new()
+        };
 
         let output_paths = outputs.paths();
         tracing::debug!("reading final terminal state");
@@ -849,7 +852,7 @@ where
         collect_title_changes(terminal, settings, capture)?;
         terminal.set_title_capture_cursor(
             (capture.visible && settings.presentation.style.window_bar_height() > 0)
-                .then(|| settings.cursor_visible(capture.frames.len())),
+                .then(|| settings.cursor_visible(capture.frame_count())),
         );
         if capture.visible {
             if let Some(label) = settings.presentation.keyboard_overlay.label(command) {
@@ -1031,7 +1034,7 @@ where
                 session.apply_queued(terminal)?;
                 collect_title_changes(terminal, settings, capture)?;
                 let frame = if capture.visible {
-                    Some(capture_frame(terminal, settings, capture.frames.len())?)
+                    Some(capture_frame(terminal, settings, capture.frame_count())?)
                 } else {
                     None
                 };
@@ -1048,7 +1051,7 @@ where
                 collect_title_changes(terminal, settings, capture)?;
                 let pointer = mouse.then(|| capture.pointer.screenshot());
                 let frame = settings.presentation.decorate_frame_with_title(
-                    &capture_frame(terminal, settings, capture.frames.len())?,
+                    &capture_frame(terminal, settings, capture.frame_count())?,
                     capture.caption.as_deref(),
                     &capture.keyboard_overlay.labels(),
                     capture.window_title.as_deref(),
@@ -1080,7 +1083,7 @@ where
                 capture.visible = true;
                 append_visible_frame(
                     capture,
-                    capture_frame(terminal, settings, capture.frames.len())?,
+                    capture_frame(terminal, settings, capture.frame_count())?,
                     settings.frame_delay(),
                 );
                 capture.recorded_until = Some(Instant::now());
@@ -1103,7 +1106,7 @@ where
         collect_title_changes(terminal, settings, capture)?;
         terminal.set_title_capture_cursor(
             (capture.visible && settings.presentation.style.window_bar_height() > 0)
-                .then(|| settings.cursor_visible(capture.frames.len())),
+                .then(|| settings.cursor_visible(capture.frame_count())),
         );
         Ok(())
     }

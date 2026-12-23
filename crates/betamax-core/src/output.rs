@@ -50,6 +50,15 @@ impl Outputs {
             || !self.webps.is_empty()
     }
 
+    /// Return whether any output is an animation, which needs every captured frame.
+    pub(crate) fn writes_animated_media(&self) -> bool {
+        !self.gifs.is_empty()
+            || !self.frame_dirs.is_empty()
+            || !self.mp4s.is_empty()
+            || !self.webms.is_empty()
+            || !self.webps.is_empty()
+    }
+
     /// Return primary output paths in the order the runner writes output groups.
     ///
     /// This is deterministic but not necessarily source order; callers should treat it as metadata

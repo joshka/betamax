@@ -217,7 +217,7 @@ impl FailureBundle {
             }
             Err(error) => self.errors.push(format!("{STATE_FILE}: {error}")),
         }
-        let screenshot = capture_frame(terminal, settings, capture.frames.len())
+        let screenshot = capture_frame(terminal, settings, capture.frame_count())
             .and_then(|frame| {
                 settings.presentation.decorate_frame_with_title(
                     &frame,

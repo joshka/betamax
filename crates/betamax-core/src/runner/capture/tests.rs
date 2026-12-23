@@ -185,3 +185,23 @@ fn title_transitions_survive_video_quantization() {
     }
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn without_animated_output_only_the_last_frame_is_kept_but_all_are_counted() {
+    let mut keeping = CaptureState::default();
+    let mut dropping = CaptureState {
+        keep_frames: false,
+        ..Default::default()
+    };
+    for capture in [&mut keeping, &mut dropping] {
+        for caption in ["one", "two", "two", "three"] {
+            capture.caption = Some(caption.to_string());
+            append_visible_frame(capture, test_frame(), Duration::from_millis(20));
+        }
+    }
+
+    assert_eq!(keeping.frames.len(), 3);
+    assert_eq!(dropping.frames.len(), 1);
+    assert_eq!(dropping.frame_count(), keeping.frame_count());
+    assert_eq!(dropping.frames[0].0.caption.as_deref(), Some("three"));
+}

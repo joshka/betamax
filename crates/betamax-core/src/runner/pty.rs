@@ -785,7 +785,7 @@ fn record_capture(
     if changed || !extend_unchanged_frame(capture, frame_delay) {
         append_visible_frame(
             capture,
-            capture_frame(terminal, settings, capture.frames.len())?,
+            capture_frame(terminal, settings, capture.frame_count())?,
             frame_delay,
         );
     }
