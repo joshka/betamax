@@ -58,6 +58,7 @@ mod requirements;
 mod settings;
 mod shadow;
 mod text_output;
+mod unwritten;
 mod window;
 mod window_shape;
 mod window_title;
@@ -72,6 +73,7 @@ use pty::{PtySession, ShellStatus};
 use requirements::validate_required_programs;
 use settings::Settings;
 use text_output::TextOutput;
+use unwritten::DeclaredOutputs;
 
 use self::capture::{assign_title, collect_title_changes, protect_title_holds};
 use crate::ghostty::{CaptureRequest, GhosttyFrameCapture, PixelSize, TerminalGrid};
@@ -532,8 +534,23 @@ where
     /// Returns an error when tape settings are invalid, required programs are missing, PTY or shell
     /// startup fails, terminal capture fails, requested media/state outputs cannot be written, a
     /// wait times out, or a parsed-but-unimplemented command is executed.
+    ///
+    /// A failed run leaves files from earlier runs in place. The error lists the `Output`,
+    /// `Screenshot`, and `State` paths this run did not write: old files first, then missing ones.
     pub fn run_artifacts(&mut self, tape: &Tape) -> Result<RunArtifacts> {
         let outputs = classify_outputs(tape)?;
+        let declared = DeclaredOutputs::before_run(tape);
+        self.run_declared(tape, outputs, &declared)
+            .map_err(|error| error.or_note(|| declared.unwritten().describe().trim_end().into()))
+    }
+
+    /// Check requirements, then run the tape with or without capture.
+    fn run_declared(
+        &mut self,
+        tape: &Tape,
+        outputs: Outputs,
+        declared: &DeclaredOutputs,
+    ) -> Result<RunArtifacts> {
         if let Err((index, error)) = validate_required_programs(tape) {
             let failure = Failure {
                 tape,
@@ -543,12 +560,13 @@ where
                 run_elapsed: None,
                 wait: None,
                 shell: ShellStatus::NotStarted,
+                unwritten: declared.unwritten(),
             };
             return Err(self.save_failure(&failure, |_| {}));
         }
 
         if outputs.requires_capture() {
-            return self.run_with_capture(tape, outputs);
+            return self.run_with_capture(tape, outputs, declared);
         }
 
         self.run_without_capture(tape)
@@ -560,7 +578,12 @@ where
     /// It captures frames only while [`Command::Show`] is active, but it always continues to feed
     /// PTY bytes into the terminal so hidden cleanup commands can affect final state without
     /// appearing in GIF/video output.
-    fn run_with_capture(&mut self, tape: &Tape, outputs: Outputs) -> Result<RunArtifacts> {
+    fn run_with_capture(
+        &mut self,
+        tape: &Tape,
+        outputs: Outputs,
+        declared: &DeclaredOutputs,
+    ) -> Result<RunArtifacts> {
         let mut settings = Settings::from_tape_in(tape, self.tape_dir.as_deref())?;
         if settings.presentation.margin_has_alpha() {
             if let Some(path) = outputs.mp4s.first() {
@@ -671,6 +694,7 @@ where
                     run_elapsed: Some(run_started.elapsed()),
                     wait: WaitReport::for_command(command, &settings),
                     shell: session.shell_status(),
+                    unwritten: declared.unwritten(),
                 };
                 return Err(self.save_failure(&failure, |bundle| {
                     bundle.add_terminal(&mut terminal, &settings, &capture);
@@ -1159,8 +1183,8 @@ where
     /// Write a failure bundle and return the error to report.
     ///
     /// `add_evidence` adds terminal files when a terminal exists. The error keeps the command's
-    /// own message and adds its location and the bundle path. A bundle that cannot be created is
-    /// noted in the message rather than replacing the tape's own error.
+    /// own message and adds its location, the outputs not written, and the bundle path. A bundle
+    /// that cannot be created is noted in the message rather than replacing the tape's own error.
     fn save_failure(
         &self,
         failure: &Failure<'_>,
@@ -1174,7 +1198,8 @@ where
             }
             Err(error) => format!("not written ({error})"),
         };
-        miette!("{}", failure.message(&bundle)).into()
+        crate::Error::from(miette!("{}", failure.message()))
+            .or_note(|| format!("{}failure bundle: {bundle}", failure.unwritten.describe()))
     }
 
     fn progress_command(&self, index: usize, count: usize, command: &Command) {

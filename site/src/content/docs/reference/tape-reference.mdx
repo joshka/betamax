@@ -963,15 +963,22 @@ Type "make demo"
 
 ## Failure bundles
 
-When a tape command fails, Betamax saves what you need to debug it without a rerun: a screenshot
-and state JSON of the terminal at that moment, plus a report of which command failed, at which tape
-line, after how long, and what it was waiting for. The error names the line and the bundle:
+When a tape command fails, Betamax saves what you need to debug it without a rerun: a screenshot and
+state JSON of the terminal at that moment, plus a report of which command failed, at which tape
+line, after how long, and what it was waiting for. The error names the line, the outputs this run
+did not write, and the bundle:
 
 ```text
-line 6: `Wait+Screen@1s "Ready"` failed after 1.04s (tape command 5 of 5): timed out waiting
+line 9: `Wait+Screen@1s "Ready"` failed after 1.04s (tape command 8 of 8): timed out waiting
 for screen to match text `Ready`
-failure bundle: target/betamax-failures/24623-1792732654799368000-command-5
+these files were not updated and show an earlier run: demo.gif
+these files were not created: demo.webp
+failure bundle: target/betamax-failures/24623-1792732654799368000-command-8
 ```
+
+A failed run never deletes files. The first list has `Output`, `Screenshot`, and `State` files that
+were there before the run and have not changed, so they do not show what this run did. The same
+lines follow errors that leave no bundle, such as an output that cannot be written.
 
 Bundles go under `betamax run --failure-dir <dir>`, else `BETAMAX_FAILURE_DIR`, else
 `target/betamax-failures` in the working directory. Each failure gets a new
@@ -1008,6 +1015,8 @@ starts, so its bundle has only the reports and `diff.txt`.
 - `recent_commands`: up to six commands ending with the failed one, shaped like `command`.
 - `files`: the files written, keyed by `screenshot`, `state`, `cells`, `error`, `report_text`, and
   `report_json`.
+- `unwritten_outputs`: the declared `Output`, `Screenshot`, and `State` paths this run did not write.
+  `stale` lists files left from before the run, and `missing` lists paths with no file.
 - `artifact_errors`: evidence that could not be written. The rest of the bundle is still saved.
 
 ## CLI commands
