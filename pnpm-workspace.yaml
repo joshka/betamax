@@ -1,0 +1,3 @@
+# Don't pick up npm releases less than a week old (in minutes), so that bad ones have time to be
+# caught. Applies when choosing new versions, including the ones Renovate's lockfile refresh picks.
+minimumReleaseAge: 10080

@@ -85,6 +85,13 @@ jobs:
       - name: Lint Markdown
         run: mise run lint-md
 
+      # docs.yml also runs these, but only the jobs in this file can block a merge.
+      - name: Check docs site
+        run: mise run docs-site-check
+
+      - name: Build docs site
+        run: mise run docs-site-build
+
       - name: Validate tapes
         run: mise run validate
 
