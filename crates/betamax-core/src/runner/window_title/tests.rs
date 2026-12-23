@@ -278,10 +278,13 @@ fn window_title_pixels_are_reused_between_outputs() {
     };
     let frames = settings
         .presentation
-        .decorate_captured_frames([
-            (captured.clone(), Duration::from_millis(20)),
-            (captured, Duration::from_millis(20)),
-        ])
+        .decorate_captured_frames(
+            [
+                (captured.clone(), Duration::from_millis(20)),
+                (captured, Duration::from_millis(20)),
+            ],
+            &crate::media::FrameMemory::default(),
+        )
         .unwrap()
         .to_vec();
     assert_eq!(frames[0].0.pixels, screenshot.pixels);

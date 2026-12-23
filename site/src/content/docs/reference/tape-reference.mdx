@@ -1253,6 +1253,38 @@ starts, so its bundle has only the reports and `diff.txt`.
   `stale` lists files left from before the run, and `missing` lists paths with no file.
 - `artifact_errors`: evidence that could not be written. The rest of the bundle is still saved.
 
+## Recording memory
+
+Animated outputs (GIF, WebP, MP4, WebM and frame directories) need every frame of the recording, so
+Betamax keeps them until the tape ends, compressed. Most recordings need tens of megabytes. Output
+that compresses badly, such as video or noise playing in the terminal, grows with its length.
+
+When the compressed frames of every run in the process pass a memory budget, the run adding frames
+moves its oldest ones to a temporary file and prints one warning:
+
+```text
+warning: demo.tape: line 12: recorded frames passed 700 MB of memory; keeping older frames in a
+temporary file in /tmp/ (BETAMAX_FRAME_MEMORY sets the limit)
+```
+
+The file is removed from its directory as soon as it is created, so nothing is left behind however
+the run ends. It goes in the system temporary directory, which `TMPDIR` changes. Past a disk cap the
+run fails instead of filling the disk, and earlier outputs stay as they were.
+
+These environment variables set the limits. They describe the machine, not the recording, so there
+is no `Set` for them. Sizes accept `B`, `KB`, `MB` and `GB` in powers of 1024, such as `512MB` or
+`1.5GB`.
+
+| Variable               | Default                                     | Limits                                                   |
+| ---------------------- | ------------------------------------------- | -------------------------------------------------------- |
+| `BETAMAX_FRAME_MEMORY` | 1 GB or a tenth of physical memory, if less | Compressed frames in memory, shared by every run         |
+| `BETAMAX_FRAME_DISK`   | 4 GB                                        | Compressed frames one run may move to its temporary file |
+
+The budget is shared because `cargo test` and other harnesses run several tapes in one process. On
+a small CI runner, such as GitHub's macOS runner with 7 GB of memory, the default is 700 MB. Raise it
+on a machine with memory to spare to avoid the disk; lower it when the recorded program needs the
+memory. Raise `BETAMAX_FRAME_DISK` if a long recording fails at the cap and the disk has room.
+
 ## CLI commands
 
 Betamax currently exposes these CLI commands:

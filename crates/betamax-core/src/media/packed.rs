@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use miette::miette;
 
+use super::frame_memory::{FrameMemory, Strip};
 use super::{Frame, FrameSource, PixelFormat};
 use crate::Result;
 
@@ -31,18 +32,22 @@ pub(crate) struct PackedFrame {
     /// Length of the pixel buffer, which may run past the last row.
     len: usize,
     /// LZ4 blocks, one per strip, shared with other frames when the strip is unchanged.
-    strips: Vec<Arc<[u8]>>,
+    strips: Vec<Arc<Strip>>,
 }
 
 impl PackedFrame {
     /// Compress `frame` on its own, sharing nothing.
     #[cfg(test)]
     pub(crate) fn pack(frame: &Frame) -> Self {
-        Self::pack_against(frame, None)
+        Self::pack_against(frame, None, &FrameMemory::default())
     }
 
-    /// Compress `frame`, sharing strips that equal `previous`'s.
-    fn pack_against(frame: &Frame, previous: Option<(&Frame, &Self)>) -> Self {
+    /// Compress `frame` into `memory`, sharing strips that equal `previous`'s.
+    fn pack_against(
+        frame: &Frame,
+        previous: Option<(&Frame, &Self)>,
+        memory: &FrameMemory,
+    ) -> Self {
         let strip_len = (frame.stride * STRIP_ROWS).max(1);
         let previous = previous.filter(|(previous, _)| {
             previous.stride == frame.stride && previous.pixels.len() == frame.pixels.len()
@@ -58,7 +63,7 @@ impl PackedFrame {
                         return Arc::clone(&previous_packed.strips[index]);
                     }
                 }
-                Arc::from(lz4_flex::compress(strip))
+                memory.store(lz4_flex::compress(strip))
             })
             .collect();
         Self {
@@ -81,8 +86,10 @@ impl PackedFrame {
         let strip_len = (self.stride * STRIP_ROWS).max(1);
         let mut pixels = vec![0; self.len];
         for (output, strip) in pixels.chunks_mut(strip_len).zip(&self.strips) {
-            let written = lz4_flex::decompress_into(strip, output)
-                .map_err(|error| miette!("failed to expand a stored frame: {error}"))?;
+            let written = strip.with_bytes(|bytes| {
+                lz4_flex::decompress_into(bytes, output)
+                    .map_err(|error| miette!("failed to expand a stored frame: {error}").into())
+            })?;
             if written != output.len() {
                 return Err(miette!("a stored frame expanded to the wrong size").into());
             }
@@ -108,14 +115,22 @@ impl PackedFrame {
 pub(crate) struct FramePacker {
     /// The last frame packed, raw and packed, for comparing the next one.
     last: Option<(Frame, PackedFrame)>,
+    /// Where compressed strips are kept.
+    memory: FrameMemory,
 }
 
 impl FramePacker {
+    /// A packer that keeps its strips in `memory`.
+    pub(crate) fn new(memory: FrameMemory) -> Self {
+        Self { last: None, memory }
+    }
+
     /// Compress the next frame of the sequence.
     pub(crate) fn pack(&mut self, frame: Frame) -> PackedFrame {
         let packed = PackedFrame::pack_against(
             &frame,
             self.last.as_ref().map(|(frame, packed)| (frame, packed)),
+            &self.memory,
         );
         self.last = Some((frame, packed.clone()));
         packed
@@ -135,6 +150,14 @@ pub(crate) struct PackedFrames {
 }
 
 impl PackedFrames {
+    /// An empty sequence whose strips are kept in `memory`.
+    pub(crate) fn new(memory: FrameMemory) -> Self {
+        Self {
+            frames: Vec::new(),
+            packer: FramePacker::new(memory),
+        }
+    }
+
     /// Compress and add the next frame.
     pub(crate) fn push(&mut self, frame: Frame, delay: Duration) {
         let packed = self.packer.pack(frame);
@@ -243,6 +266,25 @@ mod tests {
         let packed = PackedFrame::pack(&flat);
         assert!(packed.compressed_len() * 100 < flat.pixels.len());
         assert_same(&packed.unpack().unwrap(), &flat);
+    }
+
+    #[test]
+    fn spilled_frames_expand_to_their_exact_bytes() {
+        use super::super::frame_memory::FrameLimits;
+        let memory = FrameMemory::new(FrameLimits {
+            memory: 0,
+            disk: u64::MAX,
+        });
+        let mut packed = PackedFrames::new(memory.clone());
+        let frames: Vec<_> = (1..5).map(|seed| frame(40, 70, 160, seed)).collect();
+        for frame in &frames {
+            packed.push(frame.clone(), Duration::from_millis(20));
+        }
+        memory.check().unwrap();
+        assert!(memory.take_first_spill().is_some());
+        for (index, frame) in frames.iter().enumerate() {
+            assert_same(&packed.frame(index).unwrap(), frame);
+        }
     }
 
     #[test]

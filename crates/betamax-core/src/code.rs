@@ -60,6 +60,8 @@ diagnostic_codes! {
     TypeJoinedStrings => "type-joined-strings",
     /// A mouse command sent nothing because the program had not enabled mouse reporting.
     MouseReportingOff => "mouse-reporting-off",
+    /// Recorded frames passed their memory budget and moved to a temporary file.
+    FramesSpilled => "frames-spilled",
     /// A wait pattern has flags after its closing slash.
     TrailingRegexFlags => "trailing-regex-flags",
     /// A program named by `Require` is not on `PATH`.

@@ -81,9 +81,9 @@ use self::capture::{assign_title, collect_title_changes, protect_title_holds};
 use crate::ghostty::{CaptureRequest, GhosttyFrameCapture, PixelSize, TerminalGrid};
 use crate::key::key_bytes;
 use crate::media::{
-    write_gif_from, write_json, write_png, write_png_sequence_from, write_video_with_progress,
-    write_webp, write_webp_animation_from, Frame, MediaProgressReporter, NoMediaProgress,
-    PackedFrames, VideoFormat,
+    describe_size, write_gif_from, write_json, write_png, write_png_sequence_from,
+    write_video_with_progress, write_webp, write_webp_animation_from, Frame, FrameLimits,
+    FrameMemory, FramePacker, MediaProgressReporter, NoMediaProgress, PackedFrames, VideoFormat,
 };
 use crate::output::{classify_outputs, Outputs};
 use crate::tape::{
@@ -293,6 +293,11 @@ const ANSI_YELLOW: &str = "\x1b[33m";
 /// The default `Runner` uses [`GhosttyFrameCapture`] for in-process terminal state and raster
 /// frames. The capture type is generic internally so tests and future library users can swap in a
 /// compatible implementation without changing tape parsing.
+///
+/// Recorded frames are kept compressed within a memory budget shared by every run in the process,
+/// then moved to a temporary file. `BETAMAX_FRAME_MEMORY` and `BETAMAX_FRAME_DISK` set the limits;
+/// see [Recording memory](https://www.joshka.net/betamax/reference/tape-reference/#recording-memory).
+/// The first move to disk is reported to [`Runner::with_warnings`].
 pub struct Runner<C = GhosttyFrameCapture> {
     /// Whether to print a status line to stdout for each tape command.
     progress: bool,
@@ -589,6 +594,7 @@ where
         declared: &DeclaredOutputs,
     ) -> Result<RunArtifacts> {
         let mut settings = Settings::from_tape_in(tape, self.tape_dir.as_deref())?;
+        let frame_memory = FrameMemory::new(FrameLimits::from_env()?);
         if settings.presentation.margin_has_alpha() {
             if let Some(path) = outputs.mp4s.first() {
                 return Err(miette!(
@@ -648,6 +654,7 @@ where
         let writes_animated_media = outputs.writes_animated_media();
         let mut capture = CaptureState {
             keep_frames: writes_animated_media,
+            packer: FramePacker::new(frame_memory.clone()),
             ..CaptureState::default()
         };
         capture.pointer.configure(settings.presentation.pointer);
@@ -697,7 +704,9 @@ where
                     },
                 });
             }
+            self.warn_frames_spilled(&frame_memory, tape, index);
             if let Err(error) = result
+                .and_then(|()| frame_memory.check())
                 .and_then(|()| text_output.after_command(command, capture.visible, &mut terminal))
             {
                 let failure = Failure {
@@ -739,7 +748,12 @@ where
             None,
         )?;
         let media_frames = if writes_animated_media {
-            decorate_captured_frames(&settings, &mut capture)?
+            let frames = settings
+                .presentation
+                .decorate_captured_frames(capture.frames.drain(..), &frame_memory)?;
+            self.warn_frames_spilled(&frame_memory, tape, command_count.saturating_sub(1));
+            frame_memory.check()?;
+            frames
         } else {
             PackedFrames::default()
         };
@@ -1234,6 +1248,19 @@ where
             .or_note(|| format!("{}failure bundle: {bundle}", failure.unwritten.describe()))
     }
 
+    /// Report the first time a run's frames go to disk.
+    fn warn_frames_spilled(&mut self, memory: &FrameMemory, tape: &Tape, index: usize) {
+        if let Some(spill) = memory.take_first_spill() {
+            (self.warn)(TapeWarning {
+                location: location(tape, index),
+                kind: TapeWarningKind::FramesSpilled {
+                    budget: describe_size(spill.budget),
+                    directory: spill.directory,
+                },
+            });
+        }
+    }
+
     fn progress_command(&self, index: usize, count: usize, command: &Command) {
         let (style, label) = match command {
             Command::Output(_)
@@ -1275,15 +1302,6 @@ where
             println!("{style}{args}{ANSI_RESET}");
         }
     }
-}
-
-fn decorate_captured_frames(
-    settings: &Settings,
-    capture: &mut CaptureState,
-) -> Result<PackedFrames> {
-    settings
-        .presentation
-        .decorate_captured_frames(capture.frames.drain(..))
 }
 
 fn describe_command(command: &Command) -> String {
@@ -1755,7 +1773,10 @@ mod tests {
         // The batch shares one text renderer, so later frames reuse its font and glyph caches.
         let batch = settings
             .presentation
-            .decorate_captured_frames([captured(&["a"]), captured(&["a", "Enter"]), captured(&[])])
+            .decorate_captured_frames(
+                [captured(&["a"]), captured(&["a", "Enter"]), captured(&[])],
+                &crate::media::FrameMemory::default(),
+            )
             .unwrap()
             .to_vec();
 
