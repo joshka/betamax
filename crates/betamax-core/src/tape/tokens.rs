@@ -35,6 +35,17 @@ pub(super) struct Token {
     /// Whether the word used quotes or backslash escapes. Such a word is always text, never a
     /// command, so `Wait+Screen "Enter"` waits for `Enter` instead of pressing it.
     pub(super) quoted: bool,
+    /// Set when the whole word is an unquoted regex argument with trailing flags, `/ready/i`.
+    pub(super) flagged_regex: Option<FlaggedRegex>,
+}
+
+/// A `/pattern/flags` argument, which Betamax does not read as a regex literal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct FlaggedRegex {
+    /// The argument as written, such as `/ready/i`.
+    pub(super) written: String,
+    /// The regex literal that means the same thing, such as `/(?i)ready/`.
+    pub(super) suggestion: String,
 }
 
 impl Deref for Token {
@@ -56,29 +67,62 @@ pub(super) fn split_line(line: &str) -> Result<Vec<Token>, UnclosedQuote> {
         if rest.is_empty() || rest.starts_with('#') {
             break;
         }
-        let literal_len = regex_literal_len(rest)
-            .filter(|_| expects_regex(&raw_words))
-            .or_else(|| theme_object_len(rest).filter(|_| raw_words.ends_with(&["Set", "Theme"])))
-            .or_else(|| command_before_string_len(rest));
-        let (token, len) = match literal_len {
-            Some(len) => {
-                let token = Token {
-                    text: rest[..len].to_string(),
-                    quoted: false,
-                };
-                (token, len)
-            }
-            None => {
-                let (text, len) = shell_word(rest)?;
-                let quoted = rest[..len].contains(['\'', '"', '\\']);
-                (Token { text, quoted }, len)
-            }
-        };
+        let (token, len) = next_token(&raw_words, rest)?;
         tokens.push(token);
         raw_words.push(&rest[..len]);
         rest = &rest[len..];
     }
     Ok(tokens)
+}
+
+/// Read the word at the start of `rest`, returning it and its source length.
+fn next_token(raw_words: &[&str], rest: &str) -> Result<(Token, usize), UnclosedQuote> {
+    let literal_len = regex_literal_len(rest)
+        .filter(|_| expects_regex(raw_words))
+        .or_else(|| theme_object_len(rest).filter(|_| raw_words.ends_with(&["Set", "Theme"])))
+        .or_else(|| command_before_string_len(rest));
+    if let Some(len) = literal_len {
+        let token = Token {
+            text: rest[..len].to_string(),
+            quoted: false,
+            flagged_regex: None,
+        };
+        return Ok((token, len));
+    }
+    let (text, len) = shell_word(rest)?;
+    let token = Token {
+        text,
+        quoted: rest[..len].contains(['\'', '"', '\\']),
+        flagged_regex: flagged_regex(rest)
+            .filter(|regex| expects_regex(raw_words) && regex.written.len() == len),
+    };
+    Ok((token, len))
+}
+
+/// Move the flags of the first `/pattern/flags` regex argument on `line` inside its pattern.
+///
+/// Returns the argument and the corrected line. Unlike [`split_line`], this also finds patterns
+/// that contain spaces or quote characters, which otherwise split into several words.
+pub(super) fn correct_flagged_regex(line: &str) -> Option<(FlaggedRegex, String)> {
+    let mut raw_words = Vec::new();
+    let mut rest = line;
+    loop {
+        rest = rest.trim_start_matches(is_separator);
+        if rest.is_empty() || rest.starts_with('#') {
+            return None;
+        }
+        if expects_regex(&raw_words) && regex_literal_len(rest).is_none() {
+            if let Some(regex) = flagged_regex(rest) {
+                let before = &line[..line.len() - rest.len()];
+                let after = &rest[regex.written.len()..];
+                let corrected = format!("{before}{}{after}", regex.suggestion);
+                return Some((regex, corrected));
+            }
+        }
+        let (_, len) = next_token(&raw_words, rest).ok()?;
+        raw_words.push(&rest[..len]);
+        rest = &rest[len..];
+    }
 }
 
 fn is_separator(ch: char) -> bool {
@@ -135,6 +179,36 @@ fn regex_literal_len(text: &str) -> Option<usize> {
         }
     }
     None
+}
+
+/// Read a `/pattern/flags` argument at the start of `text`.
+///
+/// Flags are the common JavaScript and Perl ones. `i`, `m`, `s`, and `x` have inline forms; `g`,
+/// `u`, and `y` make no difference to a wait, so the suggestion drops them. A second unescaped `/`
+/// inside the pattern means a path such as `/usr/local/m`, not a flagged regex.
+fn flagged_regex(text: &str) -> Option<FlaggedRegex> {
+    let body = text.strip_prefix('/')?;
+    let mut escaped = false;
+    let close = body.find(|ch| {
+        let closes = ch == '/' && !escaped;
+        escaped = ch == '\\' && !escaped;
+        closes
+    })?;
+    let (pattern, flags) = (&body[..close], &body[close + 1..]);
+    let flags = &flags[..flags.find(is_separator).unwrap_or(flags.len())];
+    if pattern.is_empty() || flags.is_empty() || !flags.chars().all(|ch| "gimsuxy".contains(ch)) {
+        return None;
+    }
+    let inline: String = "imsx".chars().filter(|&ch| flags.contains(ch)).collect();
+    let suggestion = if inline.is_empty() {
+        format!("/{pattern}/")
+    } else {
+        format!("/(?{inline}){pattern}/")
+    };
+    Some(FlaggedRegex {
+        written: format!("/{pattern}/{flags}"),
+        suggestion,
+    })
 }
 
 /// Read one shell-quoted word from the start of `text`, returning it and its source length.
@@ -262,6 +336,24 @@ mod tests {
             ["Wait", "/usr/bin/", "Enter"]
         );
         assert_eq!(split("Wait /a b/c/"), ["Wait", "/a b/c/"]);
+    }
+
+    #[test]
+    fn suggests_inline_forms_for_trailing_regex_flags() {
+        for (text, suggestion) in [
+            ("/^ready/m", Some("/(?m)^ready/")),
+            ("/ready/gi Enter", Some("/(?i)ready/")),
+            ("/ready/g", Some("/ready/")),
+            (r"/a\/\d+ b/smi", Some(r"/(?ims)a\/\d+ b/")),
+            ("/ready/", None),
+            ("//m", None),
+            ("/usr/bin", None),
+            ("/usr/local/m", None),
+            ("/tmp", None),
+        ] {
+            let found = flagged_regex(text).map(|regex| regex.suggestion);
+            assert_eq!(found.as_deref(), suggestion, "{text}");
+        }
     }
 
     #[test]

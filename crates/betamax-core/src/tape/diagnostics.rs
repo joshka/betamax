@@ -61,6 +61,13 @@ pub enum TapeWarningKind {
         /// Whether an earlier command was already reported; later ones are omitted.
         repeat: bool,
     },
+    /// A wait pattern has flags after its closing slash, so the slashes and flags are part of it.
+    TrailingRegexFlags {
+        /// The pattern as written, such as `/ready/i`.
+        pattern: String,
+        /// The pattern with inline flags, such as `/(?i)ready/`.
+        suggestion: String,
+    },
 }
 
 /// What Betamax does with a `Set` that follows runtime commands.
@@ -70,6 +77,11 @@ pub enum LateSettingEffect {
     Ignored,
     /// The setting applies to the whole tape, as `Set Shell` does in VHS.
     WholeTape,
+}
+
+/// How to fix a regex with trailing flags, shared by the warning and the parse error.
+pub(super) fn regex_flags_advice(pattern: &str, suggestion: &str) -> String {
+    format!("regex flags go inside the pattern: write `{suggestion}` instead of `{pattern}`")
 }
 
 impl fmt::Display for TapeWarning {
@@ -118,6 +130,14 @@ impl fmt::Display for TapeWarning {
                 command,
                 repeat: true,
             } => write!(f, "`{command}` also ignored; omitting further repeats"),
+            TapeWarningKind::TrailingRegexFlags {
+                pattern,
+                suggestion,
+            } => write!(
+                f,
+                "{}, or quote it to match it as written",
+                regex_flags_advice(pattern, suggestion)
+            ),
         }
     }
 }

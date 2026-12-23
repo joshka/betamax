@@ -4,7 +4,7 @@ use std::time::Duration;
 use miette::miette;
 use regex::Regex;
 
-use super::diagnostics::{LateSettingEffect, TapeWarning, TapeWarningKind};
+use super::diagnostics::{regex_flags_advice, LateSettingEffect, TapeWarning, TapeWarningKind};
 use super::tokens::{self, Token};
 use super::{
     Assertion, Command, Key, KeyCode, KeyModifiers, MouseButton, MouseEvent, ScrollDirection, Tape,
@@ -149,11 +149,8 @@ fn parse_lines(
             continue;
         }
 
-        let tokens = tokens::split_line(trimmed)
-            .map_err(|err| miette!("line {line_number}: failed to tokenize tape line: {err}"))?;
-        let mut line_commands = Vec::new();
-        let mut line_warnings = Vec::new();
-        parse_tokens(line_number, &tokens, &mut line_commands, &mut line_warnings)?;
+        let (line_commands, line_warnings) = parse_line(line_number, trimmed)
+            .map_err(|error| trailing_flags_error(line_number, trimmed).unwrap_or(error))?;
         let at = location(context.as_deref(), line_number);
         for kind in line_warnings {
             let warning = TapeWarning {
@@ -196,6 +193,42 @@ fn parse_lines(
         }
     }
     Ok(())
+}
+
+/// Parse one tape line into commands and warnings.
+fn parse_line(line_number: usize, line: &str) -> Result<(Vec<Command>, Vec<TapeWarningKind>)> {
+    let tokens = tokens::split_line(line)
+        .map_err(|err| miette!("line {line_number}: failed to tokenize tape line: {err}"))?;
+    let mut commands = Vec::new();
+    let mut warnings = Vec::new();
+    parse_tokens(line_number, &tokens, &mut commands, &mut warnings)?;
+    Ok((commands, warnings))
+}
+
+/// Explain a failed line whose only problem is a wait regex with trailing flags.
+///
+/// `Wait /build ok/i` splits at the space, so its own error blames the command `ok/i`. Returns
+/// `None` unless moving the flags inside the pattern makes the line parse.
+fn trailing_flags_error(line_number: usize, line: &str) -> Option<crate::Error> {
+    let (regex, corrected) = tokens::correct_flagged_regex(line)?;
+    parse_line(line_number, &corrected).ok()?;
+    Some(
+        miette!(
+            "line {line_number}: {}",
+            regex_flags_advice(&regex.written, &regex.suggestion)
+        )
+        .into(),
+    )
+}
+
+/// Warn when a wait pattern has trailing regex flags, which make it match its own slashes.
+fn warn_trailing_flags(pattern: &Token, warnings: &mut Vec<TapeWarningKind>) {
+    if let Some(regex) = &pattern.flagged_regex {
+        warnings.push(TapeWarningKind::TrailingRegexFlags {
+            pattern: regex.written.clone(),
+            suggestion: regex.suggestion.clone(),
+        });
+    }
 }
 
 /// Inline the tape named by a `Source` command on `line_number`.
@@ -361,6 +394,7 @@ fn parse_tokens(
             "Set" => {
                 let key = required_token(line_number, tokens, cursor, "setting name")?;
                 let value = required_token(line_number, tokens, cursor + 1, "setting value")?;
+                warn_trailing_flags(&tokens[cursor + 1], warnings);
                 commands.push(Command::Set {
                     key: key.to_string(),
                     value: if key == "LoopOffset" {
@@ -438,6 +472,7 @@ fn parse_tokens(
                 let pattern = match tokens.get(cursor) {
                     Some(token) if is_regex_pattern(token) || !is_command_token(token) => {
                         cursor += 1;
+                        warn_trailing_flags(token, warnings);
                         Some(parse_wait_pattern(line_number, token)?)
                     }
                     _ => None,
@@ -1697,6 +1732,71 @@ Wait+Screen ready WindowTitle final"#,
                     text: "echo hi there".to_string(),
                 }
             )]
+        );
+    }
+
+    #[test]
+    fn warns_about_trailing_regex_flags_without_changing_the_pattern() {
+        let (tape, warnings) = parse_warnings(
+            r"Wait+Screen /^ready/m Enter
+            Set WaitPattern /\d+/gi",
+        );
+        assert_eq!(
+            tape.commands[0],
+            Command::Wait {
+                target: WaitTarget::Screen,
+                pattern: Some(WaitPattern::Contains("/^ready/m".to_string())),
+                timeout: None,
+            }
+        );
+        let flags = |pattern: &str, suggestion: &str| TapeWarningKind::TrailingRegexFlags {
+            pattern: pattern.to_string(),
+            suggestion: suggestion.to_string(),
+        };
+        let kinds: Vec<_> = warnings.iter().map(|warning| &warning.kind).collect();
+        assert!(kinds.contains(&&flags("/^ready/m", "/(?m)^ready/")));
+        assert!(kinds.contains(&&flags(r"/\d+/gi", r"/(?i)\d+/")));
+    }
+
+    #[test]
+    fn paths_and_quoted_patterns_do_not_warn_about_regex_flags() {
+        for source in [
+            "Wait /usr/bin",
+            "Wait /usr/local/m",
+            "Wait /tmp Type foo/m",
+            r#"Wait "/tmp/m" Wait '/tmp/m'"#,
+            r#"Set WaitPattern "/tmp/m""#,
+            "Type Wait+Screen /tmp/m",
+        ] {
+            let (_, warnings) = parse_warnings(source);
+            let flags = warnings
+                .iter()
+                .any(|warning| matches!(warning.kind, TapeWarningKind::TrailingRegexFlags { .. }));
+            assert!(!flags, "{source}: {warnings:?}");
+        }
+    }
+
+    #[test]
+    fn explains_trailing_flags_on_regexes_that_split_into_words() {
+        for (source, suggestion, written) in [
+            ("Wait /build ok/i Enter", "/(?i)build ok/", "/build ok/i"),
+            ("Wait@5s /it's/i", "/(?i)it's/", "/it's/i"),
+            ("Set WaitPattern /a b/g", "/a b/", "/a b/g"),
+        ] {
+            let error = Tape::parse(source).unwrap_err().to_string();
+            assert_eq!(
+                error,
+                format!(
+                    "line 1: regex flags go inside the pattern: \
+                     write `{suggestion}` instead of `{written}`"
+                )
+            );
+        }
+        // Moving the flags would not fix this line, so its own error stands.
+        let error = Tape::parse("Wait /tmp Enter foo/m Bogus").unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "line 1: unsupported tape command `foo/m`"
         );
     }
 
