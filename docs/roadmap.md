@@ -47,10 +47,8 @@ the Rust bindings publish a release based on 1.0 (it needs Zig 0.17), move to it
   rendered output matches.
 - **Animated kitty images** (`kitty_graphics_animation_tick`). Recordings show only the first frame
   of an animated image today; the tick would advance animations on Betamax's capture clock.
-- **Replies to more queries.** `on_color_scheme` answers the light/dark query (`CSI ? 996 n`) from
-  the theme. `on_xtversion` and `set_terminfo_name` report a terminal name and version to programs
-  that detect features. `on_clipboard_read` could serve OSC 52 reads from the tape's `Copy`
-  clipboard.
+- **Replies to more queries.** `set_terminfo_name` lets programs that detect features read terminal
+  capabilities. `on_clipboard_read` could serve OSC 52 reads from the tape's `Copy` clipboard.
 - **Unknown sequences in failure reports** (`on_unknown_sequence`). Failure bundles could list the
   escape sequences Ghostty ignored, so a report can say a program sent something the terminal does
   not support.
