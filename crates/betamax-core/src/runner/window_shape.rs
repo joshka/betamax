@@ -5,7 +5,7 @@
 //! portable and has no platform-framework dependency.
 
 use super::canvas::PixelRect;
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 // Corner reach relative to its nominal radius. Clamp before generating either coverage or shadow.
 const REACH: f32 = 1.528_665;
@@ -210,9 +210,7 @@ impl WindowOutline {
             return Ok(original);
         }
         if !contains(&candidate(margin)?) {
-            return Err(miette::miette!(
-                "window decoration would cover terminal cells; increase Margin or reduce BorderRadius or WindowBorder"
-            ).into());
+            return Err(Error::new(DiagnosticCode::NoRoomForTerminal, "window decoration would cover terminal cells; increase Margin or reduce BorderRadius or WindowBorder".to_string()));
         }
         let (mut low, mut high) = (1, margin);
         while low < high {

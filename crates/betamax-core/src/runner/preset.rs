@@ -1,14 +1,12 @@
 //! Named presentation defaults, resolved before explicit tape settings and theme fallbacks.
 
-use miette::miette;
-
 use super::insets::Insets;
 use super::mouse_pointer::PointerStyle;
 use super::oklch::Oklch;
 use super::presentation::Presentation;
 use crate::ghostty::TerminalTheme;
 use crate::tape::{Command, Tape, Value};
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// A visual baseline, independent of capture timing and output format.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -30,10 +28,11 @@ impl Preset {
                     continue;
                 }
                 let Value::String(name) = value else {
-                    return Err(miette!(
+                    return Err(Error::new(
+                        DiagnosticCode::InvalidSetting,
                         "Set Preset expects Default, Framed, Bare, Inset, or Default-0.1"
-                    )
-                    .into());
+                            .to_string(),
+                    ));
                 };
                 preset = match name.to_ascii_lowercase().as_str() {
                     "default" => Self::default(),
@@ -41,10 +40,9 @@ impl Preset {
                     "bare" => Self::Bare,
                     "inset" => Self::Inset,
                     "default-0.1" => Self::Default01,
-                    _ => return Err(miette!(
+                    _ => return Err(Error::new(DiagnosticCode::InvalidSetting, format!(
                         "unknown Preset `{name}`; expected Default, Framed, Bare, Inset, or Default-0.1"
-                    )
-                    .into()),
+                    ))),
                 };
             }
         }

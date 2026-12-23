@@ -1,8 +1,6 @@
 //! Per-side pixel insets for `Set Margin`, using CSS shorthand.
 
-use miette::miette;
-
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Pixel distances from each output edge to the window.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -30,9 +28,9 @@ impl Insets {
     /// then bottom; four set top, right, bottom, left.
     pub(super) fn parse(value: &str) -> Result<Self> {
         let invalid = || {
-            miette!(
+            Error::new(DiagnosticCode::InvalidSetting, format!(
                 "Set Margin expects 1 to 4 space-separated pixel values (top right bottom left), got `{value}`"
-            )
+            ))
         };
         let values = value
             .split_whitespace()
@@ -43,7 +41,7 @@ impl Insets {
             [vertical, horizontal] => [vertical, horizontal, vertical, horizontal],
             [top, horizontal, bottom] => [top, horizontal, bottom, horizontal],
             [top, right, bottom, left] => [top, right, bottom, left],
-            _ => return Err(invalid().into()),
+            _ => return Err(invalid()),
         };
         Ok(Self {
             top,

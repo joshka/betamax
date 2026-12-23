@@ -7,10 +7,9 @@ use std::path::{Path, PathBuf};
 
 use ::image::imageops::{self, FilterType};
 use ::image::{ImageReader, Limits, RgbaImage};
-use miette::miette;
 
 use super::super::canvas::Canvas;
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Largest accepted image side, which keeps a mistaken huge file from exhausting memory.
 const MAX_IMAGE_SIDE: u32 = 16_384;
@@ -70,9 +69,9 @@ impl MarginImage {
             }));
         };
         let malformed = || {
-            miette!(
+            Error::new(DiagnosticCode::InvalidSetting, format!(
                 "invalid MarginFill \"{value}\": expected image(<path>) or image(<path>, cover|contain|tile|stretch)"
-            )
+            ))
         };
         let arguments = arguments.strip_suffix(')').ok_or_else(malformed)?;
         let mut arguments = arguments.split(',').map(str::trim);
@@ -86,7 +85,7 @@ impl MarginImage {
                 path: PathBuf::from(path),
                 fit,
             })),
-            _ => Err(malformed().into()),
+            _ => Err(malformed()),
         }
     }
 
@@ -126,11 +125,13 @@ impl MarginImage {
             .map(|path| path.display().to_string())
             .collect::<Vec<_>>()
             .join(" or ");
-        Err(miette!(
-            "MarginFill image not found: {} (looked for {looked})",
-            self.path.display()
-        )
-        .into())
+        Err(Error::new(
+            DiagnosticCode::MarginImageUnreadable,
+            format!(
+                "MarginFill image not found: {} (looked for {looked})",
+                self.path.display()
+            ),
+        ))
     }
 }
 
@@ -145,9 +146,12 @@ fn expand_home(path: &Path) -> PathBuf {
 /// Decode a PNG, JPEG, or WebP file into straight-alpha RGBA8, sniffing the format from content.
 fn decode(path: &Path) -> Result<RgbaImage> {
     let failed = |cause: String| {
-        miette!(
-            "failed to read MarginFill image {}: {cause}",
-            path.display()
+        Error::new(
+            DiagnosticCode::MarginImageUnreadable,
+            format!(
+                "failed to read MarginFill image {}: {cause}",
+                path.display()
+            ),
         )
     };
     let mut reader = ImageReader::open(path)

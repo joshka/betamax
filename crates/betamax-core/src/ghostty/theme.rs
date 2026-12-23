@@ -15,11 +15,11 @@ use std::sync::OnceLock;
 use std::{env, fs};
 
 use libghostty_vt::style::RgbColor;
-use miette::{miette, IntoDiagnostic};
+use miette::{Context, IntoDiagnostic};
 use serde::Deserialize;
 
 use super::color::{hex_color, parse_hex_color, rgb};
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 include!(concat!(env!("OUT_DIR"), "/bundled_themes.rs"));
 
@@ -205,10 +205,10 @@ impl TerminalTheme {
         }
         let names = theme_names()?;
         let Some(resolved) = resolve_theme_name(name, &names) else {
-            return Err(not_found(name, &names).into());
+            return Err(not_found(name, &names));
         };
         let Some(source) = find_theme_source(&resolved)? else {
-            return Err(not_found(name, &names).into());
+            return Err(not_found(name, &names));
         };
         Self::from_ghostty_source(&resolved, source.as_ref())
     }
@@ -222,7 +222,10 @@ impl TerminalTheme {
     ///
     /// Missing colors inherit from Aardvark Blue so partial objects are usable in short tapes.
     fn from_json(source: &str) -> Result<Self> {
-        let json: JsonTheme = serde_json::from_str(source).into_diagnostic()?;
+        let json: JsonTheme = serde_json::from_str(source)
+            .into_diagnostic()
+            .wrap_err("invalid theme JSON")
+            .map_err(|error| Error::from(error).with_code(DiagnosticCode::InvalidTheme))?;
         let mut theme = Self::default();
         if let Some(name) = json.name.as_ref() {
             theme.name = name.clone();
@@ -437,7 +440,7 @@ fn theme_key(name: &str) -> String {
 }
 
 /// Build a "theme was not found" error with close theme names as suggestions.
-fn not_found(name: &str, names: &[String]) -> miette::Report {
+fn not_found(name: &str, names: &[String]) -> Error {
     let wanted = theme_key(name);
     let limit = (wanted.len() / 3).max(2);
     let mut scored: Vec<(usize, &String)> = names
@@ -452,11 +455,17 @@ fn not_found(name: &str, names: &[String]) -> miette::Report {
         .map(|(_, candidate)| format!("\"{candidate}\""))
         .collect();
     if suggestions.is_empty() {
-        miette!("theme was not found: {name}; run `betamax themes` to list available names")
+        Error::new(
+            DiagnosticCode::ThemeNotFound,
+            format!("theme was not found: {name}; run `betamax themes` to list available names"),
+        )
     } else {
-        miette!(
-            "theme was not found: {name}; did you mean {}?",
-            suggestions.join(", ")
+        Error::new(
+            DiagnosticCode::ThemeNotFound,
+            format!(
+                "theme was not found: {name}; did you mean {}?",
+                suggestions.join(", ")
+            ),
         )
     }
 }
@@ -482,7 +491,8 @@ fn find_theme_source(name: &str) -> Result<Option<Cow<'static, str>>> {
     if let Some(path) = find_theme_file(name) {
         let source = fs::read_to_string(&path)
             .into_diagnostic()
-            .map_err(|error| error.wrap_err(format!("failed to read theme {}", path.display())))?;
+            .wrap_err_with(|| format!("failed to read theme {}", path.display()))
+            .map_err(|error| Error::from(error).with_code(DiagnosticCode::InvalidTheme))?;
         return Ok(Some(Cow::Owned(source)));
     }
     Ok(BUNDLED_THEMES

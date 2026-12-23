@@ -39,7 +39,7 @@ use std::time::{Duration, Instant};
 
 use miette::miette;
 
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 mod artifacts;
 mod border;
@@ -602,11 +602,10 @@ where
         let decorate_mode = DecorateMode::from_env()?;
         if settings.presentation.margin_has_alpha() {
             if let Some(path) = outputs.mp4s.first() {
-                return Err(miette!(
+                return Err(Error::new(DiagnosticCode::Mp4Transparency, format!(
                     "MP4 cannot carry MarginFill transparency: {}; use PNG, WebP, WebM, or GIF output",
                     path.display()
-                )
-                .into());
+                )));
             }
         }
         tracing::debug!(
@@ -958,7 +957,10 @@ where
             }
             Command::Resize { columns, rows } => {
                 if *columns == 0 || *rows == 0 {
-                    return Err(miette!("Resize requires positive columns and rows").into());
+                    return Err(Error::new(
+                        DiagnosticCode::InvalidArgument,
+                        "Resize requires positive columns and rows".to_string(),
+                    ));
                 }
                 session.apply_queued(terminal)?;
                 terminal.resize(TerminalGrid::new(*columns, *rows))?;
@@ -1138,11 +1140,13 @@ where
             | Command::Require(_)
             | Command::Set { .. } => {}
             Command::Source(path) => {
-                return Err(miette!(
-                    "`Source {}` was not expanded; load the tape with `Tape::parse_file`",
-                    path.display()
-                )
-                .into());
+                return Err(Error::new(
+                    DiagnosticCode::SourceNeedsFile,
+                    format!(
+                        "`Source {}` was not expanded; load the tape with `Tape::parse_file`",
+                        path.display()
+                    ),
+                ));
             }
         }
 
@@ -1221,11 +1225,13 @@ where
                     ).into());
                 }
                 Command::Source(path) => {
-                    return Err(miette!(
-                        "`Source {}` was not expanded; load the tape with `Tape::parse_file`",
-                        path.display()
-                    )
-                    .into());
+                    return Err(Error::new(
+                        DiagnosticCode::SourceNeedsFile,
+                        format!(
+                            "`Source {}` was not expanded; load the tape with `Tape::parse_file`",
+                            path.display()
+                        ),
+                    ));
                 }
                 Command::Screenshot { path, .. } => {
                     return Err(miette!(

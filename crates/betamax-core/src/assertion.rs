@@ -60,7 +60,10 @@ fn check_prepared(
     match assertion {
         Assertion::Text(text) => {
             if text.is_empty() {
-                return Err(miette!("AssertText requires nonempty text").into());
+                return Err(Error::new(
+                    DiagnosticCode::InvalidArgument,
+                    "AssertText requires nonempty text".to_string(),
+                ));
             }
             let actual = terminal.screen_text()?;
             if !actual.contains(text) {
@@ -143,7 +146,10 @@ fn cell_range(
     width: usize,
 ) -> Result<&[TerminalCell]> {
     if width == 0 {
-        return Err(miette!("cell assertion range must contain at least one cell").into());
+        return Err(Error::new(
+            DiagnosticCode::InvalidArgument,
+            "cell assertion range must contain at least one cell".to_string(),
+        ));
     }
     let range = Range {
         start: usize::from(column),

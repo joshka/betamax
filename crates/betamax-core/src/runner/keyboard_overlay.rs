@@ -10,10 +10,9 @@ pub(super) use chips::{
     KeyboardOverlayAnchor, VerticalAnchor, KEYBOARD_OVERLAY_INSET_Y, KEYBOARD_OVERLAY_LINE_HEIGHT,
     KEYBOARD_OVERLAY_MAX_ROWS, KEYBOARD_OVERLAY_TEXT_OFFSET_Y,
 };
-use miette::miette;
 
 use crate::tape::Command;
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Presentation-only input labels drawn over generated media.
 ///
@@ -71,9 +70,10 @@ pub(super) fn parse_keyboard_overlay_mode(mode: &str) -> Result<KeyboardOverlayM
         "keys" => Ok(KeyboardOverlayMode::Keys),
         "input" => Ok(KeyboardOverlayMode::Input),
         "all" => Ok(KeyboardOverlayMode::All),
-        _ => Err(
-            miette!("Set KeyboardOverlay expects Off, Keys, Input, or All, got `{mode}`").into(),
-        ),
+        _ => Err(Error::new(
+            DiagnosticCode::InvalidSetting,
+            format!("Set KeyboardOverlay expects Off, Keys, Input, or All, got `{mode}`"),
+        )),
     }
 }
 
@@ -89,10 +89,9 @@ pub(super) fn parse_keyboard_overlay_location(location: &str) -> Result<Keyboard
         "bottomright" | "bottom-right" | "bottom_right" => {
             Ok(KeyboardOverlayLocation::BottomRight)
         }
-        _ => Err(miette!(
+        _ => Err(Error::new(DiagnosticCode::InvalidSetting, format!(
             "Set KeyboardOverlayLocation expects CaptionRow, TopLeft, TopRight, BottomLeft, or BottomRight, got `{location}`"
-        )
-        .into()),
+        ))),
     }
 }
 

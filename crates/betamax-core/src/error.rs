@@ -61,7 +61,12 @@ impl Error {
     /// A tape written for a newer Betamax looks the same as a typo, so the message names the
     /// version and the help mentions upgrading. Use this only for unrecognized names; a known
     /// command or setting with a bad argument is not a version problem.
-    pub(crate) fn unknown_name(location: &str, kind: &str, name: &str) -> Self {
+    pub(crate) fn unknown_name(
+        code: DiagnosticCode,
+        location: &str,
+        kind: &str,
+        name: &str,
+    ) -> Self {
         let message = format!(
             "{location}: betamax {} has no {kind} `{name}`",
             env!("CARGO_PKG_VERSION")
@@ -69,7 +74,10 @@ impl Error {
         // The URL has its own line so terminals do not wrap it.
         let help = "check the spelling, or upgrade Betamax if the docs list it:\n\
                     https://www.joshka.net/betamax/reference/tape-reference/";
-        miette::Report::new(MietteDiagnostic::new(message).with_help(help)).into()
+        Self::from(miette::Report::new(
+            MietteDiagnostic::new(message).with_help(help),
+        ))
+        .with_code(code)
     }
 
     /// Replace the message, keeping the code and the help.

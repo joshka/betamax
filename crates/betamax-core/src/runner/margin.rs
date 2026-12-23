@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use super::canvas::{rgb, Canvas};
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// A margin fill spans the final output canvas rather than just the window bounds.
 #[derive(Debug, Clone, PartialEq)]
@@ -221,18 +221,16 @@ pub(super) fn parse_margin_fill(value: &str) -> Result<MarginFill> {
             .strip_suffix(')')
             .and_then(parse_linear_gradient)
             .ok_or_else(|| {
-                miette::miette!(
+                Error::new(DiagnosticCode::InvalidSetting, format!(
                     "invalid MarginFill \"{value}\": expected linear([to: <side> | angle: <number>deg,] <color> [<position>%], <color> [<position>%], ...)"
-                )
-                .into()
+                ))
             });
     }
 
     parse_fill_color(value).map(MarginFill::Solid).ok_or_else(|| {
-        miette::miette!(
+        Error::new(DiagnosticCode::InvalidSetting, format!(
             "invalid MarginFill \"{value}\": expected #rrggbb, #rrggbbaa, transparent, linear(...), or image(...)"
-        )
-        .into()
+        ))
     })
 }
 

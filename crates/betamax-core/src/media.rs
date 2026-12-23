@@ -20,7 +20,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use miette::{miette, IntoDiagnostic};
 use serde::Serialize;
 
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 mod frame_memory;
 mod gif;
@@ -473,7 +473,10 @@ pub(crate) fn write_video_with_progress(
         .into());
     }
     if !framerate.is_finite() {
-        return Err(miette!("video framerate must be finite").into());
+        return Err(Error::new(
+            DiagnosticCode::InvalidSetting,
+            "video framerate must be finite".to_string(),
+        ));
     }
     let ffmpeg = which("ffmpeg").ok_or_else(|| {
         miette!(

@@ -1,11 +1,9 @@
 //! Inset window-border settings, automatic contrast, coverage, and compositing policy.
 
-use miette::miette;
-
 use super::canvas::{rgb, Canvas};
 use super::margin::parse_hex_color;
 use super::window_shape::WindowOutline;
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Optional inset outline; width zero preserves the original rounded-mask path.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,7 +29,10 @@ impl Default for Border {
 impl Border {
     pub(super) fn set_width(&mut self, width: f64) -> Result<()> {
         if !width.is_finite() || width < 0.0 {
-            return Err(miette!("Set WindowBorder expects a non-negative finite number").into());
+            return Err(Error::new(
+                DiagnosticCode::InvalidSetting,
+                "Set WindowBorder expects a non-negative finite number".to_string(),
+            ));
         }
         self.width = width as u32;
         Ok(())
@@ -41,17 +42,22 @@ impl Border {
         self.color = if color.trim() == "auto" {
             None
         } else {
-            Some(
-                parse_hex_color(color)
-                    .ok_or_else(|| miette!("Set WindowBorderColor expects auto or #rrggbb"))?,
-            )
+            Some(parse_hex_color(color).ok_or_else(|| {
+                Error::new(
+                    DiagnosticCode::InvalidSetting,
+                    "Set WindowBorderColor expects auto or #rrggbb".to_string(),
+                )
+            })?)
         };
         Ok(())
     }
 
     pub(super) fn set_opacity(&mut self, opacity: f64) -> Result<()> {
         if !opacity.is_finite() {
-            return Err(miette!("Set WindowBorderOpacity expects a finite number").into());
+            return Err(Error::new(
+                DiagnosticCode::InvalidSetting,
+                "Set WindowBorderOpacity expects a finite number".to_string(),
+            ));
         }
         self.opacity = opacity.clamp(0.0, 1.0);
         Ok(())

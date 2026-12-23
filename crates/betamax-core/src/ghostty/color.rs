@@ -1,9 +1,8 @@
 //! Color helpers shared by Ghostty theme loading, rasterization, and state snapshots.
 
 use libghostty_vt::style::RgbColor;
-use miette::{miette, IntoDiagnostic};
 
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Construct an RGB color.
 pub(super) const fn rgb(r: u8, g: u8, b: u8) -> RgbColor {
@@ -31,15 +30,22 @@ pub(crate) fn relative_luminance(color: RgbColor) -> f64 {
 /// Parse a strict `#RRGGBB` color used by theme loading.
 pub(super) fn parse_hex_color(value: &str) -> Result<RgbColor> {
     let value = value.trim();
-    let value = value
-        .strip_prefix('#')
-        .ok_or_else(|| miette!("theme color must start with `#`: {value}"))?;
-    if value.len() != 6 {
-        return Err(miette!("theme color must be #rrggbb: #{value}").into());
+    let value = value.strip_prefix('#').ok_or_else(|| {
+        Error::new(
+            DiagnosticCode::InvalidTheme,
+            format!("theme color must start with `#`: {value}"),
+        )
+    })?;
+    let invalid = || {
+        Error::new(
+            DiagnosticCode::InvalidTheme,
+            format!("theme color must be #rrggbb: #{value}"),
+        )
+    };
+    if value.len() != 6 || !value.is_ascii() {
+        return Err(invalid());
     }
-    Ok(rgb(
-        u8::from_str_radix(&value[0..2], 16).into_diagnostic()?,
-        u8::from_str_radix(&value[2..4], 16).into_diagnostic()?,
-        u8::from_str_radix(&value[4..6], 16).into_diagnostic()?,
-    ))
+    let channel =
+        |start: usize| u8::from_str_radix(&value[start..start + 2], 16).map_err(|_| invalid());
+    Ok(rgb(channel(0)?, channel(2)?, channel(4)?))
 }

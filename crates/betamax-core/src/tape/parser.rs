@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use miette::miette;
 use regex::Regex;
 
 use super::diagnostics::{regex_flags_advice, LateSettingEffect, TapeWarning, TapeWarningKind};
@@ -10,7 +9,7 @@ use super::{
     Assertion, Command, Key, KeyCode, KeyModifiers, MouseButton, MouseEvent, ScrollDirection, Tape,
     Value, ViewportDirection, WaitPattern, WaitTarget,
 };
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Percent divisor used when parsing `Set` values like `50%`.
 const PERCENT_DIVISOR: f64 = 100.0;
@@ -164,11 +163,13 @@ fn parse_lines(
         for command in line_commands {
             let Some(context) = context.as_deref_mut() else {
                 if let Command::Source(_) = command {
-                    return Err(miette!(
-                        "line {line_number}: `Source` needs a tape file to resolve paths; \
+                    return Err(Error::new(
+                        DiagnosticCode::SourceNeedsFile,
+                        format!(
+                            "line {line_number}: `Source` needs a tape file to resolve paths; \
                          use `Tape::parse_file`"
-                    )
-                    .into());
+                        ),
+                    ));
                 }
                 parsed.commands.push(command);
                 parsed.locations.push(at.clone());
@@ -198,8 +199,12 @@ fn parse_lines(
 
 /// Parse one tape line into commands and warnings.
 fn parse_line(line_number: usize, line: &str) -> Result<(Vec<Command>, Vec<TapeWarningKind>)> {
-    let tokens = tokens::split_line(line)
-        .map_err(|err| miette!("line {line_number}: failed to tokenize tape line: {err}"))?;
+    let tokens = tokens::split_line(line).map_err(|err| {
+        Error::new(
+            DiagnosticCode::InvalidSyntax,
+            format!("line {line_number}: failed to tokenize tape line: {err}"),
+        )
+    })?;
     let mut commands = Vec::new();
     let mut warnings = Vec::new();
     parse_tokens(line_number, &tokens, &mut commands, &mut warnings)?;
@@ -213,13 +218,13 @@ fn parse_line(line_number: usize, line: &str) -> Result<(Vec<Command>, Vec<TapeW
 fn trailing_flags_error(line_number: usize, line: &str) -> Option<crate::Error> {
     let (regex, corrected) = tokens::correct_flagged_regex(line)?;
     parse_line(line_number, &corrected).ok()?;
-    Some(
-        miette!(
+    Some(Error::new(
+        DiagnosticCode::InvalidRegex,
+        format!(
             "line {line_number}: {}",
             regex_flags_advice(&regex.written, &regex.suggestion)
-        )
-        .into(),
-    )
+        ),
+    ))
 }
 
 /// Warn when a wait pattern has trailing regex flags, which make it match its own slashes.
@@ -246,18 +251,23 @@ fn expand_source(
         )
     };
     if path.extension().and_then(|ext| ext.to_str()) != Some("tape") {
-        return Err(miette!(
-            "{}: `Source {}` must name a file with a .tape extension",
-            at(context),
-            path.display()
-        )
-        .into());
+        return Err(Error::new(
+            DiagnosticCode::SourceInvalid,
+            format!(
+                "{}: `Source {}` must name a file with a .tape extension",
+                at(context),
+                path.display()
+            ),
+        ));
     }
     let resolved = resolve_source_path(path, &context.base_dir).ok_or_else(|| {
-        miette!(
-            "{}: `Source {}` not found relative to the tape or the current directory",
-            at(context),
-            path.display()
+        Error::new(
+            DiagnosticCode::SourceNotFound,
+            format!(
+                "{}: `Source {}` not found relative to the tape or the current directory",
+                at(context),
+                path.display()
+            ),
         )
     })?;
     let canonical = std::fs::canonicalize(&resolved).unwrap_or_else(|_| resolved.clone());
@@ -274,29 +284,39 @@ fn expand_source(
             .map(|frame| format!("{} line {}", frame.display, frame.source_line))
             .chain(std::iter::once(resolved.display().to_string()))
             .collect();
-        return Err(miette!("Source cycle: {}", chain.join(" -> ")).into());
+        return Err(Error::new(
+            DiagnosticCode::SourceCycle,
+            format!("Source cycle: {}", chain.join(" -> ")),
+        ));
     }
     if context.stack.len() >= MAX_SOURCE_DEPTH {
-        return Err(miette!(
-            "{}: `Source` nesting is deeper than {MAX_SOURCE_DEPTH} tapes",
-            at(context)
-        )
-        .into());
+        return Err(Error::new(
+            DiagnosticCode::SourceCycle,
+            format!(
+                "{}: `Source` nesting is deeper than {MAX_SOURCE_DEPTH} tapes",
+                at(context)
+            ),
+        ));
     }
     let source = std::fs::read_to_string(&resolved).map_err(|err| {
-        miette!(
-            "{}: failed to read {}: {err}",
-            at(context),
-            resolved.display()
+        Error::new(
+            DiagnosticCode::SourceNotFound,
+            format!(
+                "{}: failed to read {}: {err}",
+                at(context),
+                resolved.display()
+            ),
         )
     })?;
     if source.is_empty() {
-        return Err(miette!(
-            "{}: sourced tape {} is empty",
-            at(context),
-            resolved.display()
-        )
-        .into());
+        return Err(Error::new(
+            DiagnosticCode::SourceInvalid,
+            format!(
+                "{}: sourced tape {} is empty",
+                at(context),
+                resolved.display()
+            ),
+        ));
     }
 
     let sourced_at = at(context);
@@ -358,18 +378,22 @@ fn parse_tokens(
     while cursor < tokens.len() {
         let token = &tokens[cursor];
         if token.quoted {
-            return Err(miette!(
-                "line {line_number}: expected a command, got quoted text `{}`",
-                token.text
-            )
-            .into());
+            return Err(Error::new(
+                DiagnosticCode::UnknownCommand,
+                format!(
+                    "line {line_number}: expected a command, got quoted text `{}`",
+                    token.text
+                ),
+            ));
         }
         if token.starts_with('@') {
-            return Err(miette!(
-                "line {line_number}: expected a command, got `{}`",
-                token.text
-            )
-            .into());
+            return Err(Error::new(
+                DiagnosticCode::UnknownCommand,
+                format!(
+                    "line {line_number}: expected a command, got `{}`",
+                    token.text
+                ),
+            ));
         }
         let (name, mut delay) = parse_timed_name(token)?;
         cursor += 1;
@@ -436,7 +460,10 @@ fn parse_tokens(
             }
             "WindowTitle" => {
                 if delay.is_some() {
-                    return Err(miette!("WindowTitle does not accept a duration").into());
+                    return Err(Error::new(
+                        DiagnosticCode::InvalidArgument,
+                        "WindowTitle does not accept a duration".to_string(),
+                    ));
                 }
                 let text = required_token(line_number, tokens, cursor, "window title")?;
                 commands.push(Command::WindowTitle(text.to_string()));
@@ -503,7 +530,10 @@ fn parse_tokens(
                     let value =
                         required_token(line_number, tokens, cursor + consumed + 1, "duration")?;
                     duration = Some(parse_duration(value).map_err(|error| {
-                        miette!("line {line_number}: invalid MouseMove duration: {error}")
+                        Error::new(
+                            DiagnosticCode::InvalidArgument,
+                            format!("line {line_number}: invalid MouseMove duration: {error}"),
+                        )
                     })?);
                     consumed += 2;
                 }
@@ -526,9 +556,12 @@ fn parse_tokens(
             "AssertExit" => {
                 let value = required_token(line_number, tokens, cursor, "exit status")?;
                 let status = value.parse().map_err(|_| {
-                    miette!(
-                        "line {line_number}: invalid AssertExit status `{value}`; expected an \
+                    Error::new(
+                        DiagnosticCode::InvalidArgument,
+                        format!(
+                            "line {line_number}: invalid AssertExit status `{value}`; expected an \
                          integer in range 0..=255"
+                        ),
                     )
                 })?;
                 commands.push(Command::AssertExit {
@@ -539,10 +572,12 @@ fn parse_tokens(
             }
             "Resize" => {
                 if delay.is_some() {
-                    return Err(miette!(
+                    return Err(Error::new(
+                        DiagnosticCode::InvalidArgument,
+                        format!(
                         "line {line_number}: Resize does not accept @duration; use Wait for redraw"
-                    )
-                    .into());
+                    ),
+                    ));
                 }
                 let columns = positive_grid_number(
                     line_number,
@@ -611,7 +646,12 @@ fn parse_tokens(
 }
 
 fn unknown_command(line: usize, name: &str) -> crate::Error {
-    crate::Error::unknown_name(&format!("line {line}"), "command", name)
+    Error::unknown_name(
+        DiagnosticCode::UnknownCommand,
+        &format!("line {line}"),
+        "command",
+        name,
+    )
 }
 
 fn parse_assertion(
@@ -625,14 +665,19 @@ fn parse_assertion(
     match name {
         "AssertText" | "AssertAbsent" => {
             if value.is_empty() {
-                return Err(miette!("line {line}: {name} requires nonempty text").into());
+                return Err(Error::new(
+                    DiagnosticCode::InvalidArgument,
+                    format!("line {line}: {name} requires nonempty text"),
+                ));
             }
             if name == "AssertAbsent" && delay.is_some_and(|duration| duration.is_zero()) {
-                return Err(miette!(
+                return Err(Error::new(
+                    DiagnosticCode::InvalidArgument,
+                    format!(
                     "line {line}: AssertAbsent@<duration> requires a positive duration, because \
                      the text must stay absent for all of it"
-                )
-                .into());
+                ),
+                ));
             }
             let assertion = if name == "AssertText" {
                 Assertion::Text(value.to_owned())
@@ -656,10 +701,16 @@ fn parse_assertion(
             let value = required_token(line, tokens, cursor + 2, "cell list or style width")?;
             if name == "AssertCells" {
                 let text: Vec<String> = serde_json::from_str(value).map_err(|error| {
-                    miette!("line {line}: expected JSON array of cell strings: {error}")
+                    Error::new(
+                        DiagnosticCode::InvalidArgument,
+                        format!("line {line}: expected JSON array of cell strings: {error}"),
+                    )
                 })?;
                 if text.is_empty() {
-                    return Err(miette!("line {line}: expected at least one cell").into());
+                    return Err(Error::new(
+                        DiagnosticCode::InvalidArgument,
+                        format!("line {line}: expected at least one cell"),
+                    ));
                 }
                 Ok((Assertion::Cells { column, row, text }, 3))
             } else {
@@ -667,28 +718,33 @@ fn parse_assertion(
                 let style = required_token(line, tokens, cursor + 3, "expected style JSON")?;
                 let expected: crate::ghostty::StateStyle =
                     serde_json::from_str(style).map_err(|error| {
-                        miette!("line {line}: invalid expected style JSON: {error}")
+                        Error::new(
+                            DiagnosticCode::InvalidArgument,
+                            format!("line {line}: invalid expected style JSON: {error}"),
+                        )
                     })?;
                 for color in [&expected.fg, &expected.bg].into_iter().flatten() {
                     if color.len() != 7
                         || !color.starts_with('#')
                         || !color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
                     {
-                        return Err(miette!(
-                            "line {line}: expected #RRGGBB assertion color, got `{color}`"
-                        )
-                        .into());
+                        return Err(Error::new(
+                            DiagnosticCode::InvalidArgument,
+                            format!("line {line}: expected #RRGGBB assertion color, got `{color}`"),
+                        ));
                     }
                 }
                 if !matches!(
                     expected.underline.as_str(),
                     "" | "none" | "single" | "double" | "curly" | "dotted" | "dashed"
                 ) {
-                    return Err(miette!(
-                        "line {line}: invalid underline style `{}`",
-                        expected.underline
-                    )
-                    .into());
+                    return Err(Error::new(
+                        DiagnosticCode::InvalidArgument,
+                        format!(
+                            "line {line}: invalid underline style `{}`",
+                            expected.underline
+                        ),
+                    ));
                 }
                 Ok((
                     Assertion::Style {
@@ -707,10 +763,12 @@ fn parse_assertion(
 fn positive_grid_number(line: usize, value: &str) -> Result<u16> {
     match value.parse::<u16>() {
         Ok(value) if value > 0 => Ok(value),
-        _ => Err(miette!(
+        _ => Err(Error::new(
+            DiagnosticCode::InvalidArgument,
+            format!(
             "line {line}: invalid resize dimension `{value}`; expected integer in range 1..=65535"
-        )
-        .into()),
+        ),
+        )),
     }
 }
 
@@ -761,12 +819,11 @@ fn parse_mouse_click(
         // click the wrong button and press a key.
         if let Some(token) = tokens.get(cursor + consumed) {
             if named.is_none() && mouse_button(token).is_some() {
-                return Err(miette!(
+                return Err(Error::new(DiagnosticCode::InvalidArgument, format!(
                     "line {line}: put the button before the cell, as in `MouseClick {} {column} {row}`; \
                      an arrow key after a click goes on its own line",
                     &**token
-                )
-                .into());
+                )));
             }
         }
     }
@@ -828,7 +885,12 @@ fn parse_mouse(
         }
         "MouseDown" | "MouseUp" => {
             let button = mouse_button(value).ok_or_else(|| {
-                miette!("line {line}: expected mouse button Left, Middle, or Right, got `{value}`")
+                Error::new(
+                    DiagnosticCode::InvalidArgument,
+                    format!(
+                        "line {line}: expected mouse button Left, Middle, or Right, got `{value}`"
+                    ),
+                )
             })?;
             let event = if action == "MouseDown" {
                 MouseEvent::Down(button)
@@ -844,10 +906,12 @@ fn parse_mouse(
                 "Left" => ScrollDirection::Left,
                 "Right" => ScrollDirection::Right,
                 _ => {
-                    return Err(miette!(
+                    return Err(Error::new(
+                        DiagnosticCode::InvalidArgument,
+                        format!(
                     "line {line}: expected wheel direction Up, Down, Left, or Right, got `{value}`"
-                )
-                    .into())
+                ),
+                    ))
                 }
             };
             let count = mouse_number(
@@ -866,12 +930,14 @@ fn parse_mouse(
 fn mouse_number(line: usize, value: &str, label: &str, positive: bool) -> Result<u16> {
     match value.parse::<u16>() {
         Ok(value) if !positive || value > 0 => Ok(value),
-        _ => Err(miette!(
+        _ => Err(Error::new(
+            DiagnosticCode::InvalidArgument,
+            format!(
             "line {line}: invalid mouse {label} `{value}`; expected {}integer in range {}..=65535",
             if positive { "positive " } else { "" },
             if positive { 1 } else { 0 }
-        )
-        .into()),
+        ),
+        )),
     }
 }
 
@@ -882,10 +948,12 @@ fn required_token<'a>(
     index: usize,
     name: &str,
 ) -> Result<&'a str> {
-    Ok(tokens
-        .get(index)
-        .map(|token| &**token)
-        .ok_or_else(|| miette!("line {line_number}: missing {name}"))?)
+    tokens.get(index).map(|token| &**token).ok_or_else(|| {
+        Error::new(
+            DiagnosticCode::InvalidSyntax,
+            format!("line {line_number}: missing {name}"),
+        )
+    })
 }
 
 /// Split a command token into its command name and optional `@duration` suffix.
@@ -1007,17 +1075,26 @@ fn parse_duration_with_unit(value: &str, unit: &str) -> Result<Duration> {
         "m" | "min" | "mins" | "minute" | "minutes" => {
             Ok(Duration::from_secs_f64(value * SECONDS_PER_MINUTE))
         }
-        _ => Err(miette!("invalid duration unit `{unit}`").into()),
+        _ => Err(Error::new(
+            DiagnosticCode::InvalidArgument,
+            format!("invalid duration unit `{unit}`"),
+        )),
     }
 }
 
 /// Parse and validate the numeric part of a duration.
 fn parse_duration_number(original: &str, value: &str) -> Result<f64> {
-    let number = value
-        .parse::<f64>()
-        .map_err(|_| miette!("invalid duration `{original}`"))?;
+    let number = value.parse::<f64>().map_err(|_| {
+        Error::new(
+            DiagnosticCode::InvalidArgument,
+            format!("invalid duration `{original}`"),
+        )
+    })?;
     if number.is_sign_negative() || !number.is_finite() {
-        return Err(miette!("duration must be zero or positive: `{original}`").into());
+        return Err(Error::new(
+            DiagnosticCode::InvalidArgument,
+            format!("duration must be zero or positive: `{original}`"),
+        ));
     }
     Ok(number)
 }
@@ -1047,10 +1124,14 @@ fn is_duration_unit(value: &str) -> bool {
 /// as the next command token.
 fn optional_count(token: Option<&Token>) -> Result<Option<u16>> {
     match token {
-        Some(token) if token.chars().all(|ch| ch.is_ascii_digit()) => Ok(token
-            .parse::<u16>()
-            .map(Some)
-            .map_err(|_| miette!("invalid key repeat count `{}`", token.text))?),
+        Some(token) if token.chars().all(|ch| ch.is_ascii_digit()) => {
+            Ok(token.parse::<u16>().map(Some).map_err(|_| {
+                Error::new(
+                    DiagnosticCode::InvalidArgument,
+                    format!("invalid key repeat count `{}`", token.text),
+                )
+            })?)
+        }
         _ => Ok(None),
     }
 }
@@ -1172,9 +1253,10 @@ fn parse_wait_target(line_number: usize, name: &str) -> Result<WaitTarget> {
         None => Ok(WaitTarget::Line),
         Some("Line") => Ok(WaitTarget::Line),
         Some("Screen") => Ok(WaitTarget::Screen),
-        Some(target) => {
-            Err(miette!("line {line_number}: Wait+ expects Line or Screen, got `{target}`").into())
-        }
+        Some(target) => Err(Error::new(
+            DiagnosticCode::InvalidArgument,
+            format!("line {line_number}: Wait+ expects Line or Screen, got `{target}`"),
+        )),
     }
 }
 
@@ -1185,8 +1267,12 @@ fn parse_wait_target(line_number: usize, name: &str) -> Result<WaitTarget> {
 fn parse_wait_pattern(line_number: usize, pattern: &str) -> Result<WaitPattern> {
     if is_regex_pattern(pattern) {
         let pattern = pattern[1..pattern.len() - 1].to_string();
-        Regex::new(&pattern)
-            .map_err(|error| miette!("line {line_number}: invalid regex `{pattern}`: {error}"))?;
+        Regex::new(&pattern).map_err(|error| {
+            Error::new(
+                DiagnosticCode::InvalidRegex,
+                format!("line {line_number}: invalid regex `{pattern}`: {error}"),
+            )
+        })?;
         return Ok(WaitPattern::Regex(pattern));
     }
     Ok(WaitPattern::Contains(pattern.to_string()))
@@ -1205,9 +1291,10 @@ fn check_pointer_screenshots(tape: &Tape) -> Result<()> {
         match command {
             Command::Mouse { .. } => return Ok(()),
             Command::Screenshot { mouse: true, .. } => {
-                return Err(
-                    miette!("{location}: Screenshot+Mouse needs an earlier mouse command").into(),
-                );
+                return Err(Error::new(
+                    DiagnosticCode::InvalidArgument,
+                    format!("{location}: Screenshot+Mouse needs an earlier mouse command"),
+                ));
             }
             _ => {}
         }

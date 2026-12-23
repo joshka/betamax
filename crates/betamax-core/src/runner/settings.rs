@@ -8,7 +8,6 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
 
-use miette::miette;
 use regex::Regex;
 
 use super::failure::location;
@@ -23,7 +22,7 @@ use crate::media::WebpCompression;
 use crate::shell::DEFAULT_SHELL;
 use crate::tape::{Command, Tape, Value, WaitPattern};
 use crate::wait::regex_source;
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Default capture cadence in frames per second.
 const DEFAULT_FRAMERATE: u16 = 50;
@@ -127,11 +126,13 @@ impl AxisSizing {
             return Err(both_sizes_error(pixels, cells));
         }
         if value.fract() != 0.0 || !(1.0..=f64::from(u16::MAX)).contains(&value) {
-            return Err(miette!(
-                "Set {cells} expects a whole number of cells in 1..={}, got {value}",
-                u16::MAX
-            )
-            .into());
+            return Err(Error::new(
+                DiagnosticCode::InvalidSetting,
+                format!(
+                    "Set {cells} expects a whole number of cells in 1..={}, got {value}",
+                    u16::MAX
+                ),
+            ));
         }
         *self = Self::Cells(value as u16);
         Ok(())
@@ -147,7 +148,10 @@ impl AxisSizing {
 
 /// Explain a pixel and cell setting that size the same axis.
 fn both_sizes_error(pixels: &str, cells: &str) -> crate::Error {
-    miette!("cannot set both {pixels} and {cells}; {cells} sizes the output to fit the grid").into()
+    Error::new(
+        DiagnosticCode::ConflictingSettings,
+        format!("cannot set both {pixels} and {cells}; {cells} sizes the output to fit the grid"),
+    )
 }
 
 impl Settings {
@@ -198,7 +202,8 @@ impl Settings {
                 Command::Env { key, value } => settings.env.push((key.clone(), value.clone())),
                 Command::Set { key, .. } if key == "Preset" => {}
                 Command::Set { key, .. } if !known_setting(key) => {
-                    return Err(crate::Error::unknown_name(
+                    return Err(Error::unknown_name(
+                        DiagnosticCode::UnknownSetting,
                         &location(tape, index),
                         "setting",
                         key,
@@ -242,8 +247,12 @@ impl Settings {
     fn apply_set(&mut self, key: &str, value: &Value) -> Result<()> {
         match (key, value) {
             ("Shell", Value::String(shell)) => {
-                let parts = shell_words::split(shell)
-                    .map_err(|error| miette!("invalid Shell setting `{shell}`: {error}"))?;
+                let parts = shell_words::split(shell).map_err(|error| {
+                    Error::new(
+                        DiagnosticCode::InvalidSetting,
+                        format!("invalid Shell setting `{shell}`: {error}"),
+                    )
+                })?;
                 self.shell = parts.into_iter().map(OsString::from).collect();
             }
             ("Environment", Value::String(environment)) => {
@@ -334,7 +343,10 @@ impl Settings {
             }
             ("WebpQuality", Value::Number(quality)) => {
                 if !(0.0..=100.0).contains(quality) {
-                    return Err(miette!("Set WebpQuality expects 0 to 100, got {quality}").into());
+                    return Err(Error::new(
+                        DiagnosticCode::InvalidSetting,
+                        format!("Set WebpQuality expects 0 to 100, got {quality}"),
+                    ));
                 }
                 self.webp_compression = WebpCompression::Lossy {
                     quality: quality.round() as u8,
@@ -366,8 +378,12 @@ impl Settings {
             }
             ("WaitPattern", Value::String(wait_pattern)) => {
                 let wait_pattern = regex_source(wait_pattern);
-                Regex::new(&wait_pattern)
-                    .map_err(|error| miette!("invalid WaitPattern `{wait_pattern}`: {error}"))?;
+                Regex::new(&wait_pattern).map_err(|error| {
+                    Error::new(
+                        DiagnosticCode::InvalidRegex,
+                        format!("invalid WaitPattern `{wait_pattern}`: {error}"),
+                    )
+                })?;
                 self.wait_pattern = WaitPattern::Regex(wait_pattern);
             }
             ("Theme", Value::String(theme)) => {
@@ -376,12 +392,14 @@ impl Settings {
                 self.presentation.theme = theme;
             }
             (known, value) => {
-                return Err(miette!(
-                    "Set {known} expects {}, got {}",
-                    setting_expected_type(known),
-                    value_kind(value)
-                )
-                .into());
+                return Err(Error::new(
+                    DiagnosticCode::InvalidSetting,
+                    format!(
+                        "Set {known} expects {}, got {}",
+                        setting_expected_type(known),
+                        value_kind(value)
+                    ),
+                ));
             }
         }
         Ok(())
@@ -609,18 +627,24 @@ pub(super) fn typing_delay(value: &Value) -> Result<Duration> {
     match value {
         Value::Duration(duration) => Ok(*duration),
         Value::Number(seconds) => seconds_duration(*seconds),
-        other => Err(miette!(
-            "Set TypingSpeed expects {}, got {}",
-            setting_expected_type("TypingSpeed"),
-            value_kind(other)
-        )
-        .into()),
+        other => Err(Error::new(
+            DiagnosticCode::InvalidSetting,
+            format!(
+                "Set TypingSpeed expects {}, got {}",
+                setting_expected_type("TypingSpeed"),
+                value_kind(other)
+            ),
+        )),
     }
 }
 
 fn seconds_duration(seconds: f64) -> Result<Duration> {
-    Duration::try_from_secs_f64(seconds)
-        .map_err(|_| miette!("duration must be zero or positive: `{seconds}`").into())
+    Duration::try_from_secs_f64(seconds).map_err(|_| {
+        Error::new(
+            DiagnosticCode::InvalidSetting,
+            format!("duration must be zero or positive: `{seconds}`"),
+        )
+    })
 }
 
 /// Name the parsed tape value kind for diagnostics.

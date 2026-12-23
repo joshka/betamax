@@ -3,10 +3,9 @@
 //! What Betamax inherits depends on where it runs: a terminal, CI, SSH, or a coding agent. These
 //! defaults keep the same tape looking the same in each of them.
 
-use miette::miette;
 use portable_pty::CommandBuilder;
 
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Variables that tell programs who started them rather than what the terminal can do.
 ///
@@ -57,7 +56,10 @@ impl InheritedEnvironment {
         match value.to_ascii_lowercase().as_str() {
             "default" => Ok(Self::Default),
             "inherit" => Ok(Self::Inherit),
-            _ => Err(miette!("Set Environment expects Default or Inherit, got `{value}`").into()),
+            _ => Err(Error::new(
+                DiagnosticCode::InvalidSetting,
+                format!("Set Environment expects Default or Inherit, got `{value}`"),
+            )),
         }
     }
 
