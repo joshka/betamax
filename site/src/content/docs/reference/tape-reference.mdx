@@ -579,6 +579,10 @@ defaults first, then tape `Env` values, so a tape can intentionally override var
 header. The shell is spawned before runtime execution, so an `Env` after runtime commands still
 applies from shell start, with a warning.
 
+Values are literal: `~`, `$HOME`, and `$(...)` are not expanded. For a home directory that works
+locally and in CI, see
+[Record with a clean home](../../authoring/tape-files/#record-with-a-clean-home).
+
 ### Shell environment
 
 The spawned shell inherits the environment Betamax runs in, with these defaults applied before the
