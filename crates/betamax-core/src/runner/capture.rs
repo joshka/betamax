@@ -1,7 +1,11 @@
 //! Frame collection helpers for captured runs.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use miette::miette;
+
+use super::decorator::{Decorator, Job};
 use super::keyboard_overlay::KeyboardOverlayState;
 use super::mouse_pointer::{PointerFrame, PointerState};
 use super::settings::Settings;
@@ -29,6 +33,10 @@ pub(super) struct CaptureState {
     pub(super) frames: Vec<(CapturedFrame, Duration)>,
     /// Compresses frames as they are kept, and holds the last one raw for comparing the next.
     pub(super) packer: FramePacker,
+    /// Decorates frames while the tape runs; when set, frames go here instead of [`Self::packer`].
+    pub(super) decorator: Option<Decorator>,
+    /// The last frame sent to [`Self::decorator`], for comparing the next.
+    pub(super) last_sent: Option<Arc<Frame>>,
     /// Whether every frame is kept for animated outputs.
     ///
     /// Without an animated output only the last frame is kept, for merging repeats, so a long
@@ -60,6 +68,30 @@ impl CaptureState {
     pub(super) fn frame_count(&self) -> usize {
         self.dropped_frames + self.frames.len()
     }
+
+    /// The pixels of the last frame kept, for comparing the next.
+    fn last_pixels(&self) -> Option<&Frame> {
+        match &self.decorator {
+            Some(_) => self.last_sent.as_deref(),
+            None => self.packer.last_frame(),
+        }
+    }
+
+    /// Keep a frame's pixels: compressed here, or handed to the decorator.
+    fn keep(&mut self, frame: Frame, captured: &CapturedFrame) -> KeptFrame {
+        let Some(decorator) = &mut self.decorator else {
+            return KeptFrame::Raw(self.packer.pack(frame));
+        };
+        let frame = Arc::new(frame);
+        self.last_sent = Some(Arc::clone(&frame));
+        KeptFrame::Sent(decorator.send(Job {
+            frame,
+            caption: captured.caption.clone(),
+            keyboard_overlay_labels: captured.keyboard_overlay_labels.clone(),
+            window_title: captured.window_title.clone(),
+            pointer: captured.pointer.clone(),
+        }))
+    }
 }
 
 impl Default for CaptureState {
@@ -69,6 +101,8 @@ impl Default for CaptureState {
             window_title: None,
             frames: Vec::new(),
             packer: FramePacker::default(),
+            decorator: None,
+            last_sent: None,
             keep_frames: true,
             dropped_frames: 0,
             caption: None,
@@ -82,8 +116,8 @@ impl Default for CaptureState {
 /// Raw captured terminal frame plus presentation metadata for final media decoration.
 #[derive(Debug, Clone)]
 pub(super) struct CapturedFrame {
-    /// Terminal frame before final margin, window, and presentation-row decoration, compressed.
-    pub(super) frame: PackedFrame,
+    /// Terminal frame before final margin, window, and presentation-row decoration.
+    pub(super) frame: KeptFrame,
     /// Preserve this title transition through output timing quantization.
     pub(super) title_transition: bool,
     /// Displayed title at the same instant as these terminal pixels.
@@ -94,6 +128,29 @@ pub(super) struct CapturedFrame {
     pub(super) keyboard_overlay_labels: Vec<String>,
     /// Mouse pointer visible when this frame was captured.
     pub(super) pointer: Option<PointerFrame>,
+}
+
+/// Where a captured frame's pixels are kept.
+#[derive(Debug, Clone)]
+pub(super) enum KeptFrame {
+    /// Undecorated and compressed, for decorating after the run.
+    Raw(PackedFrame),
+    /// Sent to the decorator; its index in the decorator's result.
+    Sent(usize),
+}
+
+impl KeptFrame {
+    /// The undecorated pixels.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the frame fails to expand, or went to the decorator.
+    pub(super) fn unpack(&self) -> Result<Frame> {
+        match self {
+            Self::Raw(packed) => packed.unpack(),
+            Self::Sent(_) => Err(miette!("frame was decorated while recording").into()),
+        }
+    }
 }
 
 /// Capture one raw terminal frame with runner-controlled cursor blinking.
@@ -124,38 +181,39 @@ pub(super) fn append_visible_frame(capture: &mut CaptureState, frame: Frame, del
     let caption = capture.caption.clone();
     let keyboard_overlay_labels = capture.keyboard_overlay.labels();
     let pointer = capture.pointer.frame();
-    let last_pixels = capture.packer.last_frame();
-    if let (Some((last_frame, last_delay)), Some(last_pixels)) =
-        (capture.frames.last_mut(), last_pixels)
-    {
-        if frames_equal(last_pixels, &frame)
-            && last_frame.window_title == capture.window_title
-            && last_frame.caption == caption
-            && last_frame.keyboard_overlay_labels == keyboard_overlay_labels
-            && last_frame.pointer == pointer
-            && keyboard_overlay_labels.is_empty()
-        {
-            *last_delay += delay;
-            capture.keyboard_overlay.advance(delay);
-            capture.pointer.advance(delay);
-            return;
+    let unchanged = match (capture.frames.last(), capture.last_pixels()) {
+        (Some((last_frame, _)), Some(last_pixels)) => {
+            frames_equal(last_pixels, &frame)
+                && last_frame.window_title == capture.window_title
+                && last_frame.caption == caption
+                && last_frame.keyboard_overlay_labels == keyboard_overlay_labels
+                && last_frame.pointer == pointer
+                && keyboard_overlay_labels.is_empty()
         }
+        _ => false,
+    };
+    if unchanged {
+        if let Some((_, last_delay)) = capture.frames.last_mut() {
+            *last_delay += delay;
+        }
+        capture.keyboard_overlay.advance(delay);
+        capture.pointer.advance(delay);
+        return;
     }
     if !capture.keep_frames && !capture.frames.is_empty() {
         capture.frames.clear();
         capture.dropped_frames += 1;
     }
-    capture.frames.push((
-        CapturedFrame {
-            frame: capture.packer.pack(frame),
-            title_transition: false,
-            window_title: capture.window_title.clone(),
-            caption,
-            keyboard_overlay_labels,
-            pointer,
-        },
-        delay,
-    ));
+    let mut captured = CapturedFrame {
+        frame: KeptFrame::Sent(0),
+        title_transition: false,
+        window_title: capture.window_title.clone(),
+        caption,
+        keyboard_overlay_labels,
+        pointer,
+    };
+    captured.frame = capture.keep(frame, &captured);
+    capture.frames.push((captured, delay));
     capture.keyboard_overlay.advance(delay);
     capture.pointer.advance(delay);
 }
@@ -248,17 +306,16 @@ pub(super) fn append_final_gif_frame(capture: &mut CaptureState, frame: Frame, d
         append_visible_frame(capture, frame.clone(), delay);
     }
     if capture.frames.is_empty() {
-        capture.frames.push((
-            CapturedFrame {
-                frame: capture.packer.pack(frame),
-                title_transition: false,
-                window_title: capture.window_title.clone(),
-                caption: capture.caption.clone(),
-                keyboard_overlay_labels: capture.keyboard_overlay.labels(),
-                pointer: capture.pointer.frame(),
-            },
-            delay,
-        ));
+        let mut captured = CapturedFrame {
+            frame: KeptFrame::Sent(0),
+            title_transition: false,
+            window_title: capture.window_title.clone(),
+            caption: capture.caption.clone(),
+            keyboard_overlay_labels: capture.keyboard_overlay.labels(),
+            pointer: capture.pointer.frame(),
+        };
+        captured.frame = capture.keep(frame, &captured);
+        capture.frames.push((captured, delay));
     }
 }
 

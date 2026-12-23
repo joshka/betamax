@@ -1256,7 +1256,10 @@ starts, so its bundle has only the reports and `diff.txt`.
 ## Recording memory
 
 Animated outputs (GIF, WebP, MP4, WebM and frame directories) need every frame of the recording, so
-Betamax keeps them until the tape ends, compressed. Most recordings need tens of megabytes. Output
+Betamax keeps them until the tape ends, compressed. On a machine with 4 or more CPUs, a
+low-priority thread adds the margin, window bar, captions, key labels and pointer to each frame
+while the tape runs, so less work is left after the last command. The outputs are the same either
+way. Most recordings need tens of megabytes. Output
 that compresses badly, such as video or noise playing in the terminal, grows with its length.
 
 When the compressed frames of every run in the process pass a memory budget, the run adding frames
@@ -1279,11 +1282,17 @@ is no `Set` for them. Sizes accept `B`, `KB`, `MB` and `GB` in powers of 1024, s
 | ---------------------- | ------------------------------------------- | -------------------------------------------------------- |
 | `BETAMAX_FRAME_MEMORY` | 1 GB or a tenth of physical memory, if less | Compressed frames in memory, shared by every run         |
 | `BETAMAX_FRAME_DISK`   | 4 GB                                        | Compressed frames one run may move to its temporary file |
+| `BETAMAX_ENCODE`       | `during` with 4 or more CPUs, else `after`  | When frames are decorated: `during` or `after` the tape  |
 
 The budget is shared because `cargo test` and other harnesses run several tapes in one process. On
 a small CI runner, such as GitHub's macOS runner with 7 GB of memory, the default is 700 MB. Raise it
 on a machine with memory to spare to avoid the disk; lower it when the recorded program needs the
 memory. Raise `BETAMAX_FRAME_DISK` if a long recording fails at the cap and the disk has room.
+
+By default, runs in one process share the CPUs beyond two, so a test harness running many tapes
+does not start a thread per tape. Setting `BETAMAX_ENCODE=during` starts one for every run anyway.
+Set `BETAMAX_ENCODE=after` when the recorded program is sensitive to CPU contention, such as a
+benchmark or a timing-dependent demo.
 
 ## CLI commands
 

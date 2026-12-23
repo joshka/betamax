@@ -158,6 +158,14 @@ impl PackedFrames {
         }
     }
 
+    /// Frames already compressed, in order, whose strips are kept in `memory`.
+    pub(crate) fn from_frames(frames: Vec<(PackedFrame, Duration)>, memory: FrameMemory) -> Self {
+        Self {
+            frames,
+            packer: FramePacker::new(memory),
+        }
+    }
+
     /// Compress and add the next frame.
     pub(crate) fn push(&mut self, frame: Frame, delay: Duration) {
         let packed = self.packer.pack(frame);

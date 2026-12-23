@@ -46,6 +46,7 @@ mod border;
 mod canvas;
 mod caption;
 mod capture;
+mod decorator;
 mod failure;
 mod insets;
 mod keyboard_overlay;
@@ -67,7 +68,9 @@ mod window_title;
 #[doc(inline)]
 pub use artifacts::RunArtifacts;
 use caption::active_caption;
-use capture::{append_final_gif_frame, append_visible_frame, capture_frame, CaptureState};
+use capture::{
+    append_final_gif_frame, append_visible_frame, capture_frame, CaptureState, KeptFrame,
+};
 use failure::{failure_root, location, Failure, FailureBundle, WaitReport};
 use mouse_pointer::PointerSettings;
 #[doc(inline)]
@@ -78,6 +81,7 @@ use text_output::TextOutput;
 use unwritten::DeclaredOutputs;
 
 use self::capture::{assign_title, collect_title_changes, protect_title_holds};
+use self::decorator::{DecorateMode, Decorator};
 use crate::ghostty::{CaptureRequest, GhosttyFrameCapture, PixelSize, TerminalGrid};
 use crate::key::key_bytes;
 use crate::media::{
@@ -595,6 +599,7 @@ where
     ) -> Result<RunArtifacts> {
         let mut settings = Settings::from_tape_in(tape, self.tape_dir.as_deref())?;
         let frame_memory = FrameMemory::new(FrameLimits::from_env()?);
+        let decorate_mode = DecorateMode::from_env()?;
         if settings.presentation.margin_has_alpha() {
             if let Some(path) = outputs.mp4s.first() {
                 return Err(miette!(
@@ -652,9 +657,14 @@ where
         let run_started = Instant::now();
         tracing::trace!("spawned PTY session");
         let writes_animated_media = outputs.writes_animated_media();
+        let forced = std::env::var_os(decorator::ENCODE_VARIABLE).is_some();
+        let decorator = writes_animated_media
+            .then(|| Decorator::start(decorate_mode, forced, &settings.presentation, &frame_memory))
+            .flatten();
         let mut capture = CaptureState {
             keep_frames: writes_animated_media,
             packer: FramePacker::new(frame_memory.clone()),
+            decorator,
             ..CaptureState::default()
         };
         capture.pointer.configure(settings.presentation.pointer);
@@ -748,9 +758,28 @@ where
             None,
         )?;
         let media_frames = if writes_animated_media {
-            let frames = settings
-                .presentation
-                .decorate_captured_frames(capture.frames.drain(..), &frame_memory)?;
+            let frames = match capture.decorator.take() {
+                Some(decorator) => {
+                    let mut decorated: Vec<_> = decorator.finish()?.into_iter().map(Some).collect();
+                    let frames = capture
+                        .frames
+                        .drain(..)
+                        .map(|(captured, delay)| match captured.frame {
+                            KeptFrame::Sent(index) => decorated[index]
+                                .take()
+                                .map(|frame| (frame, delay))
+                                .ok_or_else(|| miette!("a decorated frame was used twice").into()),
+                            KeptFrame::Raw(_) => {
+                                Err(miette!("a frame missed the decorating thread").into())
+                            }
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    PackedFrames::from_frames(frames, frame_memory.clone())
+                }
+                None => settings
+                    .presentation
+                    .decorate_captured_frames(capture.frames.drain(..), &frame_memory)?,
+            };
             self.warn_frames_spilled(&frame_memory, tape, command_count.saturating_sub(1));
             frame_memory.check()?;
             frames
@@ -1738,6 +1767,81 @@ mod tests {
     }
 
     #[test]
+    fn decorating_during_the_run_matches_decorating_after_it() {
+        let tape = Tape::parse(
+            r#"
+            Set Preset Default-0.1
+            Set Width 180
+            Set Height 120
+            Set KeyboardOverlay Input
+            Set WindowBar Colorful
+            Type "abc"
+            "#,
+        )
+        .unwrap();
+        let settings = Settings::from_tape(&tape).unwrap();
+        let width = settings.presentation.terminal_canvas_width();
+        let height = settings.presentation.terminal_canvas_height();
+        let frames = [
+            (
+                sized_test_frame(width, height, [255, 0, 0, 255]),
+                Some("one"),
+                vec!["a"],
+            ),
+            (
+                sized_test_frame(width, height, [0, 255, 0, 255]),
+                None,
+                vec!["a", "Enter"],
+            ),
+            (
+                sized_test_frame(width, height, [0, 0, 255, 255]),
+                Some("two"),
+                vec![],
+            ),
+        ];
+        let memory = crate::media::FrameMemory::default();
+        let mut decorator =
+            Decorator::start(DecorateMode::During, true, &settings.presentation, &memory)
+                .expect("a forced worker starts");
+        let mut captured = Vec::new();
+        for (frame, caption, labels) in &frames {
+            let labels: Vec<String> = labels.iter().map(ToString::to_string).collect();
+            let caption = caption.map(String::from);
+            decorator.send(decorator::Job {
+                frame: std::sync::Arc::new(frame.clone()),
+                caption: caption.clone(),
+                keyboard_overlay_labels: labels.clone(),
+                window_title: Some("title".into()),
+                pointer: None,
+            });
+            captured.push((
+                CapturedFrame {
+                    frame: KeptFrame::Raw(crate::media::PackedFrame::pack(frame)),
+                    title_transition: false,
+                    window_title: Some("title".into()),
+                    caption,
+                    keyboard_overlay_labels: labels,
+                    pointer: None,
+                },
+                Duration::from_millis(40),
+            ));
+        }
+        let during = decorator.finish().unwrap();
+        let after = settings
+            .presentation
+            .decorate_captured_frames(captured, &memory)
+            .unwrap()
+            .to_vec();
+        assert_eq!(during.len(), after.len());
+        for (during, (after, _)) in during.iter().zip(&after) {
+            let during = during.unpack().unwrap();
+            assert_eq!(during.width, after.width);
+            assert_eq!(during.height, after.height);
+            assert!(frames_equal(&during, after));
+        }
+    }
+
+    #[test]
     fn batch_decoration_draws_keyboard_overlay_like_a_single_frame() {
         let tape = Tape::parse(
             r#"
@@ -1759,7 +1863,7 @@ mod tests {
         let captured = |labels: &[&str]| {
             (
                 CapturedFrame {
-                    frame: crate::media::PackedFrame::pack(&frame),
+                    frame: KeptFrame::Raw(crate::media::PackedFrame::pack(&frame)),
                     title_transition: false,
                     window_title: None,
                     caption: None,
@@ -1993,7 +2097,7 @@ mod tests {
         };
         capture.frames.push((
             CapturedFrame {
-                frame: crate::media::PackedFrame::pack(&visible_frame),
+                frame: KeptFrame::Raw(crate::media::PackedFrame::pack(&visible_frame)),
                 caption: None,
                 keyboard_overlay_labels: Vec::new(),
                 pointer: None,

@@ -269,7 +269,7 @@ fn window_title_pixels_are_reused_between_outputs() {
         .unwrap()
         .into_frame();
     let captured = super::super::capture::CapturedFrame {
-        frame: crate::media::PackedFrame::pack(&raw),
+        frame: super::super::capture::KeptFrame::Raw(crate::media::PackedFrame::pack(&raw)),
         caption: None,
         keyboard_overlay_labels: Vec::new(),
         pointer: None,

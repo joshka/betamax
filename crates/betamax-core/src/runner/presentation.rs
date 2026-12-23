@@ -392,7 +392,7 @@ impl Presentation {
     /// presentation row for captions and keyboard labels, then the mouse pointer. Keeping
     /// presentation drawing here guarantees the same overlay path for final PNGs, screenshots,
     /// GIFs, and videos.
-    fn decorate_frame_with_overlay_renderer(
+    pub(super) fn decorate_frame_with_overlay_renderer(
         &self,
         frame: &Frame,
         caption: Option<&str>,
