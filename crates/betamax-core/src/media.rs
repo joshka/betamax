@@ -223,10 +223,13 @@ pub fn write_png(path: &Path, frame: &Frame) -> Result<()> {
 ///
 /// The directory is created if needed and frames are named `00000.png`, `00001.png`, and so on.
 ///
+/// Once every frame is written, frames that continue the numbering are removed, so a shorter
+/// sequence does not end with frames from a longer earlier one. Other files are left alone.
+///
 /// # Errors
 ///
-/// Returns an error if no frames are provided, the output directory cannot be created, or any frame
-/// cannot be written as PNG.
+/// Returns an error if no frames are provided, the output directory cannot be created, any frame
+/// cannot be written as PNG, or a leftover frame cannot be removed.
 pub fn write_png_sequence(path: &Path, frames: &[(Frame, Duration)]) -> Result<()> {
     write_png_sequence_with_progress(path, frames, &mut NoMediaProgress)
 }
@@ -253,6 +256,22 @@ pub fn write_png_sequence_with_progress(
             position: index + 1,
             total,
         });
+    }
+    remove_leftover_frames(path, total)
+}
+
+/// Remove the frames numbered from `first` up to the first gap.
+///
+/// They go last to first: an interrupted removal then leaves no gap to hide the rest next time.
+fn remove_leftover_frames(directory: &Path, first: usize) -> Result<()> {
+    let leftover: Vec<_> = (first..)
+        .map(|index| directory.join(png_sequence_frame(index)))
+        .take_while(|frame| frame.is_file())
+        .collect();
+    for frame in leftover.iter().rev() {
+        fs::remove_file(frame)
+            .into_diagnostic()
+            .map_err(|error| error.wrap_err(format!("failed to remove {}", frame.display())))?;
     }
     Ok(())
 }
@@ -603,6 +622,45 @@ fn which(program: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shorter_sequence_removes_only_frames_that_continue_it() -> Result<()> {
+        let frame = |width| Frame {
+            width,
+            height: 1,
+            stride: 4,
+            format: PixelFormat::Rgba8,
+            pixels: vec![0; 4],
+        };
+        let hold = Duration::from_millis(100);
+        let dir = std::env::temp_dir().join(format!("betamax-leftover-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        write_png_sequence(&dir, &vec![(frame(1), hold); 5])?;
+        for other in ["notes.txt", "5.png", "00009.png"] {
+            fs::write(dir.join(other), "not from this sequence").unwrap();
+        }
+        let names = || {
+            let mut names: Vec<_> = fs::read_dir(&dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+
+        // PNG has no zero-width images, so this sequence fails at its second frame.
+        let before = names();
+        assert!(write_png_sequence(&dir, &[(frame(1), hold), (frame(0), hold)]).is_err());
+        assert_eq!(names(), before);
+
+        write_png_sequence(&dir, &vec![(frame(1), hold); 2])?;
+        assert_eq!(
+            names(),
+            ["00000.png", "00001.png", "00009.png", "5.png", "notes.txt"]
+        );
+        fs::remove_dir_all(&dir).unwrap();
+        Ok(())
+    }
 
     #[test]
     fn converts_bgra_to_rgba() -> Result<()> {
