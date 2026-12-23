@@ -13,6 +13,7 @@ use interpolator::iformat;
 use miette::{miette, Context, IntoDiagnostic, Result};
 
 #[derive(Debug, Parser)]
+#[command(after_help = format!("Docs: {}", crate::CLI_DOCS))]
 pub struct New {
     /// The tape file to create; `.tape` is added when missing
     name: PathBuf,

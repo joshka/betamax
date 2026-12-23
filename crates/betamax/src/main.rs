@@ -5,7 +5,8 @@
 //! writing belong in library modules where they can be tested directly.
 
 use clap::builder::styling::AnsiColor;
-use clap::builder::Styles;
+use clap::builder::{StyledStr, Styles};
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::Parser;
 use libghostty_vt::log::{Level, Logger, TracingLogger};
 use miette::Result;
@@ -55,6 +56,9 @@ impl Logger for TerminalLogger {
     }
 }
 
+/// Where the docs list every subcommand and flag.
+const CLI_DOCS: &str = "https://www.joshka.net/betamax/reference/tape-reference/#cli-commands";
+
 const HELP_STYLES: Styles = Styles::styled()
     .header(AnsiColor::Blue.on_default().bold())
     .usage(AnsiColor::Blue.on_default().bold())
@@ -62,7 +66,7 @@ const HELP_STYLES: Styles = Styles::styled()
     .placeholder(AnsiColor::Green.on_default());
 
 #[derive(Debug, Parser)]
-#[command(version, author, about, styles = HELP_STYLES)]
+#[command(version, author, about, styles = HELP_STYLES, after_help = format!("Docs: {CLI_DOCS}"))]
 /// A terminal application for recording and running shell commands.
 pub struct Cli {
     /// Selected subcommand.
@@ -78,7 +82,36 @@ impl Cli {
     /// Returns an error if argument dispatch reaches a subcommand that fails during parsing,
     /// validation, rendering, or output writing.
     pub fn run() -> Result<()> {
-        let cli = Cli::parse();
+        let cli = Cli::try_parse().unwrap_or_else(|error| with_version_tip(error).exit());
         cli.command.run()
     }
+}
+
+/// Name this version when the command line uses a flag or subcommand it does not have.
+///
+/// The name may come from the docs of a newer Betamax rather than a typo.
+fn with_version_tip(mut error: clap::Error) -> clap::Error {
+    let kind = match error.kind() {
+        // An extra positional argument is reported the same way, but is not a version problem.
+        ErrorKind::UnknownArgument
+            if matches!(
+                error.get(ContextKind::InvalidArg),
+                Some(ContextValue::String(argument)) if argument.starts_with('-')
+            ) =>
+        {
+            "flag"
+        }
+        ErrorKind::InvalidSubcommand => "command",
+        _ => return error,
+    };
+    let mut tips = match error.get(ContextKind::Suggested) {
+        Some(ContextValue::StyledStrs(tips)) => tips.clone(),
+        _ => Vec::new(),
+    };
+    tips.push(StyledStr::from(format!(
+        "this is betamax {}; upgrade if the docs list this {kind}:\n       {CLI_DOCS}",
+        env!("CARGO_PKG_VERSION")
+    )));
+    error.insert(ContextKind::Suggested, ContextValue::StyledStrs(tips));
+    error
 }

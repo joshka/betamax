@@ -12,6 +12,15 @@ Betamax parses a tape before it starts a shell. Syntax errors, unknown commands,
 unknown settings, type mismatches, unsupported output extensions, and startup-command ordering
 errors fail before the PTY is spawned.
 
+An unknown command or setting may be a typo, or may come from the docs of a newer release, so the
+error names the version you are running:
+
+```text
+line 2: betamax 0.5.0 has no command `MouseTeleport`
+  help: check the spelling, or upgrade Betamax if the docs list it:
+        https://www.joshka.net/betamax/reference/tape-reference/
+```
+
 ## Parsing rules
 
 - A tape is line oriented.
@@ -1198,7 +1207,7 @@ Nothing is written when a tape passes. Library callers choose the root with
 
 | File          | Contents                                                    |
 | ------------- | ----------------------------------------------------------- |
-| `report.txt`  | Failed command and line, timing, wait pattern, shell status |
+| `report.txt`  | Failed command and line, timing, wait, shell, version       |
 | `report.json` | The same report for scripts                                 |
 | `actual.png`  | Screenshot at the failure, decorated like the tape's images |
 | `actual.json` | [State JSON](../../testing/state-json/) at the failure      |
@@ -1212,6 +1221,8 @@ starts, so its bundle has only the reports and `diff.txt`.
 `report.json` has these fields:
 
 - `schema`: `1`. It increases when a field changes meaning or is removed.
+- `betamax_version`: the Betamax version that ran the tape, such as `0.5.0`. Reports from 0.4.3 and
+  earlier do not have it.
 - `command`: the failed command's `number` (counted after `Source` expansion), `location` (`line 6`,
   or `setup.tape line 2, sourced at demo.tape line 1`), and `text`.
 - `error`: the error message.

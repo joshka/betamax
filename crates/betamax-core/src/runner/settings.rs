@@ -11,6 +11,7 @@ use std::time::Duration;
 use miette::miette;
 use regex::Regex;
 
+use super::failure::location;
 use super::insets::Insets;
 use super::keyboard_overlay::{parse_keyboard_overlay_location, parse_keyboard_overlay_mode};
 use super::mouse_pointer::PointerSettings;
@@ -192,10 +193,18 @@ impl Settings {
         let preset = Preset::from_tape(tape)?;
         preset.apply(&mut settings.presentation)?;
 
-        for command in tape.startup_commands() {
+        for (index, command) in tape.indexed_startup_commands() {
             match command {
                 Command::Env { key, value } => settings.env.push((key.clone(), value.clone())),
-                Command::Set { key, value } if key != "Preset" => settings.apply_set(key, value)?,
+                Command::Set { key, .. } if key == "Preset" => {}
+                Command::Set { key, .. } if !known_setting(key) => {
+                    return Err(crate::Error::unknown_name(
+                        &location(tape, index),
+                        "setting",
+                        key,
+                    ));
+                }
+                Command::Set { key, value } => settings.apply_set(key, value)?,
                 _ => {}
             }
         }
@@ -222,10 +231,10 @@ impl Settings {
         Ok(settings)
     }
 
-    /// Apply one `Set` command to the runtime settings.
+    /// Apply one known `Set` command to the runtime settings.
     ///
-    /// Unknown and type-mismatched settings are errors. That makes typoed tapes fail before PTY
-    /// startup instead of silently rendering with defaults.
+    /// Type-mismatched settings are errors, as unknown names are in the caller. That makes typoed
+    /// tapes fail before PTY startup instead of silently rendering with defaults.
     ///
     /// Numeric conversions currently follow VHS's permissive behavior by truncating `f64` tape
     /// values into integer pixel and frame settings. Validation is deliberately stricter for known
@@ -366,7 +375,7 @@ impl Settings {
                 self.presentation.style.window_bar_color = theme.background_hex();
                 self.presentation.theme = theme;
             }
-            (known, value) if known_setting(known) => {
+            (known, value) => {
                 return Err(miette!(
                     "Set {known} expects {}, got {}",
                     setting_expected_type(known),
@@ -374,7 +383,6 @@ impl Settings {
                 )
                 .into());
             }
-            (unknown, _) => return Err(miette!("unsupported Set setting `{unknown}`").into()),
         }
         Ok(())
     }
@@ -554,8 +562,8 @@ const KNOWN_SETTINGS: &[&str] = &[
 
 /// Return whether a key is a recognized `Set` setting.
 ///
-/// This is separate from `apply_set`'s main match so diagnostics can distinguish unknown setting
-/// names from known settings with the wrong value kind.
+/// Checked before `apply_set` so an unknown name, which may come from a newer version, is reported
+/// differently from a known setting with the wrong value kind.
 fn known_setting(key: &str) -> bool {
     KNOWN_SETTINGS.contains(&key)
 }
@@ -890,9 +898,17 @@ Set Theme "Aardvark Blue""#,
     #[test]
     fn unknown_settings_are_errors() {
         let tape = Tape::parse("Set Preset Default-0.1\nSet Wdith 900").unwrap();
-        let error = Settings::from_tape(&tape).unwrap_err().to_string();
+        let error = Settings::from_tape(&tape).unwrap_err();
 
-        assert!(error.contains("unsupported Set setting `Wdith`"));
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "line 2: betamax {} has no setting `Wdith`",
+                env!("CARGO_PKG_VERSION")
+            )
+        );
+        let help = miette::Diagnostic::help(&error).unwrap().to_string();
+        assert!(help.contains("upgrade"), "{help}");
     }
 
     #[test]
