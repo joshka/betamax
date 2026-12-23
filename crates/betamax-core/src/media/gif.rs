@@ -8,8 +8,8 @@ use ::gif::{Encoder as GifEncoder, Frame as GifFrame, Repeat};
 use miette::{miette, IntoDiagnostic};
 
 use super::{
-    Frame, MediaProgress, MediaProgressKind, MediaProgressReporter, NoMediaProgress, OutputFile,
-    BYTES_PER_PIXEL,
+    Frame, FrameSource, MediaProgress, MediaProgressKind, MediaProgressReporter, NoMediaProgress,
+    OutputFile, BYTES_PER_PIXEL,
 };
 use crate::Result;
 
@@ -59,17 +59,29 @@ pub fn write_gif_with_progress(
     frames: &[(Frame, Duration)],
     progress: &mut impl MediaProgressReporter,
 ) -> Result<()> {
-    let frames = drop_short_frames(frames);
-    let Some((first, _)) = frames.first() else {
+    write_gif_from(path, frames, progress)
+}
+
+/// Write an animated GIF from any [`FrameSource`], reading each frame twice: once for the palette
+/// and once to encode it.
+pub(crate) fn write_gif_from(
+    path: &Path,
+    source: &(impl FrameSource + ?Sized),
+    progress: &mut impl MediaProgressReporter,
+) -> Result<()> {
+    let frames = drop_short_frames(source);
+    let Some(&(first_index, _)) = frames.first() else {
         return Err(miette!("cannot write GIF with no frames").into());
     };
+    let first = source.frame(first_index)?;
 
     let width = u16::try_from(first.width).map_err(|_| miette!("GIF width is too large"))?;
     let height = u16::try_from(first.height).map_err(|_| miette!("GIF height is too large"))?;
     let mut output = OutputFile::create(path)?;
     let mut counts = HashMap::new();
     let mut any_transparent = false;
-    for (frame, _) in &frames {
+    for &(index, _) in &frames {
+        let frame = source.frame(index)?;
         if frame.width != first.width || frame.height != first.height {
             return Err(miette!("all GIF frames must have the same dimensions").into());
         }
@@ -106,15 +118,15 @@ pub fn write_gif_with_progress(
 
     let mut delta = FrameDelta::new(usize::from(width), usize::from(height), reserve_transparent);
     let total = frames.len();
-    for (index, (frame, delay)) in frames.iter().enumerate() {
-        let mut rgba = frame.rgba()?;
+    for (position, &(index, delay)) in frames.iter().enumerate() {
+        let mut rgba = source.frame(index)?.rgba()?;
         gif_binary_alpha(&mut rgba);
-        if let Some(finished) = delta.push(palette.indices(&rgba), *delay) {
+        if let Some(finished) = delta.push(palette.indices(&rgba), delay) {
             write(finished)?;
         }
         progress.report(MediaProgress {
             kind: MediaProgressKind::Gif,
-            position: index + 1,
+            position: position + 1,
             total,
         });
     }
@@ -130,20 +142,21 @@ pub fn write_gif_with_progress(
 /// Timing follows the same rounded running total that [`FrameDelta`] writes, so every kept frame
 /// spans at least two units there. Frames already 20 ms or longer, such as protected title
 /// transitions, always span two units and are never dropped. The last frame is always kept.
-fn drop_short_frames(frames: &[(Frame, Duration)]) -> Vec<(&Frame, Duration)> {
-    let mut kept: Vec<(&Frame, Duration)> = Vec::with_capacity(frames.len());
+fn drop_short_frames(frames: &(impl FrameSource + ?Sized)) -> Vec<(usize, Duration)> {
+    let mut kept: Vec<(usize, Duration)> = Vec::with_capacity(frames.len());
     let mut start = Duration::ZERO;
-    for (frame, delay) in frames {
+    for index in 0..frames.len() {
+        let delay = frames.delay(index);
         if let Some((last, last_delay)) = kept.last_mut() {
             let short = gif_units(start + *last_delay) < gif_units(start) + MIN_GIF_DELAY_UNITS;
             if short {
-                *last = frame;
-                *last_delay += *delay;
+                *last = index;
+                *last_delay += delay;
                 continue;
             }
             start += *last_delay;
         }
-        kept.push((frame, *delay));
+        kept.push((index, delay));
     }
     kept
 }
@@ -534,15 +547,12 @@ mod tests {
                 )
             })
             .collect();
-        let kept = drop_short_frames(&frames);
+        let kept = drop_short_frames(frames.as_slice());
 
         // Each 8, 7 and 4 ms frame would end less than 20 ms after the frame before it, so the
         // next frame replaces it and takes its time. The last frame stays even though it is short.
-        let kept_frames: Vec<_> = kept
-            .iter()
-            .map(|(frame, _)| frames.iter().position(|(f, _)| std::ptr::eq(f, *frame)))
-            .collect();
-        assert_eq!(kept_frames, [Some(0), Some(2), Some(4), Some(6)]);
+        let kept_frames: Vec<_> = kept.iter().map(|(index, _)| *index).collect();
+        assert_eq!(kept_frames, [0, 2, 4, 6]);
         let kept_ms: Vec<_> = kept.iter().map(|(_, delay)| delay.as_millis()).collect();
         assert_eq!(kept_ms, [15, 28, 37, 9]);
     }
@@ -571,10 +581,11 @@ mod tests {
         let path = temp_path("betamax-short-transparent.gif");
         write_gif(&path, &frames)?;
 
-        let kept = drop_short_frames(&frames);
+        let kept = drop_short_frames(frames.as_slice());
         let decoded = decode_composited(&path)?;
         assert_eq!(decoded.len(), kept.len());
-        for (index, ((expected, _), (actual, delay))) in kept.iter().zip(&decoded).enumerate() {
+        for (index, ((kept_index, _), (actual, delay))) in kept.iter().zip(&decoded).enumerate() {
+            let expected = &frames[*kept_index].0;
             assert!(expected.pixels == *actual, "frame {index} differs");
             assert!(
                 *delay >= Duration::from_millis(20),

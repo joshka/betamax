@@ -15,7 +15,8 @@ use miette::{miette, IntoDiagnostic};
 use webp_animation::{Encoder, EncoderOptions, EncodingConfig, EncodingType, LossyEncodingConfig};
 
 use super::{
-    Frame, MediaProgress, MediaProgressKind, MediaProgressReporter, NoMediaProgress, OutputFile,
+    Frame, FrameSource, MediaProgress, MediaProgressKind, MediaProgressReporter, NoMediaProgress,
+    OutputFile,
 };
 use crate::Result;
 
@@ -107,19 +108,29 @@ pub fn write_webp_animation_with_options(
     compression: WebpCompression,
     progress: &mut impl MediaProgressReporter,
 ) -> Result<()> {
-    let Some((first, _)) = frames.first() else {
+    write_webp_animation_from(path, frames, compression, progress)
+}
+
+/// Write a WebP animation from any [`FrameSource`].
+pub(crate) fn write_webp_animation_from(
+    path: &Path,
+    frames: &(impl FrameSource + ?Sized),
+    compression: WebpCompression,
+    progress: &mut impl MediaProgressReporter,
+) -> Result<()> {
+    if frames.is_empty() {
         return Err(miette!("cannot write WebP with no frames").into());
-    };
-    validate_dimensions(first)?;
+    }
+    let first = frames.frame(0)?;
+    validate_dimensions(&first)?;
+    let (width, height) = (first.width, first.height);
+    drop(first);
     let mut elapsed = Duration::ZERO;
     let mut previous_ms = 0;
     let mut delays = Vec::with_capacity(frames.len());
-    for (frame, delay) in frames {
-        if (frame.width, frame.height) != (first.width, first.height) {
-            return Err(miette!("all WebP frames must have the same dimensions").into());
-        }
+    for index in 0..frames.len() {
         elapsed = elapsed
-            .checked_add(*delay)
+            .checked_add(frames.delay(index))
             .ok_or_else(|| miette!("WebP duration overflow"))?;
         let end_ms = ((elapsed.as_nanos() + 500_000) / 1_000_000).max(previous_ms + 1);
         let delay_ms = end_ms - previous_ms;
@@ -130,23 +141,25 @@ pub fn write_webp_animation_with_options(
         previous_ms = end_ms;
     }
     match compression {
-        WebpCompression::Lossless => write_lossless_animation(path, frames, &delays, progress),
+        WebpCompression::Lossless => {
+            write_lossless_animation(path, frames, (width, height), &delays, progress)
+        }
         WebpCompression::Lossy { .. } if frames.len() == 1 => {
-            write_lossless_animation(path, frames, &delays, progress)
+            write_lossless_animation(path, frames, (width, height), &delays, progress)
         }
         WebpCompression::Lossy { quality } => {
-            write_lossy_animation(path, frames, &delays, quality, progress)
+            write_lossy_animation(path, frames, (width, height), &delays, quality, progress)
         }
     }
 }
 
 fn write_lossless_animation(
     path: &Path,
-    frames: &[(Frame, Duration)],
+    frames: &(impl FrameSource + ?Sized),
+    (width, height): (u32, u32),
     delays: &[u32],
     progress: &mut impl MediaProgressReporter,
 ) -> Result<()> {
-    let (width, height) = (frames[0].0.width, frames[0].0.height);
     let mut writer = OutputFile::create(path)?;
     writer.write_all(b"RIFF\0\0\0\0WEBP").into_diagnostic()?;
     // VP8X: alpha + animation flags, reserved bytes, then 1-based canvas dimensions.
@@ -157,7 +170,9 @@ fn write_lossless_animation(
     // Transparent background, infinite loop count.
     write_chunk(&mut writer, b"ANIM", &[0; 6])?;
     let mut previous: Option<Vec<u8>> = None;
-    for (index, ((frame, _), &delay)) in frames.iter().zip(delays).enumerate() {
+    for (index, &delay) in delays.iter().enumerate() {
+        let frame = frames.frame(index)?;
+        check_dimensions(&frame, width, height)?;
         // Frame::rgba assumes a usable row stride; validate it before accessing the buffer.
         if frame.stride < frame.width as usize * 4 {
             return Err(miette!("WebP frame stride is smaller than width * 4").into());
@@ -206,12 +221,12 @@ fn write_lossless_animation(
 
 fn write_lossy_animation(
     path: &Path,
-    frames: &[(Frame, Duration)],
+    frames: &(impl FrameSource + ?Sized),
+    (width, height): (u32, u32),
     delays: &[u32],
     quality: u8,
     progress: &mut impl MediaProgressReporter,
 ) -> Result<()> {
-    let (width, height) = (frames[0].0.width, frames[0].0.height);
     let options = EncoderOptions {
         encoding_config: Some(lossy_config(quality)?),
         ..EncoderOptions::default()
@@ -219,7 +234,9 @@ fn write_lossy_animation(
     let mut encoder = Encoder::new_with_options((width, height), options)
         .map_err(|error| miette!("failed to start WebP encoder: {error}"))?;
     let mut timestamp_ms: i32 = 0;
-    for (index, ((frame, _), &delay)) in frames.iter().zip(delays).enumerate() {
+    for (index, &delay) in delays.iter().enumerate() {
+        let frame = frames.frame(index)?;
+        check_dimensions(&frame, width, height)?;
         if frame.stride < frame.width as usize * 4 {
             return Err(miette!("WebP frame stride is smaller than width * 4").into());
         }
@@ -369,6 +386,14 @@ fn validate_dimensions(frame: &Frame) -> Result<()> {
 fn u24(value: u32) -> [u8; 3] {
     let bytes = value.to_le_bytes();
     [bytes[0], bytes[1], bytes[2]]
+}
+
+/// Reject a frame whose size differs from the animation's.
+fn check_dimensions(frame: &Frame, width: u32, height: u32) -> Result<()> {
+    if (frame.width, frame.height) != (width, height) {
+        return Err(miette!("all WebP frames must have the same dimensions").into());
+    }
+    Ok(())
 }
 
 fn write_chunk(writer: &mut impl Write, kind: &[u8; 4], payload: &[u8]) -> Result<()> {
