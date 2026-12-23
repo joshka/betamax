@@ -18,6 +18,9 @@ export default defineConfig({
       title: 'Betamax',
       description: 'Rust-first terminal captures, GIFs, screenshots, and terminal snapshots.',
       customCss: ['./src/styles/custom.css'],
+      components: {
+        PageTitle: './src/components/PageTitle.astro',
+      },
       expressiveCode: {
         shiki: {
           langs: [tapeGrammar],
