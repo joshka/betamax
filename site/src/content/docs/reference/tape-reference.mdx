@@ -1312,6 +1312,9 @@ Betamax currently exposes these CLI commands:
 | `betamax themes`                   | List theme names available to `Set Theme`              |
 | `betamax themes --json`            | Print theme names as JSON                              |
 | `betamax themes --markdown`        | Print theme names as Markdown bullets                  |
+| `betamax completion <shell>`       | Print a [completion script](#shell-completions)        |
+| `betamax man`                      | Print the `betamax(1)` [man page](#man-pages) as roff  |
+| `betamax man --output-dir <dir>`   | Write a man page for every command into `<dir>`        |
 
 `betamax new` adds `.tape` when the path doesn't end in it, so `demo` and `demo.tape` both write
 `demo.tape`, and `v1.2` writes `v1.2.tape`. It fails without changing the file if the tape already
@@ -1321,6 +1324,37 @@ exists, unless you pass `--force`.
 [Differences from VHS](../vhs-differences/#not-supported) for VHS commands Betamax omits. Theme
 lookup, aliases, and name matching are described in
 [Themes and layout](../../authoring/themes/#theme-lookup).
+
+### Shell completions
+
+`betamax completion` prints a script for `bash`, `elvish`, `fish`, `powershell`, or `zsh`. Load it
+from your shell's startup file so it always matches the installed version:
+
+```sh
+# ~/.bashrc
+source <(betamax completion bash)
+
+# ~/.zshrc, after compinit
+source <(betamax completion zsh)
+
+# ~/.config/fish/config.fish
+betamax completion fish | source
+```
+
+The bash that ships with macOS is too old to load a script this way. There, use
+`eval "$(betamax completion bash)"`.
+
+### Man pages
+
+Write the pages to a directory `man` searches, then open them with `man betamax` or
+`man betamax-run`:
+
+```sh
+betamax man --output-dir ~/.local/share/man/man1
+```
+
+If `man` doesn't find them, add `~/.local/share/man` to `MANPATH`. The pages cover the command line;
+this reference covers tape syntax.
 
 [`Screenshot+Mouse`]: #screenshotmouse-path
 [Text outputs]: #text-outputs

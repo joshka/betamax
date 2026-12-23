@@ -8,7 +8,7 @@ use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use clap::Parser;
+use clap::{Parser, ValueHint};
 use interpolator::iformat;
 use miette::{miette, Context, IntoDiagnostic, Result};
 
@@ -16,6 +16,7 @@ use miette::{miette, Context, IntoDiagnostic, Result};
 #[command(after_help = format!("Docs: {}", crate::CLI_DOCS))]
 pub struct New {
     /// The tape file to create; `.tape` is added when missing
+    #[arg(value_hint = ValueHint::FilePath)]
     name: PathBuf,
 
     /// Overwrite the tape file if it already exists

@@ -27,6 +27,8 @@ path = "src/main.rs"
 [dependencies]
 betamax-core.workspace = true
 clap.workspace = true
+clap_complete.workspace = true
+clap_mangen.workspace = true
 clap-stdin.workspace = true
 glob.workspace = true
 indicatif.workspace = true
