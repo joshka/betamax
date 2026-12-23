@@ -46,6 +46,17 @@ fn unquoted_wait_regex_keeps_spaces() {
 }
 
 #[test]
+fn wait_screen_regex_anchors_to_row_end() {
+    // Rows were once matched only with their padding, so `$` came after the blanks.
+    run_after_delayed_version(
+        r#"
+        Wait+Screen /(?m)^v1\.23 ready$/
+        AssertText "v1.23 ready"
+        "#,
+    );
+}
+
+#[test]
 fn quoted_key_name_is_waited_for() {
     // A quoted key name once ended the wait's argument list and was pressed instead.
     let tape = Tape::parse(
