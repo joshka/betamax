@@ -52,3 +52,30 @@ fn validate_prints_the_code() {
          commands is ignored; move it above the first runtime command\n"
     );
 }
+
+#[test]
+fn tape_errors_print_the_code_and_its_docs_link() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("diagnostic-codes-errors");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("inner.tape"), "Typ \"hi\"\n").unwrap();
+    for (name, source, code) in [
+        ("sourced", "Source inner.tape", "unknown-command"),
+        ("setting", "Set Width wide\nEnter", "invalid-setting"),
+        ("theme", "Set Theme '{bad'\nEnter", "invalid-theme"),
+    ] {
+        let tape = format!("{name}.tape");
+        fs::write(dir.join(&tape), source).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_betamax"))
+            .args(["run", "--quiet", &tape])
+            .current_dir(&dir)
+            .env("FORCE_HYPERLINK", "0")
+            .env("NO_COLOR", "1")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(!output.status.success(), "{stderr}");
+        let expected =
+            format!("Error: {code} (https://www.joshka.net/betamax/reference/diagnostics/#{code})");
+        assert!(stderr.starts_with(&expected), "{stderr}");
+    }
+}

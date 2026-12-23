@@ -23,7 +23,7 @@ use super::window::WindowStyle;
 use super::window_shape::WindowOutline;
 use crate::ghostty::{TerminalTheme, TextSettings};
 use crate::media::{Frame, FrameMemory, FrameSource, PackedFrames};
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Default final output width in pixels.
 const DEFAULT_WIDTH: u32 = 1200;
@@ -127,9 +127,7 @@ impl Presentation {
     /// `tape_dir` is a fallback base for relative `MarginFill` image paths.
     pub(super) fn prepare_backdrop(&mut self, tape_dir: Option<&Path>) -> Result<()> {
         if self.terminal_canvas_width() == 0 || self.terminal_canvas_height() == 0 {
-            return Err(miette::miette!(
-                "Width and Height leave no terminal canvas; increase the dimensions or use Set Preset Bare"
-            ).into());
+            return Err(Error::new(DiagnosticCode::NoRoomForTerminal, "Width and Height leave no terminal canvas; increase the dimensions or use Set Preset Bare".to_string()));
         }
         self.backdrop = margin_backdrop(
             self.width,

@@ -1,10 +1,8 @@
 //! Window drop-shadow configuration, numeric interpretation, and static backdrop painting.
 
-use miette::miette;
-
 use super::canvas::{Canvas, PixelRect};
 use super::window_shape::WindowShape;
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Shadow {
@@ -29,7 +27,10 @@ impl Shadow {
     /// Interpret the CSS blur radius while bounding startup work.
     pub(super) fn set_blur(&mut self, blur: f64) -> Result<()> {
         if !blur.is_finite() || blur < 0.0 {
-            return Err(miette!("Set ShadowBlur expects a non-negative finite number").into());
+            return Err(Error::new(
+                DiagnosticCode::InvalidSetting,
+                "Set ShadowBlur expects a non-negative finite number".to_string(),
+            ));
         }
         self.blur = blur.min(256.0) as u32;
         Ok(())
@@ -38,7 +39,10 @@ impl Shadow {
     /// Interpret the signed vertical displacement.
     pub(super) fn set_offset(&mut self, offset: f64) -> Result<()> {
         if !offset.is_finite() {
-            return Err(miette!("Set ShadowOffset expects a finite number").into());
+            return Err(Error::new(
+                DiagnosticCode::InvalidSetting,
+                "Set ShadowOffset expects a finite number".to_string(),
+            ));
         }
         self.offset = offset as i32;
         Ok(())
@@ -47,7 +51,10 @@ impl Shadow {
     /// Interpret opacity with the supported inclusive range.
     pub(super) fn set_opacity(&mut self, opacity: f64) -> Result<()> {
         if !opacity.is_finite() {
-            return Err(miette!("Set ShadowOpacity expects a finite number").into());
+            return Err(Error::new(
+                DiagnosticCode::InvalidSetting,
+                "Set ShadowOpacity expects a finite number".to_string(),
+            ));
         }
         self.opacity = opacity.clamp(0.0, 1.0);
         Ok(())

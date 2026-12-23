@@ -4,12 +4,11 @@
 //! those terms into terminal-state text and match results while keeping the runner's wait loop
 //! focused on timing and frame capture.
 
-use miette::miette;
 use regex::Regex;
 
 use crate::runner::TerminalSession;
 use crate::tape::{WaitPattern, WaitTarget};
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Return the terminal text inspected by a wait command.
 ///
@@ -49,10 +48,12 @@ impl<'a> WaitMatcher<'a> {
     pub(crate) fn new(pattern: &'a WaitPattern) -> Result<Self> {
         Ok(match pattern {
             WaitPattern::Contains(pattern) => Self::Contains(pattern),
-            WaitPattern::Regex(pattern) => Self::Regex(
-                Regex::new(pattern)
-                    .map_err(|error| miette!("invalid wait regex `{pattern}`: {error}"))?,
-            ),
+            WaitPattern::Regex(pattern) => Self::Regex(Regex::new(pattern).map_err(|error| {
+                Error::new(
+                    DiagnosticCode::InvalidRegex,
+                    format!("invalid wait regex `{pattern}`: {error}"),
+                )
+            })?),
         })
     }
 

@@ -3,8 +3,8 @@ title: Errors and warnings
 description: Betamax error messages and warnings, what usually causes each one, and how to fix it.
 ---
 
-Betamax prints a code with each warning and with errors from running a tape. Find the code below to
-see what it means and how to fix it:
+Betamax prints a code with each warning and with most errors. Find the code below to see what it
+means and how to fix it:
 
 ```text
 warning[late-setting]: demo.tape: line 4: `Set Width` after runtime commands is ignored; move it
@@ -16,8 +16,8 @@ Error: wait-timeout (https://www.joshka.net/betamax/reference/diagnostics/#wait-
 ```
 
 Each entry starts with the message as Betamax prints it, with example names and numbers. In
-terminals that support hyperlinks, the code links to its entry here. Errors in a tape's syntax or
-settings, and errors writing outputs, do not have codes yet.
+terminals that support hyperlinks, the code links to its entry here. Errors writing outputs do not
+have codes yet.
 
 Codes are stable, so scripts can match on them; message text can change in any release. A
 [failure bundle](../tape-reference/#failure-bundles) has the code in `report.json`. Library callers
@@ -134,6 +134,184 @@ joined by single spaces.
 
 **Fix:** write one string. To type quotes, wrap the text in a different kind:
 `Type 'echo "hi there"'`.
+
+## Errors in a tape
+
+Betamax finds these before it starts the shell. `betamax validate` finds mistakes in commands and
+`Source` lines without running the tape. Mistakes in settings show up only with `betamax run`.
+
+### `conflicting-settings`
+
+> cannot set both Width and Columns; Columns sizes the output to fit the grid
+
+`Width` and `Columns` both set the width, and `Height` and `Rows` both set the height.
+
+**Fix:** keep one of each pair: `Width` for a size in pixels, or `Columns` for a
+[size in cells](../tape-reference/#sizing-in-cells).
+
+### `invalid-argument`
+
+> invalid duration `5x`
+>
+> line 1: expected mouse button Left, Middle, or Right, got `Up`
+>
+> line 1: invalid resize dimension `0`; expected integer in range 1..=65535
+
+A command has an argument it does not accept. The message says what it expected.
+
+**Fix:** look up the command in the [command reference](../tape-reference/#command-reference). A duration is a
+number with an optional unit, such as `500ms`, `2s`, or `1m`.
+
+### `invalid-regex`
+
+> line 1: invalid regex `(`: regex parse error: unclosed group
+>
+> line 1: regex flags go inside the pattern: write `/(?i)a b/` instead of `/a b/i`
+
+A pattern in a `Wait` or `Set WaitPattern` is not a valid regular expression.
+
+**Usual causes:** a character with a special meaning, such as `(`, `[`, or `*`, is not escaped, or
+the pattern uses a feature Betamax does not support, such as look-around.
+
+**Fix:** put a backslash before the special character, or use quoted text instead of a regex:
+`Wait+Screen "(done)"`. See [Regex patterns](../tape-reference/#regex-patterns).
+
+### `invalid-setting`
+
+> Set Width expects number, got string
+>
+> Set WindowBorder expects a non-negative finite number
+
+A `Set` has a value that the setting does not accept.
+
+**Fix:** the message names the setting and what it expects. The [settings table](../tape-reference/#settings) lists
+every setting with its values and default.
+
+### `invalid-syntax`
+
+> line 1: failed to tokenize tape line: missing closing quote
+>
+> line 1: missing duration
+
+Betamax could not split the line into a command and its arguments, or an argument is missing.
+
+**Usual cause:** a quote has no partner, often an apostrophe inside single quotes.
+
+**Fix:** wrap the text in the other kind of quote, such as `Type "it's ready"`. See
+[Parsing rules](../tape-reference/#parsing-rules).
+
+### `invalid-theme`
+
+> invalid theme JSON: key must be a string at line 1 column 2
+>
+> theme color must be #rrggbb: #zzzzzz
+
+The inline JSON in a `Set Theme` is not valid, a color in it is not `#rrggbb`, or a theme file could
+not be read.
+
+**Fix:** put single quotes around the JSON and double quotes inside it, and write each color with six
+digits: `Set Theme '{"background":"#1e1e2e"}'`. See [Themes](../../authoring/themes/).
+
+### `margin-image-unreadable`
+
+> MarginFill image not found: background.png
+>
+> failed to read MarginFill image background.png
+
+The image of a [`MarginFill`](../tape-reference/#image-margin) is missing or could not be decoded.
+
+**Fix:** the message lists where Betamax looked. Check the path, and use a PNG, JPEG, or WebP image.
+
+### `mp4-transparency`
+
+> MP4 cannot carry MarginFill transparency: demo.mp4; use PNG, WebP, WebM, or GIF output
+
+The tape has a [transparent margin](../tape-reference/#transparent-margin) and an MP4 output, but MP4 video has no
+transparency.
+
+**Fix:** use another output format, or set `MarginFill` to a solid color.
+
+### `no-room-for-terminal`
+
+> Width and Height leave no terminal canvas; increase the dimensions or use Set Preset Bare
+>
+> window decoration would cover terminal cells; increase Margin or reduce BorderRadius or
+> WindowBorder
+
+The margin, padding, and window decoration take up the space the terminal needs.
+
+**Fix:** increase `Width` and `Height`, reduce the decoration, or set the size with
+[`Set Columns` and `Set Rows`](../tape-reference/#sizing-in-cells), which grows the output to fit.
+
+### `source-cycle`
+
+> Source cycle: a.tape line 1 -> b.tape line 3 -> a.tape
+
+Tapes load each other in a loop, or are nested too deeply.
+
+**Fix:** follow the chain in the message and remove one of the
+[`Source`](../tape-reference/#source-pathtape) lines. If two tapes need the same commands, put them in a third.
+
+### `source-invalid`
+
+> demo.tape line 1: `Source setup.txt` must name a file with a .tape extension
+>
+> demo.tape line 1: sourced tape setup.tape is empty
+
+A file named by [`Source`](../tape-reference/#source-pathtape) is empty, or its name does not end in `.tape`.
+
+**Fix:** rename the file, or remove the `Source` line if the file has nothing in it.
+
+### `source-needs-file`
+
+> line 1: `Source` needs a tape file to resolve paths; use `Tape::parse_file`
+
+Library code parsed a tape containing `Source` from a string, so there is no directory to look in.
+The `betamax` command does not cause this.
+
+**Fix:** load the tape with `Tape::parse_file`, or give `Tape::parse_with_sources` a path.
+
+### `source-not-found`
+
+> demo.tape line 1: `Source setup.tape` not found relative to the tape or the current directory
+
+A tape named by [`Source`](../tape-reference/#source-pathtape) does not exist or could not be read.
+
+**Fix:** check the path. Betamax looks in the directory of the tape with the `Source` line, then in
+the directory you run it in.
+
+### `theme-not-found`
+
+> theme was not found: Drakula; did you mean "Dracula", "Dracula+"?
+
+`Set Theme` names a theme that Betamax does not have.
+
+**Fix:** use a suggested name, or run `betamax themes` to list them all. See
+[Theme lookup](../../authoring/themes/#theme-lookup).
+
+### `unknown-command`
+
+> line 2: betamax 0.5.0 has no command `Typ`
+>
+> line 1: expected a command, got quoted text `Enter`
+
+A line has something other than a command where a command should start.
+
+**Usual causes:** the command is misspelled, it was added in a newer Betamax, or the text to type is
+missing its `Type`.
+
+**Fix:** check the spelling in the [command reference](../tape-reference/#command-reference). If the command is
+there, upgrade Betamax. For VHS commands that Betamax leaves out, see
+[Differences from VHS](../vhs-differences/#not-supported).
+
+### `unknown-setting`
+
+> line 1: betamax 0.5.0 has no setting `Colour`
+
+A `Set` names a setting that this version of Betamax does not have.
+
+**Fix:** check the spelling in the [settings table](../tape-reference/#settings). If the setting is there, upgrade
+Betamax.
 
 ## Errors from running a tape
 

@@ -94,6 +94,38 @@ diagnostic_codes! {
     WrongExitStatus => "wrong-exit-status",
     /// `AssertExit` ran out of time before the program exited.
     ProgramStillRunning => "program-still-running",
+    /// A line starts with something that is not a tape command.
+    UnknownCommand => "unknown-command",
+    /// A line has unbalanced quotes or is missing an argument.
+    InvalidSyntax => "invalid-syntax",
+    /// A command has an argument it does not accept.
+    InvalidArgument => "invalid-argument",
+    /// A wait pattern is not a valid regular expression.
+    InvalidRegex => "invalid-regex",
+    /// A tape named by `Source` does not exist or cannot be read.
+    SourceNotFound => "source-not-found",
+    /// A tape named by `Source` is empty or does not have a `.tape` extension.
+    SourceInvalid => "source-invalid",
+    /// Tapes load each other in a loop, or are nested too deeply.
+    SourceCycle => "source-cycle",
+    /// A tape that uses `Source` was not read from a file.
+    SourceNeedsFile => "source-needs-file",
+    /// A `Set` names a setting that does not exist.
+    UnknownSetting => "unknown-setting",
+    /// A `Set` has a value that the setting does not accept.
+    InvalidSetting => "invalid-setting",
+    /// Two settings cannot be used together.
+    ConflictingSettings => "conflicting-settings",
+    /// `Set Theme` names a theme that does not exist.
+    ThemeNotFound => "theme-not-found",
+    /// A theme cannot be read, or has a value that is not valid.
+    InvalidTheme => "invalid-theme",
+    /// Padding, margins, and the window leave no room for the terminal.
+    NoRoomForTerminal => "no-room-for-terminal",
+    /// The image of a `MarginFill` is missing or cannot be read.
+    MarginImageUnreadable => "margin-image-unreadable",
+    /// A transparent margin was used with an MP4 output.
+    Mp4Transparency => "mp4-transparency",
 }
 
 impl DiagnosticCode {

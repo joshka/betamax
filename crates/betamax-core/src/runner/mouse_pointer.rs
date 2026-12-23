@@ -10,12 +10,11 @@ use std::time::Duration;
 
 pub(super) use draw::draw_pointer;
 use libghostty_vt::style::RgbColor;
-use miette::miette;
 
 use super::canvas::rgb;
 use super::margin::parse_hex_color;
 use crate::tape::{KeyModifiers, MouseButton, MouseEvent, ScrollDirection, Value};
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// How long the pointer stays after the last mouse command.
 const POINTER_LINGER: Duration = Duration::from_millis(1500);
@@ -76,7 +75,12 @@ impl PointerSettings {
         };
         if key == "MousePointerColor" {
             self.color = parse_hex_color(&text).ok_or_else(|| {
-                miette!("Set MousePointerColor expects a quoted \"#rrggbb\" color, got `{text}`")
+                Error::new(
+                    DiagnosticCode::InvalidSetting,
+                    format!(
+                        "Set MousePointerColor expects a quoted \"#rrggbb\" color, got `{text}`"
+                    ),
+                )
             })?;
             return Ok(());
         }
@@ -85,9 +89,10 @@ impl PointerSettings {
             "ring" => PointerStyle::Ring,
             "disc" => PointerStyle::Disc,
             _ => {
-                return Err(
-                    miette!("Set MousePointer expects Off, Ring, or Disc, got `{text}`").into(),
-                )
+                return Err(Error::new(
+                    DiagnosticCode::InvalidSetting,
+                    format!("Set MousePointer expects Off, Ring, or Disc, got `{text}`"),
+                ))
             }
         };
         Ok(())

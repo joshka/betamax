@@ -103,7 +103,10 @@ impl MouseInput {
             }
             MouseEvent::Scroll { direction, count } => {
                 if count == 0 {
-                    return Err(miette!("mouse wheel tick count must be positive").into());
+                    return Err(Error::new(
+                        DiagnosticCode::InvalidArgument,
+                        "mouse wheel tick count must be positive".to_string(),
+                    ));
                 }
                 let button = match direction {
                     ScrollDirection::Up => mouse::Button::Four,
