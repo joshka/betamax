@@ -99,9 +99,8 @@ jobs:
       matrix:
         os:
           - ubuntu-26.04
-          - macos-15
 
-    steps:
+    steps: &test-steps
       - name: Checkout
         uses: actions/checkout@v7.0.1
         with:
@@ -268,6 +267,22 @@ jobs:
       - name: Check CLI version command
         run: mise run version
 
+  # Temporarily separate from `test`, and left out of `required`, because GitHub is short of macOS
+  # runners: macOS still runs on every PR but doesn't block merging. When runners recover, add
+  # macos-15 back to the `test` and `package` matrices and delete both macOS jobs.
+  test-macos:
+    name: Test (${{ matrix.os }})
+    if: *check-source
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-15
+    steps: *test-steps
+
   package:
     name: Package and smoke (${{ matrix.os }})
     if: *check-source
@@ -280,9 +295,8 @@ jobs:
       matrix:
         os:
           - ubuntu-26.04
-          - macos-15
 
-    steps:
+    steps: &package-steps
       - name: Checkout
         uses: actions/checkout@v7.0.1
         with:
@@ -419,6 +433,21 @@ jobs:
           fi
 
 
+  # Not required for now; see `test-macos`.
+  package-macos:
+    name: Package and smoke (${{ matrix.os }})
+    if: *check-source
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-15
+    steps: *package-steps
+
   dependencies:
     name: Dependency check (${{ matrix.name }})
     if: *check-source
@@ -488,6 +517,7 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
+    # The macOS jobs are left out for now; see `test-macos`.
     needs:
       - lint
       - test
