@@ -78,6 +78,8 @@ pub(super) struct PtySession {
     paced_until: Option<Instant>,
     /// Cell the last `MouseMove` reached, where a glide starts.
     pub(super) pointer: (u16, u16),
+    /// Press and wheel commands that sent nothing because mouse reporting was off.
+    pub(super) mouse_ignored: usize,
 }
 
 /// Whether the shell is still running, reported in failure bundles.
@@ -165,6 +167,7 @@ impl PtySession {
             sync_hold_started: None,
             paced_until: None,
             pointer: (0, 0),
+            mouse_ignored: 0,
         })
     }
 
