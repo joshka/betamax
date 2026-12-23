@@ -81,6 +81,9 @@ Zig 0.15.2 (which [mise](https://mise.jdx.dev/) can install), so prefer the preb
 above. Betamax runs on macOS and Linux. See [Install][install] for details, including `ffmpeg` for
 video output.
 
+Homebrew also installs shell completions and man pages. Otherwise, generate them with
+`betamax completion <shell>` and `betamax man`; see [CLI commands][cli-commands].
+
 ## Learn more
 
 - [Quick start][quick-start]: install, write a first tape, and render it
@@ -105,6 +108,7 @@ are on [GitHub][github].
 [quick-start]: https://www.joshka.net/betamax/quick-start/
 [state-json]: https://www.joshka.net/betamax/testing/state-json/
 [tape-files]: https://www.joshka.net/betamax/authoring/tape-files/
+[cli-commands]: https://www.joshka.net/betamax/reference/tape-reference/#cli-commands
 [tape-reference]: https://www.joshka.net/betamax/reference/tape-reference/
 [themes-gif]: https://github.com/joshka/betamax/releases/download/readme-assets/themes.gif
 [terminal-testing]: https://www.joshka.net/betamax/testing/terminal-testing/

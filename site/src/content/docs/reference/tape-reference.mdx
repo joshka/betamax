@@ -1327,8 +1327,12 @@ lookup, aliases, and name matching are described in
 
 ### Shell completions
 
-`betamax completion` prints a script for `bash`, `elvish`, `fish`, `powershell`, or `zsh`. Load it
-from your shell's startup file so it always matches the installed version:
+Homebrew installs completions for bash, zsh, and fish. If they don't load, follow Homebrew's
+[shell completion setup](https://docs.brew.sh/Shell-Completion).
+
+For other install methods and shells, `betamax completion` prints a script for `bash`, `elvish`,
+`fish`, `powershell`, or `zsh`. Load it from your shell's startup file so it always matches the
+installed version:
 
 ```sh
 # ~/.bashrc
@@ -1346,8 +1350,8 @@ The bash that ships with macOS is too old to load a script this way. There, use
 
 ### Man pages
 
-Write the pages to a directory `man` searches, then open them with `man betamax` or
-`man betamax-run`:
+Open the pages with `man betamax`, or `man betamax-run` for a single command. Homebrew installs them.
+For other install methods, write them to a directory `man` searches:
 
 ```sh
 betamax man --output-dir ~/.local/share/man/man1
@@ -1355,6 +1359,13 @@ betamax man --output-dir ~/.local/share/man/man1
 
 If `man` doesn't find them, add `~/.local/share/man` to `MANPATH`. The pages cover the command line;
 this reference covers tape syntax.
+
+The pages mark flags as bold and placeholders as underlined. To show those in color, set the pager in
+your shell's startup file. This applies to every man page:
+
+```sh
+export MANPAGER='less -R --use-color -Dd+b -Du+g'
+```
 
 [`Screenshot+Mouse`]: #screenshotmouse-path
 [Text outputs]: #text-outputs
