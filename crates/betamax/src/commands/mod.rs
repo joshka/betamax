@@ -7,13 +7,17 @@
 use clap::Parser;
 use miette::Result;
 
+mod completion;
 mod list_themes;
+mod man;
 mod new;
 mod run;
 mod validate;
 mod warnings;
 
+use completion::Completion;
 use list_themes::ListThemes;
+use man::Man;
 use new::New;
 use run::Run;
 use validate::Validate;
@@ -32,6 +36,13 @@ pub enum Command {
     /// Validate a glob file path and parses all the files to ensure they are valid without running
     /// them
     Validate(Validate),
+
+    /// Print a shell completion script
+    #[command(visible_alias = "completions")]
+    Completion(Completion),
+
+    /// Print the man page, or write one for every command
+    Man(Man),
 }
 
 impl Command {
@@ -46,6 +57,8 @@ impl Command {
             Command::Run(command) => command.run()?,
             Command::Themes(command) => command.run()?,
             Command::Validate(command) => command.run()?,
+            Command::Completion(command) => command.run()?,
+            Command::Man(command) => command.run()?,
         }
         Ok(())
     }

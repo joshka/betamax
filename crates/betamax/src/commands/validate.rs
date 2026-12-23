@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use betamax_core::tape::Tape;
+use clap::ValueHint;
 use glob::glob;
 use miette::{miette, Context, IntoDiagnostic, Result};
 
@@ -16,6 +17,7 @@ use super::warnings::print_tape_warning;
 #[command(after_help = format!("Docs: {}", crate::CLI_DOCS))]
 pub struct Validate {
     /// Tape file paths or glob patterns to validate
+    #[arg(value_hint = ValueHint::FilePath)]
     inputs: Vec<String>,
 
     /// Fail when any tape has warnings

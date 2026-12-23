@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use betamax_core::media::{MediaProgress, MediaProgressKind, MediaProgressReporter};
 use betamax_core::runner::Runner;
 use betamax_core::tape::Tape;
+use clap::ValueHint;
 use clap_stdin::FileOrStdin;
 use indicatif::{ProgressBar, ProgressStyle};
 use miette::{miette, IntoDiagnostic, Result};
@@ -21,6 +22,7 @@ const ANSI_BLUE: &str = "\x1b[34m";
 #[command(after_help = format!("Docs: {}", crate::CLI_DOCS))]
 pub struct Run {
     /// File to read input from, or `-` for stdin
+    #[arg(value_hint = ValueHint::FilePath)]
     input: FileOrStdin,
 
     /// Not supported: Betamax does not upload recordings. Accepted for VHS compatibility
@@ -28,7 +30,7 @@ pub struct Run {
     publish: bool,
 
     /// Add an output: GIF, animated WebP, PNG, MP4, WebM, JSON, or a frame directory
-    #[arg(long, short, value_name = "FILE")]
+    #[arg(long, short, value_name = "FILE", value_hint = ValueHint::FilePath)]
     output: Option<PathBuf>,
 
     /// Do not print progress messages
@@ -37,7 +39,7 @@ pub struct Run {
 
     /// Write failure bundles under DIR [env: BETAMAX_FAILURE_DIR; default:
     /// target/betamax-failures]
-    #[arg(long, value_name = "DIR")]
+    #[arg(long, value_name = "DIR", value_hint = ValueHint::DirPath)]
     failure_dir: Option<PathBuf>,
 }
 
