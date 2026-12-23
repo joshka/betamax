@@ -770,6 +770,9 @@ Wait+Screen /(?m)^ready *$/
   unchanged. Double quotes keep `\.` but turn `\\` into `\` and `\"` into `"`.
 - `Set WaitPattern` treats its value as a regex with or without slashes, so `>$` and `/>$/` are
   the same.
+- Flags go inside the pattern: `/(?i)ready/`, not `/ready/i`. Betamax takes `/ready/i` as text,
+  slashes included, and warns. Quote text that looks like this, such as `"/tmp/m"`, to avoid the
+  warning.
 
 What the regex sees depends on the target:
 
