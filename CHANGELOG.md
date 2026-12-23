@@ -5,6 +5,53 @@ versions and identify the core version shipped in the release lockfile.
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/joshka/betamax/compare/betamax-v0.4.3...betamax-v0.5.0) - 2026-12-23
+
+### Added
+
+- [**breaking**] show progress while building the GIF palette ([#380](https://github.com/joshka/betamax/pull/380))
+- check settings in `betamax validate` and name the line of a bad one ([#379](https://github.com/joshka/betamax/pull/379))
+- give output and command-line errors a code to look up in the docs ([#377](https://github.com/joshka/betamax/pull/377))
+- give tape and settings errors a code to look up in the docs ([#375](https://github.com/joshka/betamax/pull/375))
+- add shell completions and man pages ([#372](https://github.com/joshka/betamax/pull/372))
+- run a tape with `betamax <file>.tape` ([#371](https://github.com/joshka/betamax/pull/371))
+- move recorded frames to a temporary file past a memory budget ([#370](https://github.com/joshka/betamax/pull/370))
+- give each warning a code to look up in the docs ([#367](https://github.com/joshka/betamax/pull/367))
+- name the running version in errors, failure reports, and progress ([#361](https://github.com/joshka/betamax/pull/361))
+- [**breaking**] keep an existing tape in betamax new unless --force is set ([#352](https://github.com/joshka/betamax/pull/352))
+- [**breaking**] remove CI and agent variables from the tape environment ([#350](https://github.com/joshka/betamax/pull/350))
+- add AssertExit to check a program's exit status ([#351](https://github.com/joshka/betamax/pull/351))
+- [**breaking**] show the mouse pointer and clicks in recordings ([#353](https://github.com/joshka/betamax/pull/353))
+- add MouseClick to click a cell in one command ([#347](https://github.com/joshka/betamax/pull/347))
+- [**breaking**] let every assertion take @duration ([#344](https://github.com/joshka/betamax/pull/344))
+- warn when mouse input is ignored because reporting is off ([#342](https://github.com/joshka/betamax/pull/342))
+- give errors from running a tape a code to look up in the docs ([#369](https://github.com/joshka/betamax/pull/369))
+- warn when betamax-core is built without optimizations ([#364](https://github.com/joshka/betamax/pull/364))
+
+### Fixed
+
+- stop warning when a program sets a terminal mode Betamax lacks ([#362](https://github.com/joshka/betamax/pull/362))
+- quote the output path in betamax new tapes ([#359](https://github.com/joshka/betamax/pull/359))
+- remove leftover frames when a shorter run replaces a frame directory ([#360](https://github.com/joshka/betamax/pull/360))
+- leave padding out of the pixel size reported to programs ([#358](https://github.com/joshka/betamax/pull/358))
+- keep the earlier output when writing its replacement fails ([#355](https://github.com/joshka/betamax/pull/355))
+- answer the light/dark background query from the theme ([#356](https://github.com/joshka/betamax/pull/356))
+- fail when a program stops reading input instead of hanging ([#346](https://github.com/joshka/betamax/pull/346))
+- default tapes to a UTF-8 locale when none is set ([#349](https://github.com/joshka/betamax/pull/349))
+- let Wait+Screen regexes ignore row padding ([#345](https://github.com/joshka/betamax/pull/345))
+- explain where wait regex flags go ([#343](https://github.com/joshka/betamax/pull/343))
+- run relative Set Shell paths without a PATH search ([#340](https://github.com/joshka/betamax/pull/340))
+
+### Other
+
+- write animated outputs at the same time ([#378](https://github.com/joshka/betamax/pull/378))
+- describe Homebrew completions and man pages ([#374](https://github.com/joshka/betamax/pull/374))
+- decorate recorded frames on a background thread while the tape runs ([#373](https://github.com/joshka/betamax/pull/373))
+- keep recorded frames compressed until each output reads them ([#368](https://github.com/joshka/betamax/pull/368))
+- read frames for every animated output through one trait ([#366](https://github.com/joshka/betamax/pull/366))
+- keep no frames for runs without an animated output ([#365](https://github.com/joshka/betamax/pull/365))
+- List the outputs a failed run did not write ([#341](https://github.com/joshka/betamax/pull/341))
+
 ## [0.4.3](https://github.com/joshka/betamax/compare/betamax-v0.4.2...betamax-v0.4.3) - 2026-12-23
 
 ### Fixed
