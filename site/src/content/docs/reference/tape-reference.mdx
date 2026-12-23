@@ -749,7 +749,7 @@ unquoted `/regex/` is kept exactly as written, as in VHS:
 ```tape
 Wait+Screen /v[0-9]+\.[0-9]+/
 Wait+Screen@10s /it's (ok|done)/
-Wait+Screen /(?m)^ready *$/
+Wait+Screen /(?m)^ready$/
 ```
 
 - Backslashes are kept, so `\.` matches a literal dot.
@@ -765,11 +765,13 @@ What the regex sees depends on the target:
 
 - `Wait` and `Wait+Line` match the cursor row with trailing blanks removed, so the default `>$`
   matches a prompt that ends in `>` and a space.
-- `Wait+Screen` matches every visible row joined into one string. Each row is padded with spaces
-  to the terminal width and ends in a newline. `^` and `$` match only at the start and end of the
-  whole screen, so the default `>$` never matches and a bare `Wait+Screen` times out. To anchor
-  to the end of a row, turn on multi-line mode and allow the padding, as in `/(?m)^ready *$/`. A
-  row-anchored prompt pattern also matches earlier prompts still on screen.
+- `Wait+Screen` matches every visible row, joined by newlines. `^` and `$` match only at the start
+  and end of the whole screen, so the default `>$` matches only a prompt on the bottom row. To
+  match a whole row, turn on multi-line mode, as in `/(?m)^ready$/`. A row-anchored prompt pattern
+  also matches earlier prompts still on screen.
+- For `Wait+Screen`, blanks at the end of a row are optional: the wait succeeds if the regex
+  matches the rows padded with spaces to the terminal width, or the rows with trailing blanks
+  removed. Both `/(?m)^Name:$/` and `/Name: /` match a row that shows `Name:`.
 
 ### `Wait+Line[@duration] [/regex/|text]`
 
