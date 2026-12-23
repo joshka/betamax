@@ -1,8 +1,6 @@
 //! Animated GIF encoding with one palette shared by every frame.
 
 use std::collections::HashMap;
-use std::fs::File;
-use std::io::BufWriter;
 use std::path::Path;
 use std::time::Duration;
 
@@ -10,8 +8,8 @@ use ::gif::{Encoder as GifEncoder, Frame as GifFrame, Repeat};
 use miette::{miette, IntoDiagnostic};
 
 use super::{
-    ensure_parent_dir, Frame, MediaProgress, MediaProgressKind, MediaProgressReporter,
-    NoMediaProgress, BYTES_PER_PIXEL,
+    Frame, MediaProgress, MediaProgressKind, MediaProgressReporter, NoMediaProgress, OutputFile,
+    BYTES_PER_PIXEL,
 };
 use crate::Result;
 
@@ -68,10 +66,7 @@ pub fn write_gif_with_progress(
 
     let width = u16::try_from(first.width).map_err(|_| miette!("GIF width is too large"))?;
     let height = u16::try_from(first.height).map_err(|_| miette!("GIF height is too large"))?;
-    ensure_parent_dir(path)?;
-    let file = File::create(path)
-        .into_diagnostic()
-        .map_err(|error| error.wrap_err(format!("failed to create {}", path.display())))?;
+    let mut output = OutputFile::create(path)?;
     let mut counts = HashMap::new();
     let mut any_transparent = false;
     for (frame, _) in &frames {
@@ -90,7 +85,7 @@ pub fn write_gif_with_progress(
     let transparent = reserve_transparent.then_some(GIF_TRANSPARENT_INDEX);
 
     let mut encoder =
-        GifEncoder::new(BufWriter::new(file), width, height, palette.rgb()).into_diagnostic()?;
+        GifEncoder::new(&mut output, width, height, palette.rgb()).into_diagnostic()?;
     encoder.set_repeat(Repeat::Infinite).into_diagnostic()?;
     let mut write = |frame: DeltaFrame| -> Result<()> {
         let rect = frame.rect;
@@ -126,8 +121,8 @@ pub fn write_gif_with_progress(
     if let Some(last) = delta.finish() {
         write(last)?;
     }
-
-    Ok(())
+    encoder.into_inner().into_diagnostic()?;
+    output.commit()
 }
 
 /// Drop frames that would show for less than 20 ms, giving their time to the next frame.
@@ -334,7 +329,7 @@ fn gif_delay(duration: Duration) -> u16 {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::fs::{self, File};
 
     use super::*;
     use crate::media::tests::{temp_path, test_frames, RecordingProgress};

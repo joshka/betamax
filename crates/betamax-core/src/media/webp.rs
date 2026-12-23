@@ -6,8 +6,7 @@
 //! libwebp's animation encoder, statically linked through `webp-animation`.
 //! Container layout: <https://developers.google.com/speed/webp/docs/riff_container>.
 
-use std::fs::File;
-use std::io::{BufWriter, Seek, SeekFrom, Write};
+use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 use std::time::Duration;
 
@@ -16,8 +15,7 @@ use miette::{miette, IntoDiagnostic};
 use webp_animation::{Encoder, EncoderOptions, EncodingConfig, EncodingType, LossyEncodingConfig};
 
 use super::{
-    ensure_parent_dir, Frame, MediaProgress, MediaProgressKind, MediaProgressReporter,
-    NoMediaProgress,
+    Frame, MediaProgress, MediaProgressKind, MediaProgressReporter, NoMediaProgress, OutputFile,
 };
 use crate::Result;
 
@@ -27,7 +25,7 @@ const ENCODER_METHOD: usize = 4;
 
 /// Write a static lossless WebP image, preserving RGBA pixels and creating parent directories.
 ///
-/// No external encoder is required. An existing output file is overwritten.
+/// No external encoder is required. An existing output file is replaced once encoding succeeds.
 ///
 /// # Errors
 ///
@@ -35,11 +33,9 @@ const ENCODER_METHOD: usize = 4;
 /// or encoding and file I/O failures.
 pub fn write_webp(path: &Path, frame: &Frame) -> Result<()> {
     let encoded = encode_frame(frame)?;
-    ensure_parent_dir(path)?;
-    std::fs::write(path, encoded)
-        .into_diagnostic()
-        .map_err(|error| error.wrap_err(format!("failed to write {}", path.display())))?;
-    Ok(())
+    let mut output = OutputFile::create(path)?;
+    output.write_all(&encoded).into_diagnostic()?;
+    output.commit()
 }
 
 /// How animated WebP frames are compressed.
@@ -90,7 +86,7 @@ pub fn write_webp_animation_with_progress(
 /// Cumulative timestamps are rounded to the nearest millisecond to avoid per-frame rounding
 /// drift, with a minimum hold of 1 ms per frame. Viewers may impose longer minimum delays,
 /// especially for holds of 10 ms or less. No external encoder or frame-rate resampling is used.
-/// Parent directories are created and existing files are overwritten.
+/// Parent directories are created. An existing file is replaced once encoding succeeds.
 ///
 /// Single-frame animations retain their hold time. Lossless animations preserve RGBA pixels,
 /// including transparency. After the first frame, each frame stores only the rectangle that
@@ -104,7 +100,7 @@ pub fn write_webp_animation_with_progress(
 ///
 /// Returns an error for empty input, invalid buffers, inconsistent or unsupported dimensions,
 /// holds exceeding 16,777,215 ms, quality above 100, files exceeding the WebP 4 GiB limit, or
-/// encoding/I/O failures. An error during encoding can leave a partial file at the output path.
+/// encoding/I/O failures.
 pub fn write_webp_animation_with_options(
     path: &Path,
     frames: &[(Frame, Duration)],
@@ -151,9 +147,7 @@ fn write_lossless_animation(
     progress: &mut impl MediaProgressReporter,
 ) -> Result<()> {
     let (width, height) = (frames[0].0.width, frames[0].0.height);
-    ensure_parent_dir(path)?;
-    let file = File::create(path).into_diagnostic()?;
-    let mut writer = BufWriter::new(file);
+    let mut writer = OutputFile::create(path)?;
     writer.write_all(b"RIFF\0\0\0\0WEBP").into_diagnostic()?;
     // VP8X: alpha + animation flags, reserved bytes, then 1-based canvas dimensions.
     let mut header = vec![0x12, 0, 0, 0];
@@ -207,8 +201,7 @@ fn write_lossless_animation(
     writer
         .write_all(&((length - 8) as u32).to_le_bytes())
         .into_diagnostic()?;
-    writer.flush().into_diagnostic()?;
-    Ok(())
+    writer.commit()
 }
 
 fn write_lossy_animation(
@@ -246,11 +239,9 @@ fn write_lossy_animation(
     let encoded = encoder
         .finalize(timestamp_ms)
         .map_err(|error| miette!("failed to finish WebP animation: {error}"))?;
-    ensure_parent_dir(path)?;
-    std::fs::write(path, &*encoded)
-        .into_diagnostic()
-        .map_err(|error| error.wrap_err(format!("failed to write {}", path.display())))?;
-    Ok(())
+    let mut output = OutputFile::create(path)?;
+    output.write_all(&encoded).into_diagnostic()?;
+    output.commit()
 }
 
 /// Lossy settings tuned for terminal text: sharp chroma edges and segment-adaptive quantization.

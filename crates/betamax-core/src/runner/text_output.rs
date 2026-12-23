@@ -6,13 +6,13 @@
 //! rows once output scrolls) and it skips the tape header, whose VHS snapshots depend on browser
 //! resize timing.
 
-use std::fs;
+use std::io::Write as _;
 use std::path::PathBuf;
 
 use miette::IntoDiagnostic;
 
 use super::TerminalSession;
-use crate::media::ensure_parent_dir;
+use crate::media::OutputFile;
 use crate::tape::Command;
 use crate::Result;
 
@@ -61,8 +61,9 @@ impl TextOutput {
     /// Write the accumulated snapshots to every requested path, returning the written paths.
     pub(super) fn write(self) -> Result<Vec<PathBuf>> {
         for path in &self.paths {
-            ensure_parent_dir(path)?;
-            fs::write(path, &self.text).into_diagnostic()?;
+            let mut output = OutputFile::create(path)?;
+            output.write_all(self.text.as_bytes()).into_diagnostic()?;
+            output.commit()?;
         }
         Ok(self.paths)
     }

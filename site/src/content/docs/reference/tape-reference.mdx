@@ -1180,6 +1180,10 @@ A failed run never deletes files. The first list has `Output`, `Screenshot`, and
 were there before the run and have not changed, so they do not show what this run did. The same
 lines follow errors that leave no bundle, such as an output that cannot be written.
 
+Each output replaces the earlier file only once it is complete, so an encoding error or a full disk
+leaves the earlier file as it was. A frame directory is replaced one frame at a time. An output
+path that is a symlink keeps the link and replaces the file it points to.
+
 Bundles go under `betamax run --failure-dir <dir>`, else `BETAMAX_FAILURE_DIR`, else
 `target/betamax-failures` in the working directory. Each failure gets a new
 `<pid>-<timestamp>-command-<n>` directory, so reruns and parallel tapes never overwrite each other.
