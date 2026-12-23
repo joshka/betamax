@@ -75,19 +75,21 @@
 #
 # Assert (fails the tape if the condition is not met):
 #   Assertions retry until they pass or WaitTimeout expires, so they need no Wait or Sleep first.
-#   Only AssertAbsent accepts @<time>. Columns and rows are terminal cells counted from 0.
+#   @<time> replaces WaitTimeout for one assertion; @0s checks once. For AssertAbsent, @<time> is
+#   how long the text must stay absent. Columns and rows are terminal cells counted from 0.
 #
-#   AssertText <text>               Require literal text on the visible screen
+#   AssertText[@<time>] <text>      Require literal text on the visible screen
 #   AssertAbsent <text>             Wait for text to be gone from the screen
 #   AssertAbsent@<time> <text>      Require text to stay absent for all of <time>
-#   AssertCells <column> <row> <json>
+#   AssertCells[@<time>] <column> <row> <json>
 #                                   Match cells from left to right, one string per cell:
 #                                   AssertCells 4 2 '["1", "5"]'
-#   AssertStyle <column> <row> <width> <json>
+#   AssertStyle[@<time>] <column> <row> <width> <json>
 #                                   Match the style of <width> cells. Omitted colors are ignored;
 #                                   omitted attributes must be off:
 #                                   AssertStyle 4 2 3 '{{"fg":"#7ecf91","bold":true}}'
-#   AssertState <path>.json         Match a baseline file written by State
+#   AssertState[@<time>] <path>.json
+#                                   Match a baseline file written by State
 #
 # Sleep:
 #   Sleep <time>                    Sleep for <time>, such as 500ms or 2s. Bare numbers are seconds

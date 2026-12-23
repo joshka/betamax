@@ -581,26 +581,32 @@ impl PtySession {
         }
     }
 
-    /// Pass as soon as an assertion holds on any frame within `timeout`, capturing frames
-    /// meanwhile.
+    /// Pass as soon as an assertion holds on any frame within `timeout`, or `WaitTimeout` when the
+    /// assertion sets none, capturing frames meanwhile.
     ///
     /// Positive assertions behave like a wait: animation cannot fail them, and a tape does not need
-    /// a separate wait before each one. On timeout, the error is the assertion's failure on the
-    /// last frame checked.
+    /// a separate wait before each one. A zero timeout applies output that has already arrived and
+    /// checks once. The error names the limit that applied, then gives the assertion's failure on
+    /// the last frame checked.
     pub(super) fn assert_within(
         &mut self,
         terminal: &mut impl TerminalSession,
         assertion: &crate::tape::Assertion,
-        timeout: Duration,
+        timeout: Option<Duration>,
         settings: &Settings,
         capture: &mut CaptureState,
     ) -> Result<()> {
         let prepared = crate::assertion::Prepared::new(assertion)?;
+        let limit = timeout.unwrap_or(settings.wait_timeout);
+        if limit.is_zero() {
+            // Polling with no time left reads nothing, so it would check a stale screen.
+            self.apply_queued(terminal)?;
+        }
         let mut last_failure = None;
         let outcome =
             self.poll_frames(
                 terminal,
-                timeout,
+                limit,
                 settings,
                 capture,
                 |terminal| match prepared.check(terminal) {
@@ -611,10 +617,24 @@ impl PtySession {
                     }
                 },
             )?;
-        match (outcome, last_failure) {
-            (PollOutcome::Matched, _) => Ok(()),
-            (_, Some(failure)) => Err(failure),
-            (_, None) => Err(miette!("assertion was not checked within {timeout:?}").into()),
+        let stopped = match outcome {
+            PollOutcome::Matched => return Ok(()),
+            PollOutcome::Closed(status) => format!("shell {status} before the assertion passed"),
+            PollOutcome::TimedOut => {
+                let source = match timeout {
+                    Some(_) => "@duration",
+                    None => "WaitTimeout",
+                };
+                if limit.is_zero() {
+                    format!("assertion checked once ({source} is 0s)")
+                } else {
+                    format!("assertion did not pass within {limit:?} ({source})")
+                }
+            }
+        };
+        match last_failure {
+            Some(failure) => Err(miette!("{stopped}\n{failure}").into()),
+            None => Err(miette!("{stopped}").into()),
         }
     }
 
