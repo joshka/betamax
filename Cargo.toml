@@ -35,6 +35,7 @@ indicatif = "0.18.4"
 indoc = "2"
 insta = { version = "1.49.0", features = ["json"] }
 libghostty-vt = { version = "0.2.1", features = ["tracing"] }
+lz4_flex = { version = "0.14", default-features = false, features = ["alloc", "safe-encode", "safe-decode"] }
 miette = "7"
 nix = { version = "0.32", default-features = false, features = ["term"] }
 png = "0.18"

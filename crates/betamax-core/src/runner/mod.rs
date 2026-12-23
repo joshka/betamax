@@ -83,7 +83,7 @@ use crate::key::key_bytes;
 use crate::media::{
     write_gif_from, write_json, write_png, write_png_sequence_from, write_video_with_progress,
     write_webp, write_webp_animation_from, Frame, MediaProgressReporter, NoMediaProgress,
-    VideoFormat,
+    PackedFrames, VideoFormat,
 };
 use crate::output::{classify_outputs, Outputs};
 use crate::tape::{
@@ -741,7 +741,7 @@ where
         let media_frames = if writes_animated_media {
             decorate_captured_frames(&settings, &mut capture)?
         } else {
-            Vec::new()
+            PackedFrames::default()
         };
 
         let output_paths = outputs.paths();
@@ -768,7 +768,7 @@ where
             write_json(&path, &final_state)?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
         }
-        let media_frames = media_frames.as_slice();
+        let media_frames = &media_frames;
         let gif_frames = settings.presentation.gif_frames(media_frames);
         for path in outputs.gifs {
             self.progress(
@@ -1278,7 +1278,7 @@ where
 fn decorate_captured_frames(
     settings: &Settings,
     capture: &mut CaptureState,
-) -> Result<Vec<(Frame, Duration)>> {
+) -> Result<PackedFrames> {
     settings
         .presentation
         .decorate_captured_frames(capture.frames.drain(..))
@@ -1739,7 +1739,7 @@ mod tests {
         let captured = |labels: &[&str]| {
             (
                 CapturedFrame {
-                    frame: frame.clone(),
+                    frame: crate::media::PackedFrame::pack(&frame),
                     title_transition: false,
                     window_title: None,
                     caption: None,
@@ -1754,7 +1754,8 @@ mod tests {
         let batch = settings
             .presentation
             .decorate_captured_frames([captured(&["a"]), captured(&["a", "Enter"]), captured(&[])])
-            .unwrap();
+            .unwrap()
+            .to_vec();
 
         for ((decorated, _), labels) in batch.iter().zip([vec!["a"], vec!["a", "Enter"], vec![]]) {
             let labels: Vec<String> = labels.into_iter().map(String::from).collect();
@@ -1969,7 +1970,7 @@ mod tests {
         };
         capture.frames.push((
             CapturedFrame {
-                frame: visible_frame.clone(),
+                frame: crate::media::PackedFrame::pack(&visible_frame),
                 caption: None,
                 keyboard_overlay_labels: Vec::new(),
                 pointer: None,
@@ -1982,7 +1983,10 @@ mod tests {
         append_final_gif_frame(&mut capture, cleanup_frame, Duration::from_millis(20));
 
         assert_eq!(capture.frames.len(), 1);
-        assert!(frames_equal(&capture.frames[0].0.frame, &visible_frame));
+        assert!(frames_equal(
+            &capture.frames[0].0.frame.unpack().unwrap(),
+            &visible_frame
+        ));
     }
 
     #[test]
@@ -1996,7 +2000,10 @@ mod tests {
 
         assert_eq!(capture.frames.len(), 1);
         assert_eq!(capture.frames[0].1, Duration::from_millis(60));
-        assert!(frames_equal(&capture.frames[0].0.frame, &frame));
+        assert!(frames_equal(
+            &capture.frames[0].0.frame.unpack().unwrap(),
+            &frame
+        ));
     }
 
     #[test]

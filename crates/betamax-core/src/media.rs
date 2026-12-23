@@ -24,10 +24,12 @@ use crate::Result;
 
 mod gif;
 mod output_file;
+mod packed;
 mod source;
 mod webp;
 
 pub(crate) use output_file::OutputFile;
+pub(crate) use packed::{FramePacker, PackedFrame, PackedFrames};
 pub(crate) use source::FrameSource;
 pub(crate) use webp::write_webp_animation_from;
 pub use webp::{

@@ -41,6 +41,7 @@ gif.workspace = true
 image.workspace = true
 image-webp.workspace = true
 libghostty-vt.workspace = true
+lz4_flex.workspace = true
 miette.workspace = true
 nix.workspace = true
 png.workspace = true

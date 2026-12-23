@@ -22,7 +22,7 @@ use super::mouse_pointer::{draw_pointer, PointerFrame, PointerSettings};
 use super::window::WindowStyle;
 use super::window_shape::WindowOutline;
 use crate::ghostty::{TerminalTheme, TextSettings};
-use crate::media::{Frame, FrameSource};
+use crate::media::{Frame, FrameSource, PackedFrames};
 use crate::Result;
 
 /// Default final output width in pixels.
@@ -358,7 +358,7 @@ impl Presentation {
         )
     }
 
-    /// Decorate captured frames with one reusable text renderer.
+    /// Decorate captured frames with one reusable text renderer, keeping the results compressed.
     ///
     /// Animated outputs may render hundreds of frames with the same caption or key labels and
     /// font. Keeping one renderer here preserves the shaping and glyph caches for the batch without
@@ -366,13 +366,13 @@ impl Presentation {
     pub(super) fn decorate_captured_frames(
         &self,
         frames: impl IntoIterator<Item = (super::capture::CapturedFrame, Duration)>,
-    ) -> Result<Vec<(Frame, Duration)>> {
+    ) -> Result<PackedFrames> {
         let mut caption_renderer = CaptionRenderer::new();
-        let mut decorated = Vec::new();
+        let mut decorated = PackedFrames::default();
         for (captured, delay) in frames {
-            decorated.push((
+            decorated.push(
                 self.decorate_frame_with_overlay_renderer(
-                    &captured.frame,
+                    &captured.frame.unpack()?,
                     captured.caption.as_deref(),
                     &captured.keyboard_overlay_labels,
                     &mut caption_renderer,
@@ -380,7 +380,7 @@ impl Presentation {
                     captured.pointer.as_ref(),
                 )?,
                 delay,
-            ));
+            );
         }
         Ok(decorated)
     }

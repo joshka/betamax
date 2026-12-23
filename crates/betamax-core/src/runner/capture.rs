@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use super::keyboard_overlay::KeyboardOverlayState;
 use super::mouse_pointer::{PointerFrame, PointerState};
 use super::settings::Settings;
-use crate::media::Frame;
+use crate::media::{Frame, FramePacker, PackedFrame};
 use crate::runner::TerminalSession;
 use crate::Result;
 
@@ -27,6 +27,8 @@ pub(super) struct CaptureState {
     /// The frame pixels represent the raw terminal render before final margin/window decoration.
     /// Decoration is applied once at the end so all outputs share the same styling path.
     pub(super) frames: Vec<(CapturedFrame, Duration)>,
+    /// Compresses frames as they are kept, and holds the last one raw for comparing the next.
+    pub(super) packer: FramePacker,
     /// Whether every frame is kept for animated outputs.
     ///
     /// Without an animated output only the last frame is kept, for merging repeats, so a long
@@ -66,6 +68,7 @@ impl Default for CaptureState {
             visible: true,
             window_title: None,
             frames: Vec::new(),
+            packer: FramePacker::default(),
             keep_frames: true,
             dropped_frames: 0,
             caption: None,
@@ -79,8 +82,8 @@ impl Default for CaptureState {
 /// Raw captured terminal frame plus presentation metadata for final media decoration.
 #[derive(Debug, Clone)]
 pub(super) struct CapturedFrame {
-    /// Raw terminal frame before final margin, window, and presentation-row decoration.
-    pub(super) frame: Frame,
+    /// Terminal frame before final margin, window, and presentation-row decoration, compressed.
+    pub(super) frame: PackedFrame,
     /// Preserve this title transition through output timing quantization.
     pub(super) title_transition: bool,
     /// Displayed title at the same instant as these terminal pixels.
@@ -121,8 +124,11 @@ pub(super) fn append_visible_frame(capture: &mut CaptureState, frame: Frame, del
     let caption = capture.caption.clone();
     let keyboard_overlay_labels = capture.keyboard_overlay.labels();
     let pointer = capture.pointer.frame();
-    if let Some((last_frame, last_delay)) = capture.frames.last_mut() {
-        if frames_equal(&last_frame.frame, &frame)
+    let last_pixels = capture.packer.last_frame();
+    if let (Some((last_frame, last_delay)), Some(last_pixels)) =
+        (capture.frames.last_mut(), last_pixels)
+    {
+        if frames_equal(last_pixels, &frame)
             && last_frame.window_title == capture.window_title
             && last_frame.caption == caption
             && last_frame.keyboard_overlay_labels == keyboard_overlay_labels
@@ -141,7 +147,7 @@ pub(super) fn append_visible_frame(capture: &mut CaptureState, frame: Frame, del
     }
     capture.frames.push((
         CapturedFrame {
-            frame,
+            frame: capture.packer.pack(frame),
             title_transition: false,
             window_title: capture.window_title.clone(),
             caption,
@@ -244,7 +250,7 @@ pub(super) fn append_final_gif_frame(capture: &mut CaptureState, frame: Frame, d
     if capture.frames.is_empty() {
         capture.frames.push((
             CapturedFrame {
-                frame,
+                frame: capture.packer.pack(frame),
                 title_transition: false,
                 window_title: capture.window_title.clone(),
                 caption: capture.caption.clone(),

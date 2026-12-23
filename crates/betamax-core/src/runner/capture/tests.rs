@@ -104,7 +104,7 @@ fn protected_burst(rate: u16, speed: f64) -> (Vec<(Frame, Duration)>, f64) {
     let frames = capture
         .frames
         .into_iter()
-        .map(|(frame, delay)| (frame.frame, delay))
+        .map(|(frame, delay)| (frame.frame.unpack().unwrap(), delay))
         .collect();
     (frames, settings.output_framerate())
 }

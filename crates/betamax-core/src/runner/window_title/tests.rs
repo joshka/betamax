@@ -269,7 +269,7 @@ fn window_title_pixels_are_reused_between_outputs() {
         .unwrap()
         .into_frame();
     let captured = super::super::capture::CapturedFrame {
-        frame: raw,
+        frame: crate::media::PackedFrame::pack(&raw),
         caption: None,
         keyboard_overlay_labels: Vec::new(),
         pointer: None,
@@ -282,7 +282,8 @@ fn window_title_pixels_are_reused_between_outputs() {
             (captured.clone(), Duration::from_millis(20)),
             (captured, Duration::from_millis(20)),
         ])
-        .unwrap();
+        .unwrap()
+        .to_vec();
     assert_eq!(frames[0].0.pixels, screenshot.pixels);
     assert_eq!(frames[1].0.pixels, screenshot.pixels);
     assert_eq!(
