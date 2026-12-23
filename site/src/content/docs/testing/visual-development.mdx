@@ -236,12 +236,10 @@ and `RATATUI_DIFF_VIEWER` is set:
 
 ```yaml
 - name: Sticky-header acceptance and review gallery
-  uses: joshka/betamax-action@v1
+  uses: joshka/betamax-action@v3
   env:
     BETAMAX_FAILURE_DIR: media/terminal-ux/sticky/failures
   with:
-    version: 0.1.22
-    sha256: 497c0bbf6da724e90be49e48ade317d99567e4b03e4e86f03c0dac691ec6358f
     tapes: examples/terminal-ux-sticky.tape
     formats: png
     extra-outputs: media/terminal-ux/sticky/*.png

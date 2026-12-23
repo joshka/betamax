@@ -71,6 +71,14 @@ line to fix.
 
 If a tape uses a custom theme, install the theme on the machine that validates it too.
 
+### GitHub Action
+
+`joshka/betamax-action@v3` installs Betamax 0.5.0. `@v2` stays on 0.4.0 and `@v1` on 0.1.22, so
+workflows that use them don't change until you switch. Update the `joshka/betamax-action/report` step
+to `@v3` too.
+
+Actions sets `CI`, so check [CI and agent variables](#ci-and-agent-variables) before you switch.
+
 ### Smaller changes to recordings
 
 These are fixes, but they can change what an existing tape records or when it fails:
