@@ -191,6 +191,10 @@ If bash isn't installed, the run fails before the shell starts; set an installed
 "zsh"`) rather than writing `"$SHELL"`. On macOS without Homebrew bash, this is the system bash
 3.2.
 
+A `Set Shell` program containing a slash, such as `target/debug/app`, is a path relative to the
+directory Betamax runs in, not the tape file. A name without a slash is looked up on `PATH` only; to
+run `app` from the current directory, write `./app`.
+
 Before the first command, Betamax waits for the shell to be ready for typing: for its line editor
 to take over the terminal (leave canonical mode), so typed text does not echo ahead of the prompt.
 Built-in shells are ready within tens of milliseconds. A program that never takes over, such as
