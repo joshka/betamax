@@ -4,6 +4,9 @@
 //! argument parsing, source loading, and presentation; parsing, execution, rendering, and media
 //! writing belong in library modules where they can be tested directly.
 
+use std::ffi::OsString;
+use std::path::Path;
+
 use clap::builder::styling::AnsiColor;
 use clap::builder::{StyledStr, Styles};
 use clap::error::{ContextKind, ContextValue, ErrorKind};
@@ -68,6 +71,8 @@ const HELP_STYLES: Styles = Styles::styled()
 #[derive(Debug, Parser)]
 #[command(version, author, about, styles = HELP_STYLES, after_help = format!("Docs: {CLI_DOCS}"))]
 /// A terminal application for recording and running shell commands.
+///
+/// `betamax <FILE>.tape` is shorthand for `betamax run <FILE>.tape`.
 pub struct Cli {
     /// Selected subcommand.
     #[command(subcommand)]
@@ -82,7 +87,8 @@ impl Cli {
     /// Returns an error if argument dispatch reaches a subcommand that fails during parsing,
     /// validation, rendering, or output writing.
     pub fn run() -> Result<()> {
-        let cli = Cli::try_parse().unwrap_or_else(|error| with_version_tip(error).exit());
+        let cli = Cli::try_parse_from(with_run_shorthand(std::env::args_os()))
+            .unwrap_or_else(|error| with_version_tip(error).exit());
         cli.command.run()
     }
 }
@@ -114,4 +120,64 @@ fn with_version_tip(mut error: clap::Error) -> clap::Error {
     )));
     error.insert(ContextKind::Suggested, ContextValue::StyledStrs(tips));
     error
+}
+
+/// Expand `betamax <file>.tape ...` to `betamax run <file>.tape ...`.
+///
+/// Only a first argument with a `.tape` extension is expanded, so a mistyped subcommand still gets
+/// clap's "unrecognized subcommand" error, and a file named like a subcommand is never run.
+fn with_run_shorthand(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
+    let mut args: Vec<OsString> = args.into_iter().collect();
+    if let Some(first) = args.get(1) {
+        let is_tape = Path::new(first)
+            .extension()
+            .is_some_and(|ext| ext == "tape");
+        if is_tape && !first.to_string_lossy().starts_with('-') {
+            args.insert(1, OsString::from("run"));
+        }
+    }
+    args
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn expand(args: &[&str]) -> Vec<String> {
+        with_run_shorthand(args.iter().map(OsString::from))
+            .into_iter()
+            .map(|arg| arg.into_string().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn tape_path_runs_the_tape() {
+        assert_eq!(
+            expand(&["betamax", "demo.tape", "-o", "out.gif"]),
+            ["betamax", "run", "demo.tape", "-o", "out.gif"]
+        );
+        let cli = Cli::try_parse_from(expand(&["betamax", "demo.tape"])).unwrap();
+        assert!(matches!(cli.command, Command::Run(_)));
+    }
+
+    #[test]
+    fn existing_file_without_tape_extension_is_left_alone() {
+        let file = std::env::current_exe().unwrap();
+        let file = file.to_str().unwrap();
+        assert_eq!(expand(&["betamax", file]), ["betamax", file]);
+    }
+
+    #[test]
+    fn subcommands_flags_and_typos_are_left_alone() {
+        for args in [
+            &["betamax", "run", "demo.tape"][..],
+            &["betamax", "validate", "*.tape"],
+            &["betamax", "--help"],
+            &["betamax", "rnu"],
+            &["betamax"],
+        ] {
+            assert_eq!(expand(args), args);
+        }
+        assert!(Cli::try_parse_from(expand(&["betamax", "rnu"])).is_err());
+    }
 }
