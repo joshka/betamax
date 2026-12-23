@@ -1228,7 +1228,9 @@ where
             }
             Err(error) => format!("not written ({error})"),
         };
-        crate::Error::from(miette!("{}", failure.message()))
+        failure
+            .error
+            .with_message(failure.message())
             .or_note(|| format!("{}failure bundle: {bundle}", failure.unwritten.describe()))
     }
 

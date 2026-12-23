@@ -6,11 +6,10 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path};
 
-use miette::miette;
 use portable_pty::CommandBuilder;
 
 use crate::environment::InheritedEnvironment;
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Shell used when a tape has no `Set Shell`.
 ///
@@ -135,27 +134,36 @@ pub(crate) fn ensure_shell_exists(program: &OsStr, env: &[(String, String)]) -> 
     }
     let name = program.to_string_lossy();
     if program == DEFAULT_SHELL {
-        return Err(miette!(
-            "shell `{name}` not found on PATH; tapes run in bash unless they set a shell, \
+        return Err(Error::new(
+            DiagnosticCode::ShellNotFound,
+            format!(
+                "shell `{name}` not found on PATH; tapes run in bash unless they set a shell, \
              so install bash or add `Set Shell \"sh\"` (or another installed shell) to the tape"
-        )
-        .into());
+            ),
+        ));
     }
     if has_separator(path) && path.is_relative() {
-        return Err(miette!(
-            "shell `{name}` not found; the path in `Set Shell` is relative to the directory \
+        return Err(Error::new(
+            DiagnosticCode::ShellNotFound,
+            format!(
+                "shell `{name}` not found; the path in `Set Shell` is relative to the directory \
              Betamax runs in, not the tape file"
-        )
-        .into());
+            ),
+        ));
     }
     if path.is_file() {
-        return Err(miette!(
-            "shell `{name}` not found on PATH; to run the file in the current directory, use \
+        return Err(Error::new(
+            DiagnosticCode::ShellNotFound,
+            format!(
+                "shell `{name}` not found on PATH; to run the file in the current directory, use \
              `Set Shell \"./{name}\"`"
-        )
-        .into());
+            ),
+        ));
     }
-    Err(miette!("shell `{name}` not found; check the tape's `Set Shell` value").into())
+    Err(Error::new(
+        DiagnosticCode::ShellNotFound,
+        format!("shell `{name}` not found; check the tape's `Set Shell` value"),
+    ))
 }
 
 /// Infer a supported shell family from the executable name.

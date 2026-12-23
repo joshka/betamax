@@ -24,6 +24,7 @@ use crate::ghostty::TerminalState;
 use crate::media::{write_json, write_png};
 use crate::tape::{Command, Tape, WaitPattern};
 use crate::wait::wait_target_name;
+use crate::DiagnosticCode;
 
 /// Environment variable naming the bundle root when the caller did not choose one.
 const FAILURE_DIR_ENV: &str = "BETAMAX_FAILURE_DIR";
@@ -285,6 +286,7 @@ impl FailureBundle {
             schema: REPORT_SCHEMA,
             betamax_version: env!("CARGO_PKG_VERSION"),
             command: CommandReport::new(failure.tape, failure.index),
+            code: failure.error.code().map(DiagnosticCode::as_str),
             error,
             elapsed_ms: failure.elapsed.map(|elapsed| elapsed.as_millis()),
             run_elapsed_ms: failure.run_elapsed.map(|elapsed| elapsed.as_millis()),
@@ -339,6 +341,9 @@ impl FailureBundle {
         writeln!(text, "Betamax:  {}", report.betamax_version).unwrap();
         text.push_str("\nError:\n");
         push_indented(&mut text, &report.error);
+        if let Some(code) = failure.error.code() {
+            writeln!(text, "\nCode: {code}\n  {}", code.docs_url()).unwrap();
+        }
 
         let unwritten = failure.unwritten.describe();
         if !unwritten.is_empty() {
@@ -414,6 +419,7 @@ struct Report {
     schema: u32,
     betamax_version: &'static str,
     command: CommandReport,
+    code: Option<&'static str>,
     error: String,
     elapsed_ms: Option<u128>,
     run_elapsed_ms: Option<u128>,

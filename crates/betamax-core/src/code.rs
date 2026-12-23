@@ -8,7 +8,7 @@ const DOCS_PAGE: &str = "https://www.joshka.net/betamax/reference/diagnostics/";
 /// Declare the codes once, so [`DiagnosticCode::ALL`] and the printed names cannot miss one.
 macro_rules! diagnostic_codes {
     ($($(#[$meta:meta])* $variant:ident => $name:literal,)+) => {
-        /// Stable name for a kind of Betamax warning, such as `late-setting`.
+        /// Stable name for a kind of Betamax warning or error, such as `late-setting`.
         ///
         /// Match on a code instead of message text, which can change in any release. Several
         /// messages can share a code when they have the same cause and fix. Later releases can add
@@ -62,9 +62,44 @@ diagnostic_codes! {
     MouseReportingOff => "mouse-reporting-off",
     /// A wait pattern has flags after its closing slash.
     TrailingRegexFlags => "trailing-regex-flags",
+    /// A program named by `Require` is not on `PATH`.
+    ProgramNotFound => "program-not-found",
+    /// The tape's shell does not exist.
+    ShellNotFound => "shell-not-found",
+    /// The operating system could not open a terminal or start the shell in it.
+    TerminalStartFailed => "terminal-start-failed",
+    /// A `Wait` did not match in time.
+    WaitTimeout => "wait-timeout",
+    /// The shell exited before a `Wait` matched.
+    ShellExited => "shell-exited",
+    /// The program stopped reading its input.
+    InputStalled => "input-stalled",
+    /// A mouse command or cell assertion names a cell outside the terminal.
+    OutsideGrid => "outside-grid",
+    /// A mouse button was pressed while held, or released while not held.
+    MouseButtonState => "mouse-button-state",
+    /// `AssertText` did not find its text on the screen.
+    TextNotFound => "text-not-found",
+    /// `AssertAbsent` found its text on the screen.
+    TextNotAbsent => "text-not-absent",
+    /// Cells do not have the text or style that an assertion expects.
+    CellsMismatch => "cells-mismatch",
+    /// The terminal differs from the baseline of an `AssertState`.
+    BaselineMismatch => "baseline-mismatch",
+    /// The baseline of an `AssertState` is missing or is not valid state JSON.
+    BaselineUnreadable => "baseline-unreadable",
+    /// `AssertExit` found a different exit status, or the program was killed by a signal.
+    WrongExitStatus => "wrong-exit-status",
+    /// `AssertExit` ran out of time before the program exited.
+    ProgramStillRunning => "program-still-running",
 }
 
 impl DiagnosticCode {
+    /// Find a code by its printed name.
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|code| code.as_str() == name)
+    }
+
     /// Web page that explains the code and how to fix its cause.
     pub fn docs_url(self) -> String {
         format!("{DOCS_PAGE}#{self}")

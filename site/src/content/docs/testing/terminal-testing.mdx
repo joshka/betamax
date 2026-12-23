@@ -107,6 +107,9 @@ Betamax:  0.5.0
 Error:
   timed out waiting for screen to match text `Ready`
 
+Code: wait-timeout
+  https://www.joshka.net/betamax/reference/diagnostics/#wait-timeout
+
 Recent commands:
   line 1  Set Shell "bash"
   line 2  Set TypingSpeed 0
@@ -124,7 +127,8 @@ The screen shows the program printed `loading...` and returned to the prompt, so
 far as printing `Ready`. Open `actual.png` when colors or layout matter.
 
 Choose another location with `betamax run --failure-dir <dir>` or `BETAMAX_FAILURE_DIR`. See
-[Failure bundles](../../reference/tape-reference/#failure-bundles) for the `report.json` fields.
+[Failure bundles](../../reference/tape-reference/#failure-bundles) for the `report.json` fields, and
+[Errors and warnings](../../reference/diagnostics/) for what each error means and how to fix it.
 
 In CI, upload the bundles when the job fails:
 

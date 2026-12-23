@@ -64,6 +64,7 @@ Wait+Screen@500ms "Ready"
     assert_eq!(report["betamax_version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(report["command"]["number"], 5);
     assert_eq!(report["command"]["location"], "line 7");
+    assert_eq!(report["code"], "wait-timeout");
     assert_eq!(report["wait"]["target"], "screen");
     assert_eq!(report["wait"]["pattern"]["text"], "Ready");
     assert_eq!(report["wait"]["timeout_ms"], 500);
@@ -96,6 +97,7 @@ Wait+Screen@500ms "Ready"
         text.contains("Waiting:  screen to match text \"Ready\" within 0.50s"),
         "{text}"
     );
+    assert!(text.contains("\nCode: wait-timeout\n  https://"), "{text}");
     assert!(
         text.contains("> line 7  Wait+Screen@500ms \"Ready\""),
         "{text}"

@@ -23,7 +23,7 @@ use crate::shell::{apply_terminal_environment, ensure_shell_exists, ShellLaunch}
 use crate::tape::{WaitPattern, WaitTarget};
 use crate::trace::ByteSample;
 use crate::wait::{wait_pattern_name, wait_target_name, wait_target_text, WaitMatcher};
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// PTY reader buffer size.
 ///
@@ -123,7 +123,12 @@ impl PtySession {
         let pty_system = native_pty_system();
         let pair = pty_system
             .openpty(pty_size(settings.columns, settings.rows, settings))
-            .map_err(|error| miette!("failed to open PTY: {error}"))?;
+            .map_err(|error| {
+                Error::new(
+                    DiagnosticCode::TerminalStartFailed,
+                    format!("failed to open PTY: {error}"),
+                )
+            })?;
 
         let mut command = CommandBuilder::from_argv(shell.argv);
         // portable-pty falls back to $HOME without an explicit cwd.
@@ -141,16 +146,25 @@ impl PtySession {
         let child = pair
             .slave
             .spawn_command(command)
-            .map_err(|error| miette!("failed to spawn shell in PTY: {error}"))
+            .map_err(|error| {
+                Error::new(
+                    DiagnosticCode::TerminalStartFailed,
+                    format!("failed to spawn shell in PTY: {error}"),
+                )
+            })
             .wrap_err("failed to spawn shell in PTY")?;
-        let writer = pair
-            .master
-            .take_writer()
-            .map_err(|error| miette!("failed to open PTY writer: {error}"))?;
-        let mut reader = pair
-            .master
-            .try_clone_reader()
-            .map_err(|error| miette!("failed to open PTY reader: {error}"))?;
+        let writer = pair.master.take_writer().map_err(|error| {
+            Error::new(
+                DiagnosticCode::TerminalStartFailed,
+                format!("failed to open PTY writer: {error}"),
+            )
+        })?;
+        let mut reader = pair.master.try_clone_reader().map_err(|error| {
+            Error::new(
+                DiagnosticCode::TerminalStartFailed,
+                format!("failed to open PTY reader: {error}"),
+            )
+        })?;
         let (output_tx, output_rx) = mpsc::channel();
         thread::spawn(move || {
             let mut buf = [0u8; PTY_READ_BUFFER_SIZE];
@@ -602,18 +616,22 @@ impl PtySession {
         })?;
         match outcome {
             PollOutcome::Matched => Ok(()),
-            PollOutcome::Closed(status) => Err(miette!(
-                "shell {status} before {} matched {}",
-                wait_target_name(target),
-                wait_pattern_name(pattern)
-            )
-            .into()),
-            PollOutcome::TimedOut => Err(miette!(
-                "timed out waiting for {} to match {}",
-                wait_target_name(target),
-                wait_pattern_name(pattern)
-            )
-            .into()),
+            PollOutcome::Closed(status) => Err(Error::new(
+                DiagnosticCode::ShellExited,
+                format!(
+                    "shell {status} before {} matched {}",
+                    wait_target_name(target),
+                    wait_pattern_name(pattern)
+                ),
+            )),
+            PollOutcome::TimedOut => Err(Error::new(
+                DiagnosticCode::WaitTimeout,
+                format!(
+                    "timed out waiting for {} to match {}",
+                    wait_target_name(target),
+                    wait_pattern_name(pattern)
+                ),
+            )),
         }
     }
 
@@ -669,7 +687,7 @@ impl PtySession {
             }
         };
         match last_failure {
-            Some(failure) => Err(miette!("{stopped}\n{failure}").into()),
+            Some(failure) => Err(failure.with_message(format!("{stopped}\n{failure}"))),
             None => Err(miette!("{stopped}").into()),
         }
     }
@@ -752,13 +770,15 @@ fn log_input(bytes: &[u8]) {
 }
 
 fn input_stalled(pending: &PendingInput, bytes: &[u8], limit: Duration) -> crate::Error {
-    miette!(
-        "the program stopped reading input: {} of {} bytes were not accepted within {limit:?} \
+    Error::new(
+        DiagnosticCode::InputStalled,
+        format!(
+            "the program stopped reading input: {} of {} bytes were not accepted within {limit:?} \
          (`WaitTimeout`)",
-        pending.remaining,
-        bytes.len()
+            pending.remaining,
+            bytes.len()
+        ),
     )
-    .into()
 }
 
 fn log_pty_drain(message: &'static str, bytes: &[u8]) {

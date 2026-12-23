@@ -938,7 +938,7 @@ lines, or any situation where cursor position should not matter.
 Assertions pass on the first frame where their condition holds, checking after each burst of
 output for up to `WaitTimeout`. They behave like a `Wait` that checks cells, styles, or state
 instead of text, so an assertion right after a keypress does not need a separate wait first. When
-the condition never holds, the error names the limit and describes the last frame checked, and the
+the condition never holds, the [error](../diagnostics/#errors-from-running-a-tape) names the limit and describes the last frame checked, and the
 run takes the full limit to report it.
 
 This is a deliberate choice. Betamax never waits for output to stop, because a program that
@@ -1037,8 +1037,9 @@ AssertExit 0
 
 A terminal holds only about a kilobyte of input that a program has not read, a little more on Linux.
 After that, typing, keys, mouse events, and `Paste` wait for the program to catch up, and the
-recording shows the wait. If the program reads nothing for `WaitTimeout`, the command fails and
-leaves a [failure bundle](#failure-bundles). Any reading restarts the limit, so a slow program still
+recording shows the wait. If the program reads nothing for `WaitTimeout`, the command fails
+with [`input-stalled`](../diagnostics/#input-stalled) and leaves a
+[failure bundle](#failure-bundles). Any reading restarts the limit, so a slow program still
 gets a long paste. For a program that pauses longer than that, raise the limit with
 `Set WaitTimeout 60s`.
 
@@ -1186,9 +1187,11 @@ Type "make demo"
 When a tape command fails, Betamax saves what you need to debug it without a rerun: a screenshot and
 state JSON of the terminal at that moment, plus a report of which command failed, at which tape
 line, after how long, and what it was waiting for. The error names the line, the outputs this run
-did not write, and the bundle:
+did not write, and the bundle. The [code](../diagnostics/) in front links to an explanation:
 
 ```text
+Error: wait-timeout (https://www.joshka.net/betamax/reference/diagnostics/#wait-timeout)
+
 line 9: `Wait+Screen@1s "Ready"` failed after 1.04s (tape command 8 of 8): timed out waiting
 for screen to match text `Ready`
 these files were not updated and show an earlier run: demo.gif
@@ -1231,6 +1234,8 @@ starts, so its bundle has only the reports and `diff.txt`.
   earlier do not have it.
 - `command`: the failed command's `number` (counted after `Source` expansion), `location` (`line 6`,
   or `setup.tape line 2, sourced at demo.tape line 1`), and `text`.
+- `code`: the error's code, such as `wait-timeout`, or `null` if it has none. Look it up in
+  [Errors and warnings](../diagnostics/). Reports from 0.4.3 and earlier do not have it.
 - `error`: the error message.
 - `elapsed_ms`: how long the failed command ran, or `null` if the shell had not started.
 - `run_elapsed_ms`: time since the shell started, or `null`.
