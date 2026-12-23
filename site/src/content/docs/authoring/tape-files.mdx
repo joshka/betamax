@@ -279,4 +279,63 @@ Set Shell "fish --private"
 </aside>
 </section>
 
+<section class="bm-manual-row bm-manual-row-split" aria-labelledby="record-with-a-clean-home">
+<div class="bm-manual-copy">
+
+## Record with a clean home
+
+A tape uses the home directory of whoever runs it. Programs in the tape can show your personal
+config and history, look different on another machine, or change your real files.
+
+To avoid that, set `HOME` where you run the tape. Commit any config the demo needs under
+`demo/home`, laid out as it would be in a home directory. Run the script locally, or in CI if you
+call `betamax` yourself. The temporary directory remains after the run.
+
+With the [Betamax GitHub Action](../../testing/github-action/), set the variables on the step
+instead. The checkout is temporary, so the tape can use `demo/home` directly.
+
+Tools installed under your real home may stop working. Pass their locations the same way, as
+absolute paths:
+
+- **rustup:** `RUSTUP_HOME` and `CARGO_HOME`, normally `~/.rustup` and `~/.cargo`.
+- **mise:** `MISE_DATA_DIR` and `MISE_CONFIG_DIR`, normally `~/.local/share/mise` and
+  `~/.config/mise`.
+
+</div>
+
+<div class="bm-manual-code bm-compact-code">
+
+```sh
+#!/bin/sh
+set -eu
+
+demo_home=$(mktemp -d)
+cp -R demo/home/. "$demo_home/"
+
+env HOME="$demo_home" \
+  XDG_CONFIG_HOME="$demo_home/.config" \
+  betamax run demo.tape
+```
+
+```yaml
+- uses: joshka/betamax-action@v1
+  env:
+    HOME: ${{ github.workspace }}/demo/home
+    XDG_CONFIG_HOME: ${{ github.workspace }}/demo/home/.config
+  with:
+    tapes: demo.tape
+```
+
+</div>
+
+<aside class="bm-manual-note">
+  <p class="bm-note-label">Limits</p>
+  <p>
+    Avoid typing <code>export HOME=...</code> in a tape: some bash versions keep expanding{" "}
+    <code>~</code> to the old home. This is not a sandbox, and some macOS apps ignore{" "}
+    <code>HOME</code>.
+  </p>
+</aside>
+</section>
+
 </div>
