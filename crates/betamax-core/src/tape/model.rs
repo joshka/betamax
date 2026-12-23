@@ -277,6 +277,16 @@ pub enum Command {
         /// takes precedence over this limit.
         timeout: Option<Duration>,
     },
+    /// Wait for the program the tape started to exit, then require its exit status.
+    ///
+    /// This is the `Set Shell` program, or the default shell. It is not the last command typed
+    /// into a shell that is still running, whose status the terminal never sees.
+    AssertExit {
+        /// Exit status the program must return.
+        status: u8,
+        /// Optional limit from `@duration`; the runner's wait timeout applies when absent.
+        timeout: Option<Duration>,
+    },
     /// Stop recording frames while continuing to execute and update terminal state.
     Hide,
     /// Resume recording and immediately capture the current terminal frame.

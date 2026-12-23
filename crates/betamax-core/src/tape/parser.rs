@@ -523,6 +523,20 @@ fn parse_tokens(
                 commands.push(Command::Assert { assertion, timeout });
                 cursor += consumed;
             }
+            "AssertExit" => {
+                let value = required_token(line_number, tokens, cursor, "exit status")?;
+                let status = value.parse().map_err(|_| {
+                    miette!(
+                        "line {line_number}: invalid AssertExit status `{value}`; expected an \
+                         integer in range 0..=255"
+                    )
+                })?;
+                commands.push(Command::AssertExit {
+                    status,
+                    timeout: delay,
+                });
+                cursor += 1;
+            }
             "Resize" => {
                 if delay.is_some() {
                     return Err(miette!(
@@ -1123,6 +1137,7 @@ const NAMED_COMMANDS: &[&str] = &[
     "AssertCells",
     "AssertStyle",
     "AssertState",
+    "AssertExit",
 ];
 
 /// Return whether a token could begin a new command.
@@ -1333,6 +1348,33 @@ Wait+Screen ready WindowTitle final"#,
                     .contains("line 2"),
                 "{source}"
             );
+        }
+    }
+
+    #[test]
+    fn parses_exit_assertions_and_rejects_other_statuses() {
+        let tape = Tape::parse("Wait AssertExit 0 AssertExit@5s 255").unwrap();
+        assert_eq!(
+            tape.commands[1..],
+            [
+                Command::AssertExit {
+                    status: 0,
+                    timeout: None
+                },
+                Command::AssertExit {
+                    status: 255,
+                    timeout: Some(Duration::from_secs(5))
+                },
+            ]
+        );
+        for source in [
+            "AssertExit",
+            "AssertExit 256",
+            "AssertExit -1",
+            "AssertExit ok",
+        ] {
+            let error = Tape::parse(&format!("# heading\n{source}")).unwrap_err();
+            assert!(error.to_string().contains("line 2"), "{source}: {error}");
         }
     }
 

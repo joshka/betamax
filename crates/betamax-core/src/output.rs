@@ -127,7 +127,8 @@ pub(crate) fn classify_outputs(tape: &Tape) -> Result<Outputs> {
             | Command::Mouse { .. }
             | Command::ScrollViewport { .. }
             | Command::Resize { .. }
-            | Command::Assert { .. } => outputs.needs_capture = true,
+            | Command::Assert { .. }
+            | Command::AssertExit { .. } => outputs.needs_capture = true,
             _ => {}
         }
     }

@@ -903,6 +903,9 @@ where
                 }
                 _ => session.assert_within(terminal, assertion, *timeout, settings, capture)?,
             },
+            Command::AssertExit { status, timeout } => {
+                session.assert_exit(terminal, *status, *timeout, settings, capture)?
+            }
             Command::Resize { columns, rows } => {
                 if *columns == 0 || *rows == 0 {
                     return Err(miette!("Resize requires positive columns and rows").into());
@@ -1146,7 +1149,7 @@ where
                 | Command::Require(_)
                 | Command::Set { .. }
                 | Command::Show => {}
-                Command::Assert { .. } => {
+                Command::Assert { .. } | Command::AssertExit { .. } => {
                     return Err(miette!("assertions require terminal capture").into())
                 }
                 Command::Resize { .. } => {
@@ -1302,6 +1305,12 @@ fn describe_command(command: &Command) -> String {
             }
         }
         Command::Assert { assertion, timeout } => describe_assertion(assertion, *timeout),
+        Command::AssertExit { status, timeout } => {
+            let limit = timeout
+                .map(|timeout| format!("@{}", describe_duration(timeout)))
+                .unwrap_or_default();
+            format!("AssertExit{limit} {status}")
+        }
         Command::Resize { columns, rows } => format!("Resize {columns} {rows}"),
         Command::ScrollViewport {
             direction,
@@ -1381,6 +1390,7 @@ fn command_kind(command: &Command) -> &'static str {
         Command::Mouse { .. } => "Mouse",
         Command::Resize { .. } => "Resize",
         Command::Assert { .. } => "Assert",
+        Command::AssertExit { .. } => "AssertExit",
         Command::Hide => "Hide",
         Command::Show => "Show",
         Command::Env { .. } => "Env",
@@ -1574,7 +1584,7 @@ mod tests {
     #[test]
     fn assertions_are_described_in_tape_syntax() {
         let tape = Tape::parse(
-            r#"AssertText "ready" AssertAbsent@100ms "error" AssertCells 0 1 '["界", " "]' AssertStyle 0 1 2 '{"bold":true}' AssertState baseline.json AssertText@3s "ready" AssertCells@0s 0 0 '["a"]' AssertStyle@50ms 0 1 2 '{"bold":true}' AssertState@1500ms baseline.json"#,
+            r#"AssertText "ready" AssertAbsent@100ms "error" AssertCells 0 1 '["界", " "]' AssertStyle 0 1 2 '{"bold":true}' AssertState baseline.json AssertText@3s "ready" AssertCells@0s 0 0 '["a"]' AssertStyle@50ms 0 1 2 '{"bold":true}' AssertState@1500ms baseline.json AssertExit 0 AssertExit@5s 3"#,
         )
         .unwrap();
         let described: Vec<_> = tape.commands.iter().map(describe_command).collect();
@@ -1590,6 +1600,8 @@ mod tests {
                 r#"AssertCells@0s 0 0 '["a"]'"#,
                 r#"AssertStyle@50ms 0 1 2 '{"bold":true}'"#,
                 "AssertState@1500ms baseline.json",
+                "AssertExit 0",
+                "AssertExit@5s 3",
             ]
         );
     }

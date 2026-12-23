@@ -947,6 +947,43 @@ golden comparison is performed. Custom backends can implement the optional
 `viewport_cells` method for cell/style assertions; text and baseline assertions use existing
 methods.
 
+### `AssertExit[@duration] <status>`
+
+Waits for the program the tape started to exit, then checks its exit status, an integer from 0 to
+255. That program is the one `Set Shell` names:
+
+```tape
+Set Shell "./app"
+Wait+Screen "ready"
+Type "q"
+AssertExit 0
+```
+
+Without `Set Shell` it is `bash`. To check a command typed into a shell, end the line with
+`; exit`. The shell then exits with that command's status:
+
+```tape
+Type "./app; exit"
+Enter
+Wait+Screen "ready"
+Type "q"
+AssertExit 0
+```
+
+- Bash prints `logout` when it exits. To keep that out of the recording, type `exec ./app` instead,
+  which replaces the shell with the program.
+- A different status fails at once and names both statuses.
+- If the program is still running after `WaitTimeout`, or `@duration` when given, the assertion
+  fails. It never reports the status of a command in a shell that is still running, because the
+  terminal doesn't receive it.
+- `@0s` checks once, without waiting for the program to exit.
+- If a signal kills the program, no status matches, and the error names the signal. A shell reports
+  a command killed by a signal as 128 plus the signal number, so `AssertExit 143` matches a command
+  ended by `SIGTERM`.
+- Frames are recorded during the wait, and the program's last output is applied before the next
+  command. `Screenshot`, `State`, and screen assertions still work after it; input commands fail
+  because nothing is reading.
+
 ### `Hide`
 
 Stops appending frames to animated outputs. The PTY still runs, terminal state still updates, waits

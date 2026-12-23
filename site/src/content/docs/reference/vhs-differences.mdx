@@ -151,6 +151,7 @@ State help.json
   text as JSON, ready for snapshot tests.
 - `AssertText`, `AssertAbsent`, `AssertCells`, `AssertStyle`, and `AssertState` check text, cell
   ranges, colors, and attributes in the tape itself.
+- `AssertExit` checks the exit status of the program the tape started.
 - `Output demo.txt` and `.ascii` keep VHS golden files working. Betamax skips the snapshots VHS
   writes for header commands and always dumps the visible screen, where VHS dumps the oldest
   scrollback rows once output scrolls.

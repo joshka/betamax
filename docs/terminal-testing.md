@@ -17,6 +17,8 @@ For test-oriented tapes, prefer:
   assertions; they pass on the first matching frame within `WaitTimeout`, or within `@<duration>`
   when one is given, as in `AssertText@3s "ready"`. Use
   `AssertAbsent@<duration>` to check that text never appears during a period.
+- `AssertExit <status>` as the last step, to wait for the program to quit and check its status. When
+  the program runs inside a shell, end the typed line with `; exit`.
 - `MouseMove`, `MouseClick`, `MouseDown`, `MouseUp`, and `MouseScroll` for application mouse input
   in terminal cells. Use `Wait+Screen` after the action to synchronize with redraw.
   `MouseClick 12 8` clicks a cell. Each waits one capture interval; `MouseMove@40ms 12 8` waits 40
