@@ -1,0 +1,115 @@
+---
+title: Upgrade notes
+description: What to check in your tapes, scripts, and Rust code when upgrading Betamax.
+---
+
+This page lists changes that can affect tapes, scripts, or Rust code that already work. For
+everything else in a release, see the [changelog][changelog].
+
+## 0.4 to 0.5
+
+Most tapes need no changes. Check these first:
+
+| If you                                           | What to do                                              |
+| ------------------------------------------------ | ------------------------------------------------------- |
+| Record programs that check `CI` or `FORCE_COLOR` | [Set the variable in the tape](#ci-and-agent-variables) |
+| Record mouse input                               | [Keep the pointer or turn it off](#mouse-pointer)       |
+| Run `betamax new` in a script                    | [Add `--force`](#betamax-new)                           |
+| Run `betamax validate` in CI                     | [Fix the settings it now reports](#betamax-validate)    |
+| Use `betamax-core` from Rust                     | [Update changed enum variants](#betamax-core)           |
+
+After upgrading, run `betamax validate` on your tapes, then record them again and compare the
+results.
+
+### CI and agent variables
+
+Betamax now removes variables such as `CI`, `GITHUB_ACTIONS`, and `FORCE_COLOR` before it starts the
+tape's shell, along with the ones Claude Code and Codex set. Programs use them to drop color or skip
+prompts, so recordings made in CI looked different from ones made at a desk.
+
+A tape recorded in CI can now stop at a prompt that `CI` used to skip. If the tape needs a variable,
+set it there, so it behaves the same on every machine:
+
+```tape
+Env CI true
+```
+
+To pass every variable through as 0.4 did, use:
+
+```tape
+Set Environment Inherit
+```
+
+Betamax prints the names of the variables it removes. The [full list][environment] is in the tape
+reference.
+
+### Mouse pointer
+
+Recordings now show the mouse pointer, clicks, and scrolling when a tape uses mouse commands. To
+leave them out:
+
+```tape
+Set MousePointer Off
+```
+
+`Screenshot` and `Output demo.png` still leave the pointer out, so the pointer doesn't affect image
+comparisons that use them. It does appear in GIF, WebP, and video outputs, and in frame directories.
+See [Mouse pointer][mouse-pointer] for the styles.
+
+### `betamax new`
+
+- **Existing tapes are kept.** `betamax new demo.tape` now fails if `demo.tape` exists. Add
+  `--force` in scripts that replace it.
+- **`.tape` is added when missing.** `betamax new demo` writes `demo.tape`; 0.4 wrote `demo`.
+- **The path is printed.** A successful run prints a line such as `wrote demo.tape`.
+
+### `betamax validate`
+
+`betamax validate` now checks settings as well as commands. A tape with an unknown setting, a wrong
+value, or a missing theme used to pass, then fail in `betamax run`. Both commands now report the
+line to fix.
+
+If a tape uses a custom theme, install the theme on the machine that validates it too.
+
+### Smaller changes to recordings
+
+These are fixes, but they can change what an existing tape records or when it fails:
+
+- **Padding and inline images.** Betamax no longer counts `Set Padding` in the pixel size it reports
+  to programs. Programs that use that size to scale images may draw them at a different size.
+- **`Wait+Screen` with a regex.** Patterns can now match a row without its trailing blanks, so
+  `/(?m)^ready$/` works. Waits that matched before still match, but a few patterns can match sooner.
+- **Programs that stop reading input.** Typing, keys, mouse commands, and `Paste` now fail after
+  `WaitTimeout` instead of hanging. See [Programs that stop reading input][stalled-input].
+- **Locale.** If no locale is set, Betamax sets `LANG` to `C.UTF-8`. Use `Env LANG ""` to record
+  without one.
+- **Light and dark themes.** Betamax now answers programs that ask whether the background is light
+  or dark, so a program such as tmux may switch to its light theme.
+- **Frame directories.** A shorter recording now removes the frames left over from a longer one. To
+  keep both, write them to different directories.
+
+### `betamax-core`
+
+Update the dependency:
+
+```toml title="Cargo.toml"
+[dependencies]
+betamax-core = "0.5"
+```
+
+Code that only parses and runs tapes should compile unchanged. Code that builds or matches these
+enums needs an update:
+
+| 0.4                            | 0.5                                                                     |
+| ------------------------------ | ----------------------------------------------------------------------- |
+| `Command::Assert(assertion)`   | `Command::Assert { assertion, timeout }`                                |
+| `Command::Screenshot(path)`    | `Command::Screenshot { path, mouse }`                                   |
+| Exhaustive `Command` match     | Handle the new `Command::AssertExit`                                    |
+| Exhaustive `MediaProgressKind` | Add a `_` arm; the enum has a `GifPalette` variant and may gain others  |
+
+To keep the 0.4 behavior when building commands, use `timeout: None` and `mouse: false`.
+
+[changelog]: https://github.com/joshka/betamax/blob/main/CHANGELOG.md
+[environment]: ../tape-reference/#shell-environment
+[mouse-pointer]: ../tape-reference/#mouse-pointer
+[stalled-input]: ../tape-reference/#programs-that-stop-reading-input
