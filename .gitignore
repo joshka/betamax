@@ -16,3 +16,6 @@ __pycache__/
 *.pending-snap
 *.snap.new
 /crates/betamax-core/tests/snapshots/*.png
+
+# Agent sessions saved by the skill evals.
+/evals/skill/results/
