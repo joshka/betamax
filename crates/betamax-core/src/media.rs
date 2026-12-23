@@ -5,6 +5,8 @@
 //! so the Rust code only has to provide a deterministic PNG frame sequence and clear error
 //! reporting.
 //!
+//! A file replaces an earlier one only when it is complete, so a failed write keeps the old file.
+//!
 //! Most users should let [`crate::Runner`] write media outputs from a tape. Use this module when
 //! embedding Betamax's renderer directly or when tests need to inspect/write raw frames.
 
@@ -21,8 +23,10 @@ use serde::Serialize;
 use crate::Result;
 
 mod gif;
+mod output_file;
 mod webp;
 
+pub(crate) use output_file::OutputFile;
 pub use webp::{
     write_webp, write_webp_animation, write_webp_animation_with_options,
     write_webp_animation_with_progress, WebpCompression,
@@ -197,7 +201,7 @@ impl Frame {
 /// Write a single PNG image.
 ///
 /// The frame is validated and normalized through [`Frame::rgba`] before encoding. Parent
-/// directories are created automatically, but an existing file is overwritten by `File::create`.
+/// directories are created automatically. An existing file is replaced once encoding succeeds.
 ///
 /// # Errors
 ///
@@ -205,19 +209,14 @@ impl Frame {
 /// frame cannot be converted to RGBA, or PNG encoding fails.
 pub fn write_png(path: &Path, frame: &Frame) -> Result<()> {
     let rgba = frame.rgba()?;
-    ensure_parent_dir(path)?;
-    let file = File::create(path)
-        .into_diagnostic()
-        .map_err(|error| error.wrap_err(format!("failed to create {}", path.display())))?;
-    let writer = BufWriter::new(file);
-    let mut encoder = png::Encoder::new(writer, frame.width, frame.height);
+    let mut output = OutputFile::create(path)?;
+    let mut encoder = png::Encoder::new(&mut output, frame.width, frame.height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
-    Ok(encoder
-        .write_header()
-        .into_diagnostic()?
-        .write_image_data(&rgba)
-        .into_diagnostic()?)
+    let mut writer = encoder.write_header().into_diagnostic()?;
+    writer.write_image_data(&rgba).into_diagnostic()?;
+    writer.finish().into_diagnostic()?;
+    output.commit()
 }
 
 /// Write a directory of numbered PNG frames.
@@ -293,11 +292,9 @@ pub(crate) fn png_sequence_frame(index: usize) -> String {
 /// Returns an error if the parent directory cannot be created, the file cannot be opened, or JSON
 /// serialization fails.
 pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
-    ensure_parent_dir(path)?;
-    let file = File::create(path)
-        .into_diagnostic()
-        .map_err(|error| error.wrap_err(format!("failed to create {}", path.display())))?;
-    Ok(serde_json::to_writer_pretty(BufWriter::new(file), value).into_diagnostic()?)
+    let mut output = OutputFile::create(path)?;
+    serde_json::to_writer_pretty(&mut output, value).into_diagnostic()?;
+    output.commit()
 }
 
 /// Write an MP4 video through `ffmpeg`.
@@ -445,7 +442,7 @@ fn write_video_with_progress(
             format.extension().to_uppercase()
         )
     })?;
-    ensure_parent_dir(path)?;
+    let output = OutputFile::create(path)?;
     let temp_dir = std::env::temp_dir().join(format!(
         "betamax-{}-{}-{}-{}",
         format.extension(),
@@ -458,12 +455,12 @@ fn write_video_with_progress(
     ));
     fs::create_dir_all(&temp_dir).into_diagnostic()?;
     let result = write_video_inner(
-        path, frames, framerate, format, &ffmpeg, &temp_dir, progress,
+        &output, frames, framerate, format, &ffmpeg, &temp_dir, progress,
     );
     let cleanup = fs::remove_dir_all(&temp_dir).into_diagnostic();
     result?;
     cleanup?;
-    Ok(())
+    output.commit()
 }
 
 /// Ensure the parent directory for a file output exists.
@@ -486,7 +483,7 @@ pub(crate) fn ensure_parent_dir(path: &Path) -> Result<()> {
 /// `framerate` is clamped to at least 1 FPS because ffmpeg rejects zero or negative rates and the
 /// runner already handles playback speed before this point.
 fn write_video_inner(
-    path: &Path,
+    output_file: &OutputFile,
     frames: &[(Frame, Duration)],
     framerate: f64,
     format: VideoFormat,
@@ -539,7 +536,7 @@ fn write_video_inner(
         .arg("-frames:v")
         .arg(format!("{output_frames:.0}"))
         .args(format.args(alpha))
-        .arg(path);
+        .arg(output_file.staging_path());
     let output = command
         .output()
         .into_diagnostic()
@@ -550,7 +547,7 @@ fn write_video_inner(
         message.write_all(&output.stdout).into_diagnostic()?;
         return Err(miette!(
             "ffmpeg failed while writing {}: {}",
-            path.display(),
+            output_file.path().display(),
             String::from_utf8_lossy(&message).trim()
         )
         .into());
