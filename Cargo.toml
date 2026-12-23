@@ -56,3 +56,11 @@ unsafe_op_in_unsafe_fn = "warn"
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "warn"
 unused_result_ok = "warn"
+
+# Rendering is much slower unoptimized, so optimize dependencies and betamax-core even in debug and
+# test builds. `"*"` covers only non-workspace packages, so betamax-core is named separately.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev.package.betamax-core]
+opt-level = 3

@@ -26,6 +26,14 @@ assert!(artifacts.final_state.is_some());
 Most users should install the `betamax` CLI crate. Use this crate directly when embedding Betamax in
 Rust tests or tools.
 
+Tests build dependencies without optimizations, which makes rendering much slower. Add this to your
+`Cargo.toml`; the runner warns when it is missing:
+
+```toml
+[profile.dev.package."*"]
+opt-level = 3
+```
+
 For a snapshot test that drives a terminal program and checks its state with
 [insta](https://insta.rs/), see
 [Snapshot state with insta](https://www.joshka.net/betamax/testing/terminal-testing/#snapshot-state-with-insta)

@@ -169,6 +169,14 @@ indoc = "2"
 insta = { version = "1", features = ["json"] }
 ```
 
+Tests build dependencies without optimizations, which makes rendering much slower. Optimize them,
+or the runner warns:
+
+```toml title="Cargo.toml"
+[profile.dev.package."*"]
+opt-level = 3
+```
+
 ```rust title="tests/snapshot.rs"
 use betamax_core::{Runner, Tape};
 use indoc::formatdoc;

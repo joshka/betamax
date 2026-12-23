@@ -540,6 +540,7 @@ where
     /// A failed run leaves files from earlier runs in place. The error lists the `Output`,
     /// `Screenshot`, and `State` paths this run did not write: old files first, then missing ones.
     pub fn run_artifacts(&mut self, tape: &Tape) -> Result<RunArtifacts> {
+        warn_if_unoptimized();
         let outputs = classify_outputs(tape)?;
         let declared = DeclaredOutputs::before_run(tape);
         self.run_declared(tape, outputs, &declared)
@@ -1574,6 +1575,22 @@ fn glide_path(
             (cell, elapsed(step) - elapsed(step - 1))
         })
         .collect()
+}
+
+/// Warns once per process when betamax-core was compiled at `opt-level = 0`.
+///
+/// Unoptimized rendering is many times slower, which can make recordings stutter and waits time
+/// out. This usually happens when betamax-core is a dev-dependency built in the dev profile.
+fn warn_if_unoptimized() {
+    static WARNED: std::sync::Once = std::sync::Once::new();
+    if env!("BETAMAX_CORE_OPT_LEVEL") == "0" {
+        WARNED.call_once(|| {
+            tracing::warn!(
+                "betamax-core was built without optimizations, so rendering is much slower; \
+                 add `[profile.dev.package.\"*\"] opt-level = 3` to Cargo.toml or build with --release"
+            );
+        });
+    }
 }
 
 #[cfg(test)]
