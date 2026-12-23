@@ -4,7 +4,7 @@
 //! that convention without requiring every tape to configure a prompt manually.
 
 use std::ffi::{OsStr, OsString};
-use std::path::Path;
+use std::path::{Component, Path};
 
 use miette::miette;
 use portable_pty::CommandBuilder;
@@ -51,10 +51,21 @@ impl ShellLaunch {
     /// If the tape provided only a shell binary, Betamax adds flags that suppress user startup
     /// files and history where practical. If the tape provided explicit arguments, they are
     /// preserved exactly because the user has taken control of shell startup behavior.
+    ///
+    /// A relative program path such as `target/debug/app` becomes `./target/debug/app`. As in a
+    /// POSIX shell, a separator means a path rather than a `PATH` lookup, but `portable-pty` only
+    /// skips `PATH` for programs that start with `./` or `../`.
     pub(crate) fn from_argv(argv: &[OsString]) -> Self {
         let mut argv = argv.to_vec();
         if argv.is_empty() {
             argv.push(OsString::from(DEFAULT_SHELL));
+        }
+
+        let program = Path::new(&argv[0]);
+        if has_separator(program)
+            && matches!(program.components().next(), Some(Component::Normal(_)))
+        {
+            argv[0] = Path::new(".").join(program).into_os_string();
         }
 
         let kind = shell_kind(&argv[0]);
@@ -92,24 +103,31 @@ impl ShellLaunch {
     }
 }
 
+/// Whether a shell program names a path rather than a command to look up on `PATH`.
+fn has_separator(program: &Path) -> bool {
+    program.components().count() > 1
+}
+
 /// Fail before PTY startup when the shell program can't be found.
 ///
-/// A program containing a path separator must exist as given. A bare name is looked up on `PATH`,
-/// using a tape `Env PATH` override when present because that is the `PATH` the spawn sees.
+/// A program containing a path separator must exist as given, relative to the current directory,
+/// which is also where the shell starts. A bare name is looked up on `PATH`, using a tape `Env
+/// PATH` override when present because that is the `PATH` the spawn sees.
 /// Checking here gives a targeted error instead of a vague PTY spawn failure, which matters most
 /// for the bash default on hosts without bash.
 pub(crate) fn ensure_shell_exists(program: &OsStr, env: &[(String, String)]) -> Result<()> {
-    let found = if Path::new(program).components().count() > 1 {
-        Path::new(program).is_file()
+    let path = Path::new(program);
+    let found = if has_separator(path) {
+        path.is_file()
     } else {
-        let path = env
+        let search_path = env
             .iter()
             .rev()
             .find(|(key, _)| key == "PATH")
             .map(|(_, value)| OsString::from(value))
             .or_else(|| std::env::var_os("PATH"))
             .unwrap_or_default();
-        std::env::split_paths(&path).any(|dir| dir.join(program).is_file())
+        std::env::split_paths(&search_path).any(|dir| dir.join(program).is_file())
     };
     if found {
         return Ok(());
@@ -119,6 +137,20 @@ pub(crate) fn ensure_shell_exists(program: &OsStr, env: &[(String, String)]) -> 
         return Err(miette!(
             "shell `{name}` not found on PATH; tapes run in bash unless they set a shell, \
              so install bash or add `Set Shell \"sh\"` (or another installed shell) to the tape"
+        )
+        .into());
+    }
+    if has_separator(path) && path.is_relative() {
+        return Err(miette!(
+            "shell `{name}` not found; the path in `Set Shell` is relative to the directory \
+             Betamax runs in, not the tape file"
+        )
+        .into());
+    }
+    if path.is_file() {
+        return Err(miette!(
+            "shell `{name}` not found on PATH; to run the file in the current directory, use \
+             `Set Shell \"./{name}\"`"
         )
         .into());
     }
@@ -207,6 +239,45 @@ mod tests {
         assert!(error
             .to_string()
             .contains("shell `/nonexistent/zsh` not found"));
+    }
+
+    #[test]
+    fn missing_relative_shell_path_names_its_base() {
+        let error = ensure_shell_exists(OsStr::new("./nonexistent/app"), &[]).unwrap_err();
+
+        let message = error.to_string();
+        assert!(message.contains("`./nonexistent/app`"), "{message}");
+        assert!(
+            message.contains("relative to the directory Betamax runs in"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn bare_name_in_current_directory_suggests_a_path() {
+        // Cargo runs unit tests from the package root, which has a Cargo.toml.
+        let error = ensure_shell_exists(OsStr::new("Cargo.toml"), &[]).unwrap_err();
+
+        let message = error.to_string();
+        assert!(message.contains("not found on PATH"), "{message}");
+        assert!(message.contains(r#"Set Shell "./Cargo.toml""#), "{message}");
+    }
+
+    #[test]
+    fn only_relative_paths_gain_a_dot_prefix() {
+        for (program, expected) in [
+            ("target/debug/app", "./target/debug/app"),
+            ("./app", "./app"),
+            ("../app", "../app"),
+            ("/usr/bin/app", "/usr/bin/app"),
+            ("app", "app"),
+        ] {
+            let launch = ShellLaunch::from_argv(&[OsString::from(program)]);
+            assert_eq!(launch.argv, [OsString::from(expected)]);
+        }
+
+        let launch = ShellLaunch::from_argv(&["bin/app", "sub/file"].map(OsString::from));
+        assert_eq!(launch.argv, ["./bin/app", "sub/file"].map(OsString::from));
     }
 
     #[test]
