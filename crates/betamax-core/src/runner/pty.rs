@@ -1,5 +1,7 @@
 //! PTY process management and output draining.
 
+mod exit;
+
 use std::io::{Read, Write};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;

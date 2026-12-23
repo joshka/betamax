@@ -90,6 +90,8 @@
 #                                   AssertStyle 4 2 3 '{{"fg":"#7ecf91","bold":true}}'
 #   AssertState[@<time>] <path>.json
 #                                   Match a baseline file written by State
+#   AssertExit[@<time>] <status>    Wait for the program the tape started to exit with <status>.
+#                                   To check a command typed into a shell, end it with "; exit"
 #
 # Sleep:
 #   Sleep <time>                    Sleep for <time>, such as 500ms or 2s. Bare numbers are seconds
