@@ -1,8 +1,9 @@
 //! PTY process management and output draining.
 
 mod exit;
+mod input;
 
-use std::io::{Read, Write};
+use std::io::Read;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -11,6 +12,7 @@ use miette::{miette, Context, IntoDiagnostic};
 use nix::sys::termios::LocalFlags;
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 
+use self::input::{InputProgress, InputWriter, PendingInput};
 use super::capture::{
     append_visible_frame, capture_frame, collect_title_changes, extend_unchanged_frame,
     CaptureState,
@@ -62,8 +64,8 @@ enum PollOutcome {
 pub(super) struct PtySession {
     /// Control handle retained for runtime resize, released with this session.
     master: Box<dyn portable_pty::MasterPty + Send>,
-    /// Writable PTY master side.
-    writer: Box<dyn Write + Send>,
+    /// Queue of input for the PTY master side.
+    input: InputWriter,
     /// Reader-thread channel carrying raw bytes from the PTY.
     reader: Receiver<Vec<u8>>,
     /// Child process handle kept alive for the session lifetime.
@@ -162,7 +164,7 @@ impl PtySession {
 
         Ok(Self {
             master: pair.master,
-            writer,
+            input: InputWriter::new(writer),
             reader: output_rx,
             child,
             output_closed: false,
@@ -223,11 +225,16 @@ impl PtySession {
     ///
     /// Capture runs implement typing inline because they need to drain and sample frames after each
     /// character.
-    pub(super) fn type_text(&mut self, text: &str, delay: Option<Duration>) -> Result<()> {
+    pub(super) fn type_text(
+        &mut self,
+        text: &str,
+        delay: Option<Duration>,
+        limit: Duration,
+    ) -> Result<()> {
         let delay = delay.unwrap_or(Duration::ZERO);
         for ch in text.chars() {
             let mut buf = [0u8; 4];
-            self.write_all(ch.encode_utf8(&mut buf).as_bytes())?;
+            self.write_all(ch.encode_utf8(&mut buf).as_bytes(), limit)?;
             if !delay.is_zero() {
                 thread::sleep(delay);
             }
@@ -235,23 +242,51 @@ impl PtySession {
         Ok(())
     }
 
-    /// Write raw input bytes to the PTY.
-    pub(super) fn write_all(&mut self, bytes: &[u8]) -> Result<()> {
-        if bytes.len() == 1 {
-            tracing::trace!(
-                bytes = bytes.len(),
-                sample = %ByteSample(bytes),
-                "writing bytes to PTY",
-            );
-        } else {
-            tracing::trace!(
-                bytes = bytes.len(),
-                sample = %ByteSample(bytes),
-                "writing byte sample to PTY",
-            );
-            tracing::debug!(bytes = bytes.len(), "writing bytes to PTY",);
+    /// Write raw input bytes to the PTY without capture support.
+    ///
+    /// Fails if the program accepts nothing for `limit`; see [`Self::send_input`].
+    pub(super) fn write_all(&mut self, bytes: &[u8], limit: Duration) -> Result<()> {
+        log_input(bytes);
+        let mut pending = self.input.queue(bytes).into_diagnostic()?;
+        loop {
+            match self.input.wait(&mut pending, limit).into_diagnostic()? {
+                InputProgress::Done => return Ok(()),
+                InputProgress::Advanced => {}
+                InputProgress::Stalled => return Err(input_stalled(&pending, bytes, limit)),
+            }
         }
-        Ok(self.writer.write_all(bytes).into_diagnostic()?)
+    }
+
+    /// Send input to the program, recording frames while it is not reading.
+    ///
+    /// The kernel holds little unread input, so a program that stops reading blocks a long paste
+    /// or a run of keys and mouse events. Each part must be accepted within `WaitTimeout`. The
+    /// limit restarts whenever the program reads some, so a slow reader still gets all of it.
+    pub(super) fn send_input(
+        &mut self,
+        terminal: &mut impl TerminalSession,
+        bytes: &[u8],
+        settings: &Settings,
+        capture: &mut CaptureState,
+    ) -> Result<()> {
+        log_input(bytes);
+        let limit = settings.wait_timeout;
+        let mut pending = self.input.queue(bytes).into_diagnostic()?;
+        let mut last_progress = Instant::now();
+        loop {
+            let wait = settings.capture_interval();
+            match self.input.wait(&mut pending, wait).into_diagnostic()? {
+                InputProgress::Done => return Ok(()),
+                InputProgress::Advanced => last_progress = Instant::now(),
+                InputProgress::Stalled => {
+                    self.apply_queued(terminal)?;
+                    self.drain_until(terminal, Instant::now(), settings, capture)?;
+                    if last_progress.elapsed() >= limit {
+                        return Err(input_stalled(&pending, bytes, limit));
+                    }
+                }
+            }
+        }
     }
 
     /// Apply shell startup output until the shell is ready for typing, for at most `limit`.
@@ -372,12 +407,15 @@ impl PtySession {
             >= MAX_SYNC_HOLD
     }
 
-    /// Write PTY bytes into the terminal and forward any reply it produces.
+    /// Write PTY bytes into the terminal and queue any reply it produces.
+    ///
+    /// Replies are not waited for: a program that sends queries without reading the answers would
+    /// otherwise block a `Wait` past its timeout.
     fn feed(&mut self, terminal: &mut impl TerminalSession, bytes: &[u8]) -> Result<()> {
         terminal.write_vt(bytes);
         let reply = terminal.take_pending_pty_reply();
         if !reply.is_empty() {
-            self.write_all(&reply)?;
+            self.input.queue(&reply).into_diagnostic()?;
         }
         Ok(())
     }
@@ -698,6 +736,33 @@ impl Drop for PtySession {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+fn log_input(bytes: &[u8]) {
+    if bytes.len() == 1 {
+        tracing::trace!(
+            bytes = bytes.len(),
+            sample = %ByteSample(bytes),
+            "writing bytes to PTY",
+        );
+    } else {
+        tracing::trace!(
+            bytes = bytes.len(),
+            sample = %ByteSample(bytes),
+            "writing byte sample to PTY",
+        );
+        tracing::debug!(bytes = bytes.len(), "writing bytes to PTY",);
+    }
+}
+
+fn input_stalled(pending: &PendingInput, bytes: &[u8], limit: Duration) -> crate::Error {
+    miette!(
+        "the program stopped reading input: {} of {} bytes were not accepted within {limit:?} \
+         (`WaitTimeout`)",
+        pending.remaining,
+        bytes.len()
+    )
+    .into()
 }
 
 fn log_pty_drain(message: &'static str, bytes: &[u8]) {
