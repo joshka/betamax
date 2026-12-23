@@ -18,6 +18,7 @@ const ANSI_RESET: &str = "\x1b[0m";
 const ANSI_BLUE: &str = "\x1b[34m";
 
 #[derive(Debug, clap::Parser)]
+#[command(after_help = format!("Docs: {}", crate::CLI_DOCS))]
 pub struct Run {
     /// File to read input from, or `-` for stdin
     input: FileOrStdin,
@@ -58,7 +59,11 @@ impl Run {
             ));
         }
         if !self.quiet {
-            println!("{ANSI_BLUE}running {}{ANSI_RESET}", self.input.filename());
+            println!(
+                "{ANSI_BLUE}betamax {}: running {}{ANSI_RESET}",
+                env!("CARGO_PKG_VERSION"),
+                self.input.filename()
+            );
         }
         let source = self.input.clone().contents().into_diagnostic()?;
         let tape_path = self

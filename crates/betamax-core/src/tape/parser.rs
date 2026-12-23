@@ -319,12 +319,12 @@ fn expand_source(
         let message = err.to_string();
         // Name the sourced tape on bare line errors; extend the chain on errors from deeper tapes.
         if message.starts_with("line ") {
-            miette!("{display} {message} (sourced at {sourced_at})").into()
+            err.with_message(format!("{display} {message} (sourced at {sourced_at})"))
         } else if let Some(chain) = message
             .strip_suffix(')')
             .filter(|m| m.contains("(sourced at "))
         {
-            miette!("{chain}, sourced at {sourced_at})").into()
+            err.with_message(format!("{chain}, sourced at {sourced_at})"))
         } else {
             err
         }
@@ -601,15 +601,17 @@ fn parse_tokens(
                         count: count.unwrap_or(1),
                     });
                 } else {
-                    return Err(
-                        miette!("line {line_number}: unsupported tape command `{name}`").into(),
-                    );
+                    return Err(unknown_command(line_number, name));
                 }
             }
         }
     }
 
     Ok(())
+}
+
+fn unknown_command(line: usize, name: &str) -> crate::Error {
+    crate::Error::unknown_name(&format!("line {line}"), "command", name)
 }
 
 fn parse_assertion(
@@ -744,7 +746,7 @@ fn parse_mouse_click(
     };
     let mut commands = Vec::new();
     // Anything that is not a number starts the next command, so a mistyped button is reported as
-    // an unsupported command.
+    // an unknown command.
     if tokens
         .get(cursor + consumed)
         .is_some_and(|token| token.starts_with(|ch: char| ch.is_ascii_digit() || ch == '-'))
@@ -787,10 +789,10 @@ fn parse_mouse_name(line: usize, name: &str) -> Result<(&str, KeyModifiers)> {
             {
                 action = Some(part)
             }
-            _ => return Err(miette!("line {line}: invalid mouse command `{name}`").into()),
+            _ => return Err(unknown_command(line, name)),
         }
     }
-    let action = action.ok_or_else(|| miette!("line {line}: invalid mouse command `{name}`"))?;
+    let action = action.ok_or_else(|| unknown_command(line, name))?;
     Ok((action, modifiers))
 }
 
@@ -856,7 +858,7 @@ fn parse_mouse(
             )?;
             (MouseEvent::Scroll { direction, count }, 2)
         }
-        _ => return Err(miette!("line {line}: invalid mouse command `{name}`").into()),
+        _ => return Err(unknown_command(line, name)),
     };
     Ok((event, modifiers, consumed))
 }
@@ -1831,7 +1833,7 @@ Wait+Screen ready WindowTitle final"#,
         ] {
             let error = Tape::parse(name).unwrap_err().to_string();
             assert!(
-                error.contains(&format!("unsupported tape command `{name}`")),
+                error.contains(&format!("has no command `{name}`")),
                 "{name}: {error}"
             );
         }
@@ -2089,10 +2091,7 @@ Wait+Screen ready WindowTitle final"#,
         }
         // Moving the flags would not fix this line, so its own error stands.
         let error = Tape::parse("Wait /tmp Enter foo/m Bogus").unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            "line 1: unsupported tape command `foo/m`"
-        );
+        assert_eq!(error.to_string(), unknown_command(1, "foo/m").to_string());
     }
 
     #[test]
@@ -2278,6 +2277,21 @@ Wait+Screen ready WindowTitle final"#,
     }
 
     #[test]
+    fn only_unknown_command_names_suggest_upgrading() {
+        let help = |source: &str| {
+            let error = Tape::parse(source).unwrap_err();
+            miette::Diagnostic::help(&error).map(|help| help.to_string())
+        };
+        for source in ["Teleport", "MouseTeleport 3 4", "Hyper+MouseDown Left"] {
+            let help = help(source).unwrap_or_else(|| panic!("no help for {source:?}"));
+            assert!(help.contains("upgrade"), "{help}");
+        }
+        for source in ["MouseDown Sideways", "Resize 0 24", "Sleep soon", "Type"] {
+            assert_eq!(help(source), None, "{source:?}");
+        }
+    }
+
+    #[test]
     fn source_errors_point_into_the_sourced_tape() {
         let dir = tape_dir(
             "inner-error",
@@ -2286,11 +2300,11 @@ Wait+Screen ready WindowTitle final"#,
                 ("setup.tape", "Type \"ok\"\nBogus"),
             ],
         );
-        let error = parse_dir(&dir, &mut Vec::new()).unwrap_err().to_string();
-        assert!(
-            error.contains("setup.tape line 2: unsupported tape command `Bogus`"),
-            "{error}"
-        );
+        let error = parse_dir(&dir, &mut Vec::new()).unwrap_err();
+        assert!(miette::Diagnostic::help(&error).is_some());
+        let error = error.to_string();
+        let expected = format!("setup.tape {}", unknown_command(2, "Bogus"));
+        assert!(error.contains(&expected), "{error}");
         assert!(
             error.contains("(sourced at ") && error.contains("main.tape line 3)"),
             "{error}"
@@ -2307,8 +2321,10 @@ Wait+Screen ready WindowTitle final"#,
                 ("b.tape", "Bogus"),
             ],
         );
-        let error = parse_dir(&dir, &mut Vec::new()).unwrap_err().to_string();
-        assert!(error.contains("b.tape line 1: unsupported"), "{error}");
+        let error = parse_dir(&dir, &mut Vec::new()).unwrap_err();
+        assert!(miette::Diagnostic::help(&error).is_some());
+        let error = error.to_string();
+        assert!(error.contains("b.tape line 1: betamax"), "{error}");
         assert!(error.contains("a.tape line 2, sourced at "), "{error}");
         assert!(error.ends_with("main.tape line 1)"), "{error}");
     }

@@ -283,6 +283,7 @@ impl FailureBundle {
         let first = (failure.index + 1).saturating_sub(RECENT_COMMANDS);
         Report {
             schema: REPORT_SCHEMA,
+            betamax_version: env!("CARGO_PKG_VERSION"),
             command: CommandReport::new(failure.tape, failure.index),
             error,
             elapsed_ms: failure.elapsed.map(|elapsed| elapsed.as_millis()),
@@ -335,6 +336,7 @@ impl FailureBundle {
             )
             .unwrap();
         }
+        writeln!(text, "Betamax:  {}", report.betamax_version).unwrap();
         text.push_str("\nError:\n");
         push_indented(&mut text, &report.error);
 
@@ -410,6 +412,7 @@ impl FailureBundle {
 #[derive(Debug, Serialize)]
 struct Report {
     schema: u32,
+    betamax_version: &'static str,
     command: CommandReport,
     error: String,
     elapsed_ms: Option<u128>,

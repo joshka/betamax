@@ -13,6 +13,7 @@ use miette::{miette, Context, IntoDiagnostic, Result};
 use super::warnings::print_tape_warning;
 
 #[derive(Debug, clap::Parser)]
+#[command(after_help = format!("Docs: {}", crate::CLI_DOCS))]
 pub struct Validate {
     /// Tape file paths or glob patterns to validate
     inputs: Vec<String>,

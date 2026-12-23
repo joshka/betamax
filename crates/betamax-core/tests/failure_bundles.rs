@@ -60,6 +60,8 @@ Wait+Screen@500ms "Ready"
     );
 
     let report = report(&bundle);
+    assert_eq!(report["schema"], 1);
+    assert_eq!(report["betamax_version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(report["command"]["number"], 5);
     assert_eq!(report["command"]["location"], "line 7");
     assert_eq!(report["wait"]["target"], "screen");
@@ -84,6 +86,10 @@ Wait+Screen@500ms "Ready"
     let text = read(&bundle, "report.txt");
     assert!(
         text.starts_with("Tape command 5 of 5 failed at line 7 after"),
+        "{text}"
+    );
+    assert!(
+        text.contains(concat!("\nBetamax:  ", env!("CARGO_PKG_VERSION"), "\n")),
         "{text}"
     );
     assert!(

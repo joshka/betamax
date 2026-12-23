@@ -9,6 +9,7 @@ use miette::{IntoDiagnostic, Result};
 
 /// List available themes
 #[derive(Debug, Parser)]
+#[command(after_help = format!("Docs: {}", crate::CLI_DOCS))]
 pub struct ListThemes {
     /// output in markdown format
     #[arg(long)]

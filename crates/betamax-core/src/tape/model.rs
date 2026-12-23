@@ -125,6 +125,11 @@ impl Tape {
     /// This is every header command plus the startup commands that apply to the whole tape from
     /// later positions. See [`Tape::header_len`].
     pub fn startup_commands(&self) -> impl Iterator<Item = &Command> {
+        self.indexed_startup_commands().map(|(_, command)| command)
+    }
+
+    /// [`Tape::startup_commands`] with each command's index, for looking up its location.
+    pub(crate) fn indexed_startup_commands(&self) -> impl Iterator<Item = (usize, &Command)> {
         let header_len = self.header_len();
         self.commands
             .iter()
@@ -137,7 +142,6 @@ impl Tape {
                         _ => false,
                     }
             })
-            .map(|(_, command)| command)
     }
 
     /// Iterate over top-level `Output` paths in source order.
