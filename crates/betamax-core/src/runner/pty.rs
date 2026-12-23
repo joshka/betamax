@@ -978,7 +978,7 @@ mod tests {
         let shown: Vec<_> = capture
             .frames
             .iter()
-            .map(|(captured, _)| centre(&captured.frame))
+            .map(|(captured, _)| centre(&captured.frame.unpack().unwrap()))
             .skip_while(|pixel| !colors.contains(pixel))
             .collect();
         // How many frames land, and which catch an image mid-replacement, depends on runner
@@ -1057,7 +1057,7 @@ mod tests {
             .frames
             .iter()
             .map(|(captured, delay)| {
-                let frame = &captured.frame;
+                let frame = &captured.frame.unpack().unwrap();
                 let offset = y as usize * frame.stride + x as usize * 4;
                 let pixel = <[u8; 4]>::try_from(&frame.pixels[offset..offset + 4]).unwrap();
                 (pixel, *delay)
