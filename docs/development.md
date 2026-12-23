@@ -257,6 +257,10 @@ Binary release assets are built by the `prepare-release-assets` and `release-ass
 changelog content, and GitHub Release creation; the asset jobs upload cargo-binstall archives for
 supported native targets.
 
+The `bump-homebrew-tap` job then updates the formula in [joshka/homebrew-tap][homebrew-tap]. The
+formula runs `betamax completion` and `betamax man` during installation, so changing those commands'
+names or flags also needs a formula change.
+
 ## Platform and tooling notes
 
 `libghostty-vt-sys` is a native dependency and currently determines Betamax's platform support.
