@@ -828,10 +828,11 @@ last valid column and row after shrinking; held buttons remain held.
 
 The terminal backend updates before the PTY notification, so child redraw goes into the new grid.
 Either update failing aborts the tape; commands do not continue with inconsistent dimensions.
-Optional kernel pixel dimensions use grid size times cell metrics, or zero (unspecified) if they
-exceed the PTY's 16-bit pixel fields. The PTY control handle remains alive for the session and is
-released with its reader, writer, and child handles. A custom `TerminalSession` can implement
-`resize`; the default returns an unsupported-resize error when this command runs.
+Optional kernel pixel dimensions, at startup and after `Resize`, use grid size times cell metrics
+without `Padding`, or zero (unspecified) if they exceed the PTY's 16-bit pixel fields. The PTY
+control handle remains alive for the session and is released with its reader, writer, and child
+handles. A custom `TerminalSession` can implement `resize`; the default returns an
+unsupported-resize error when this command runs.
 
 ### `Sleep <duration>`
 

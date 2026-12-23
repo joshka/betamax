@@ -122,12 +122,7 @@ impl PtySession {
         ensure_shell_exists(&shell.argv[0], &settings.env)?;
         let pty_system = native_pty_system();
         let pair = pty_system
-            .openpty(PtySize {
-                rows: settings.rows,
-                cols: settings.columns,
-                pixel_width: settings.presentation.terminal_canvas_width() as u16,
-                pixel_height: settings.presentation.terminal_canvas_height() as u16,
-            })
+            .openpty(pty_size(settings.columns, settings.rows, settings))
             .map_err(|error| miette!("failed to open PTY: {error}"))?;
 
         let mut command = CommandBuilder::from_argv(shell.argv);
@@ -215,19 +210,7 @@ impl PtySession {
     /// Change kernel winsize and notify the child through the normal PTY resize mechanism.
     pub(super) fn resize(&self, columns: u16, rows: u16, settings: &Settings) -> Result<()> {
         self.master
-            .resize(PtySize {
-                cols: columns,
-                rows,
-                // Zero means unspecified when the optional pixel dimensions exceed PTY limits.
-                pixel_width: u16::try_from(
-                    u32::from(columns) * settings.presentation.text.cell_width(),
-                )
-                .unwrap_or(0),
-                pixel_height: u16::try_from(
-                    u32::from(rows) * settings.presentation.text.cell_height(),
-                )
-                .unwrap_or(0),
-            })
+            .resize(pty_size(columns, rows, settings))
             .map_err(|error| {
                 miette!("failed to resize PTY to {columns} columns by {rows} rows: {error}")
             })?;
@@ -810,6 +793,21 @@ fn record_capture(
     Ok(captured_at)
 }
 
+/// Kernel window size for a grid, with pixel dimensions covering only the cells.
+///
+/// Programs divide the pixel size by the grid to get the cell size, so padding must not count.
+fn pty_size(columns: u16, rows: u16, settings: &Settings) -> PtySize {
+    let text = &settings.presentation.text;
+    // Zero means unspecified when the optional pixel dimensions exceed PTY limits.
+    let pixels = |cells: u16, cell: u32| u16::try_from(u32::from(cells) * cell).unwrap_or(0);
+    PtySize {
+        cols: columns,
+        rows,
+        pixel_width: pixels(columns, text.cell_width()),
+        pixel_height: pixels(rows, text.cell_height()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -818,6 +816,24 @@ mod tests {
         TerminalTheme, TextSettings,
     };
     use crate::tape::Tape;
+
+    #[test]
+    fn padding_does_not_change_the_reported_pixel_size() {
+        let tape =
+            Tape::parse("Set Shell \"/usr/bin/true\"\nSet Columns 80\nSet Rows 24\nSet Padding 60")
+                .unwrap();
+        let settings = Settings::from_tape(&tape).unwrap();
+        let pty = PtySession::spawn(&settings).unwrap();
+
+        let text = &settings.presentation.text;
+        let spawned = pty.master.get_size().unwrap();
+        assert_eq!((spawned.cols, spawned.rows), (80, 24));
+        assert_eq!(u32::from(spawned.pixel_width), 80 * text.cell_width());
+        assert_eq!(u32::from(spawned.pixel_height), 24 * text.cell_height());
+
+        pty.resize(80, 24, &settings).unwrap();
+        assert_eq!(pty.master.get_size().unwrap(), spawned);
+    }
 
     #[test]
     fn checkpoint_consumes_queued_output_before_accepting_a_matching_screen() {
