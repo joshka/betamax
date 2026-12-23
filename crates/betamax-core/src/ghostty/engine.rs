@@ -334,6 +334,10 @@ impl TerminalSession for GhosttySession {
         Ok(state)
     }
 
+    fn mouse_reporting_active(&self) -> bool {
+        self.terminal.is_mouse_tracking().unwrap_or(true)
+    }
+
     fn synchronized_update_active(&self) -> bool {
         self.terminal.mode(Mode::SYNC_OUTPUT).unwrap_or(false)
     }

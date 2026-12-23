@@ -1,6 +1,7 @@
 //! Exercise input through a real PTY and an independent event decoder.
 
 use std::path::PathBuf;
+use std::sync::mpsc;
 
 use betamax_core::ghostty::{
     CaptureRequest, GhosttyFrameCapture, PixelSize, TerminalGrid, TerminalTheme, TextSettings,
@@ -147,6 +148,79 @@ fn run_fixture(name: &str, commands: &str) -> betamax_core::ghostty::TerminalSta
         .unwrap()
         .final_state
         .unwrap()
+}
+
+#[test]
+fn ignored_clicks_warn_twice_at_most() {
+    // Mode 0 turns reporting off and mode 2 turns it back on, as if the program had restarted.
+    let warnings = run_for_warnings(
+        r#"
+        Type "0"
+        Wait+Screen@5s "mode 0"
+        MouseMove 4 2
+        MouseDown Left
+        MouseUp Left
+        Type "2"
+        Wait+Screen@5s "mode 2"
+        MouseDown Left
+        MouseUp Left
+        Wait+Screen@5s "mouse up left 4 2 none"
+        Type "0"
+        Wait+Screen@5s /(?s)mode 0.*mode 0/
+        Shift+MouseScroll Up 1
+        MouseScroll Down 3
+        MouseDown Left
+        "#,
+    );
+    assert_eq!(
+        warnings,
+        [
+            "line 9: `MouseDown Left` ignored: mouse reporting is off; if the program is still \
+             starting, add `Wait+Screen` first",
+            "line 18: `Shift+MouseScroll Up 1` also ignored; omitting further repeats",
+        ]
+    );
+}
+
+#[test]
+fn filtered_events_and_moves_do_not_warn() {
+    // Mode 1 reports clicks only, so the bare move and the drag send nothing by design. With
+    // reporting off, a move still places the pointer and a release may follow a click that quit.
+    let warnings = run_for_warnings(
+        r#"
+        Type "1"
+        Wait+Screen@5s "mode 1"
+        MouseMove 4 2
+        MouseDown Left
+        MouseMove 8 3
+        Wait+Screen@5s "mouse down left 4 2 none"
+        Type "0"
+        Wait+Screen@5s "mode 0"
+        MouseUp Left
+        MouseMove 5 5
+        MouseMove 9 9 duration: 40ms
+        "#,
+    );
+    assert_eq!(warnings, [""; 0]);
+}
+
+/// Run `commands` against the event fixture and return its run warnings.
+fn run_for_warnings(commands: &str) -> Vec<String> {
+    let fixture = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/terminal_events.py"
+    );
+    let tape = Tape::parse(&format!(
+        "Set Shell \"python3 {fixture}\"\nSet TypingSpeed 0ms\nHide\nWait+Screen@5s \"ready\"\n\
+         {commands}"
+    ))
+    .unwrap();
+    let (sender, receiver) = mpsc::channel();
+    Runner::new()
+        .with_warnings(move |warning| sender.send(warning.to_string()).unwrap())
+        .run_artifacts(&tape)
+        .unwrap();
+    receiver.try_iter().collect()
 }
 
 #[test]

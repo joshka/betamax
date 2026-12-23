@@ -460,7 +460,8 @@ struct Files {
     report_json: Option<&'static str>,
 }
 
-fn location(tape: &Tape, index: usize) -> String {
+/// Describe where the command at `index` came from, for messages.
+pub(super) fn location(tape: &Tape, index: usize) -> String {
     tape.location(index)
         .map_or_else(|| format!("command {}", index + 1), str::to_string)
 }

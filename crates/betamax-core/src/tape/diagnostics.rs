@@ -1,7 +1,8 @@
-//! Advisory diagnostics for parsed tapes.
+//! Advisory diagnostics for tapes.
 //!
-//! Warnings flag VHS tape patterns that Betamax accepts for compatibility but that do not do what
-//! their position suggests. They never change parse success.
+//! Parse warnings flag VHS tape patterns that Betamax accepts for compatibility but that do not do
+//! what their position suggests. Run warnings flag commands that had no effect. Neither changes
+//! whether the tape succeeds.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -49,6 +50,17 @@ pub enum TapeWarningKind {
         /// The joined text that is typed.
         text: String,
     },
+    /// A button press or wheel command sent nothing because mouse reporting was off.
+    ///
+    /// Only a run can find this, so it goes to [`Runner::with_warnings`], not the parser.
+    ///
+    /// [`Runner::with_warnings`]: crate::Runner::with_warnings
+    MouseReportingOff {
+        /// The command as written in tape syntax, such as `MouseDown Left`.
+        command: String,
+        /// Whether an earlier command was already reported; later ones are omitted.
+        repeat: bool,
+    },
 }
 
 /// What Betamax does with a `Set` that follows runtime commands.
@@ -95,6 +107,17 @@ impl fmt::Display for TapeWarning {
                 f,
                 "`Type` with {strings} strings types them joined by spaces; write one string: `Type {text:?}`"
             ),
+            TapeWarningKind::MouseReportingOff {
+                command,
+                repeat: false,
+            } => write!(
+                f,
+                "`{command}` ignored: mouse reporting is off; if the program is still starting, add `Wait+Screen` first"
+            ),
+            TapeWarningKind::MouseReportingOff {
+                command,
+                repeat: true,
+            } => write!(f, "`{command}` also ignored; omitting further repeats"),
         }
     }
 }

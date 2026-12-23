@@ -66,7 +66,7 @@ mod window_title;
 pub use artifacts::RunArtifacts;
 use caption::active_caption;
 use capture::{append_final_gif_frame, append_visible_frame, capture_frame, CaptureState};
-use failure::{failure_root, Failure, FailureBundle, WaitReport};
+use failure::{failure_root, location, Failure, FailureBundle, WaitReport};
 #[doc(inline)]
 use pty::{PtySession, ShellStatus};
 use requirements::validate_required_programs;
@@ -83,8 +83,8 @@ use crate::media::{
 };
 use crate::output::{classify_outputs, Outputs};
 use crate::tape::{
-    Assertion, Command, Key, KeyCode, KeyModifiers, MouseEvent, Tape, Value, ViewportDirection,
-    WaitPattern, WaitTarget,
+    Assertion, Command, Key, KeyCode, KeyModifiers, MouseEvent, Tape, TapeWarning, TapeWarningKind,
+    Value, ViewportDirection, WaitPattern, WaitTarget,
 };
 
 /// One title notification and the raw terminal image at that exact VT boundary.
@@ -204,6 +204,14 @@ pub trait TerminalSession {
         Err(miette!("terminal backend does not support mouse input").into())
     }
 
+    /// Whether the program has any mouse reporting mode on.
+    ///
+    /// The runner warns when a press or wheel command sends nothing while this is `false`. Default
+    /// is `true`, which never warns, for backends that do not track the mode.
+    fn mouse_reporting_active(&self) -> bool {
+        true
+    }
+
     /// Move the viewport through scrollback by `rows`, negative toward older output.
     ///
     /// The viewport stays put as new output arrives. Custom backends may leave the default,
@@ -288,6 +296,8 @@ pub struct Runner<C = GhosttyFrameCapture> {
     capture: C,
     /// Optional sink for deterministic media-writing progress.
     media_progress: Box<dyn MediaProgressReporter>,
+    /// Receives warnings found while the tape runs.
+    warn: Box<dyn FnMut(TapeWarning) + Send>,
     /// Directory of the tape file, used as a fallback base for relative asset paths.
     tape_dir: Option<PathBuf>,
     /// Root for failure bundles, overriding `BETAMAX_FAILURE_DIR`.
@@ -410,6 +420,7 @@ impl<C> Runner<C> {
             progress: false,
             capture,
             media_progress: Box::new(NoMediaProgress),
+            warn: Box::new(|_| {}),
             tape_dir: None,
             failure_dir: None,
         }
@@ -430,6 +441,19 @@ impl<C> Runner<C> {
     /// progress bars without making terminal UI a core dependency.
     pub fn with_media_progress(mut self, progress: impl MediaProgressReporter + 'static) -> Self {
         self.media_progress = Box::new(progress);
+        self
+    }
+
+    /// Receive warnings found while a tape runs.
+    ///
+    /// `warn` gets [`TapeWarningKind::MouseReportingOff`] when `MouseDown` or `MouseScroll` sends
+    /// nothing because the program has not enabled mouse reporting. A run reports the first two
+    /// ignored commands, the second with `repeat` set, and omits the rest. Warnings never fail the
+    /// run. Runners discard them by default. Parse warnings go to [`Tape::parse_with_sources`]
+    /// instead.
+    #[must_use]
+    pub fn with_warnings(mut self, warn: impl FnMut(TapeWarning) + Send + 'static) -> Self {
+        self.warn = Box::new(warn);
         self
     }
 
@@ -618,15 +642,25 @@ where
             );
             let _enter = span.enter();
             let command_started = Instant::now();
-            if let Err(error) = self
-                .run_capture_command(
-                    command,
-                    &settings,
-                    &mut session,
-                    &mut terminal,
-                    &mut capture,
-                    &mut clipboard,
-                )
+            let ignored_before = session.mouse_ignored;
+            let result = self.run_capture_command(
+                command,
+                &settings,
+                &mut session,
+                &mut terminal,
+                &mut capture,
+                &mut clipboard,
+            );
+            if session.mouse_ignored > ignored_before && ignored_before < 2 {
+                (self.warn)(TapeWarning {
+                    location: location(tape, index),
+                    kind: TapeWarningKind::MouseReportingOff {
+                        command: describe_command(command),
+                        repeat: ignored_before > 0,
+                    },
+                });
+            }
+            if let Err(error) = result
                 .and_then(|()| text_output.after_command(command, capture.visible, &mut terminal))
             {
                 let failure = Failure {
@@ -910,6 +944,14 @@ where
                         session.pointer = (*column, *row);
                     }
                     let bytes = terminal.mouse_input(*event, *modifiers)?;
+                    if !terminal.mouse_reporting_active()
+                        && bytes.is_empty()
+                        && matches!(event, MouseEvent::Down(_) | MouseEvent::Scroll { .. })
+                    {
+                        // Moves still place the pointer, and a click that quits the program turns
+                        // reporting off before its `MouseUp`, so neither counts as ignored.
+                        session.mouse_ignored += 1;
+                    }
                     session.write_all(&bytes)?;
                     session.drain_for(
                         terminal,
@@ -1239,7 +1281,7 @@ fn describe_command(command: &Command) -> String {
             modifiers,
             delay,
             duration,
-        } => format!("Mouse {event:?} {modifiers:?} {delay:?} {duration:?}"),
+        } => describe_mouse(event, *modifiers, *delay, *duration),
         Command::Hide => "Hide".to_string(),
         Command::Show => "Show".to_string(),
         Command::Env { key, .. } => format!("Env {key} <value>"),
@@ -1303,6 +1345,41 @@ fn command_kind(command: &Command) -> &'static str {
         Command::State(_) => "State",
         Command::Source(_) => "Source",
     }
+}
+
+fn describe_mouse(
+    event: &MouseEvent,
+    modifiers: KeyModifiers,
+    delay: Option<Duration>,
+    duration: Option<Duration>,
+) -> String {
+    let mut text = String::new();
+    for (held, name) in [
+        (modifiers.ctrl, "Ctrl+"),
+        (modifiers.alt, "Alt+"),
+        (modifiers.shift, "Shift+"),
+    ] {
+        if held {
+            text.push_str(name);
+        }
+    }
+    let (name, arguments) = match event {
+        MouseEvent::Move { column, row } => ("MouseMove", format!("{column} {row}")),
+        MouseEvent::Down(button) => ("MouseDown", format!("{button:?}")),
+        MouseEvent::Up(button) => ("MouseUp", format!("{button:?}")),
+        MouseEvent::Scroll { direction, count } => {
+            ("MouseScroll", format!("{direction:?} {count}"))
+        }
+    };
+    text.push_str(name);
+    if let Some(delay) = delay {
+        text.push_str(&format!("@{}", describe_duration(delay)));
+    }
+    text.push_str(&format!(" {arguments}"));
+    if let Some(duration) = duration {
+        text.push_str(&format!(" duration: {}", describe_duration(duration)));
+    }
+    text
 }
 
 fn describe_value(value: &Value) -> String {
@@ -1464,6 +1541,20 @@ mod tests {
                 "AssertState baseline.json",
             ]
         );
+    }
+
+    #[test]
+    fn mouse_commands_are_described_in_tape_syntax() {
+        let commands = [
+            "MouseMove 4 2",
+            "Ctrl+Alt+Shift+MouseDown Left",
+            "MouseUp@40ms Middle",
+            "MouseScroll Down 3",
+            "MouseMove@1s 60 8 duration: 500ms",
+        ];
+        let tape = Tape::parse(&commands.join("\n")).unwrap();
+        let described: Vec<_> = tape.commands.iter().map(describe_command).collect();
+        assert_eq!(described, commands);
     }
 
     #[test]

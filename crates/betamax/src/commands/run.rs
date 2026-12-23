@@ -85,7 +85,9 @@ impl Run {
             runner = runner.with_failure_dir(failure_dir);
         }
         if !self.quiet {
+            let input = self.input.filename().to_owned();
             runner = runner
+                .with_warnings(move |warning| print_tape_warning(&input, &warning))
                 .with_progress()
                 .with_media_progress(CliMediaProgress::default());
         }

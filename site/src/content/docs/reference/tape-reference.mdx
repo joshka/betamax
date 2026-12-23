@@ -655,6 +655,12 @@ fail the tape. With reporting disabled, input produces no PTY bytes while pointe
 still updates. Betamax does not emulate a terminal window's local selection; use `ScrollUp` and
 `ScrollDown` to move the viewport through scrollback.
 
+When `MouseDown` or `MouseScroll` sends nothing because reporting is off, `betamax run` prints a
+[warning](#startup-commands-after-runtime-commands) with the tape line, and the run still succeeds.
+The usual cause is a click before the program has started, which a `Wait+Screen` before the click
+fixes. The second ignored command gets a short warning, and later ones are omitted. `MouseMove` and
+`MouseUp` never warn, nor do events that the program's reporting mode leaves out.
+
 Use an output wait after each action to synchronize with application redraw; `@<duration>` paces
 the recording and does not wait for the application. Mouse input requires a terminal
 backend even when the tape requests no media. Custom `TerminalSession` implementations can opt in
