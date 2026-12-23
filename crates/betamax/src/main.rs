@@ -7,6 +7,7 @@
 use clap::builder::styling::AnsiColor;
 use clap::builder::Styles;
 use clap::Parser;
+use libghostty_vt::log::{Level, Logger, TracingLogger};
 use miette::Result;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::EnvFilter;
@@ -30,11 +31,28 @@ fn main() -> Result<()> {
         .with_timer(tracing_subscriber::fmt::time::uptime())
         .with_writer(std::io::stderr)
         .init();
-    if let Err(error) = libghostty_vt::set_logger(Some(Box::new(libghostty_vt::log::TracingLogger)))
-    {
+    if let Err(error) = libghostty_vt::set_logger(Some(Box::new(TerminalLogger))) {
         tracing::debug!(%error, "failed to install libghostty-vt logger");
     }
     Cli::run()
+}
+
+/// Forwards terminal library logs to `tracing`, lowering a routine warning to info.
+///
+/// Programs often set modes that a terminal lacks, and terminals ignore them. The bash that ships
+/// with macOS sets mode 1034 every time it starts. Other warnings, such as a malformed sequence,
+/// can explain a wrong recording and stay visible.
+struct TerminalLogger;
+
+impl Logger for TerminalLogger {
+    fn log(&self, level: Level, scope: &str, message: &str) {
+        let level = if level == Level::Warning && message.starts_with("unimplemented mode:") {
+            Level::Info
+        } else {
+            level
+        };
+        TracingLogger.log(level, scope, message);
+    }
 }
 
 const HELP_STYLES: Styles = Styles::styled()
