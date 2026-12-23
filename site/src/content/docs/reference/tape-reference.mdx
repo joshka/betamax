@@ -984,6 +984,15 @@ AssertExit 0
   command. `Screenshot`, `State`, and screen assertions still work after it; input commands fail
   because nothing is reading.
 
+### Programs that stop reading input
+
+A terminal holds only about a kilobyte of input that a program has not read, a little more on Linux.
+After that, typing, keys, mouse events, and `Paste` wait for the program to catch up, and the
+recording shows the wait. If the program reads nothing for `WaitTimeout`, the command fails and
+leaves a [failure bundle](#failure-bundles). Any reading restarts the limit, so a slow program still
+gets a long paste. For a program that pauses longer than that, raise the limit with
+`Set WaitTimeout 60s`.
+
 ### `Hide`
 
 Stops appending frames to animated outputs. The PTY still runs, terminal state still updates, waits

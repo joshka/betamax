@@ -866,7 +866,8 @@ where
                 let mut chars = text.chars().peekable();
                 while let Some(ch) = chars.next() {
                     let mut buf = [0u8; 4];
-                    session.write_all(ch.encode_utf8(&mut buf).as_bytes())?;
+                    let bytes = ch.encode_utf8(&mut buf).as_bytes();
+                    session.send_input(terminal, bytes, settings, capture)?;
                     deadline += delay;
                     if chars.peek().is_none() {
                         // When pacing has fallen behind, the last deadline has already passed.
@@ -882,7 +883,7 @@ where
                 terminal.scroll_viewport_to_bottom();
                 for _ in 0..*count {
                     let bytes = key_bytes(key)?;
-                    session.write_all(&bytes)?;
+                    session.send_input(terminal, &bytes, settings, capture)?;
                     session.drain_for(
                         terminal,
                         delay.unwrap_or(settings.capture_interval()),
@@ -963,7 +964,8 @@ where
                                 column: cell.0,
                                 row: cell.1,
                             };
-                            session.write_all(&terminal.mouse_input(step, *modifiers)?)?;
+                            let bytes = terminal.mouse_input(step, *modifiers)?;
+                            session.send_input(terminal, &bytes, settings, capture)?;
                             session.pointer = cell;
                         }
                         // The program gets whole cells, but viewers see the pointer glide.
@@ -992,7 +994,7 @@ where
                         session.mouse_ignored += 1;
                     }
                     capture.pointer.follow(*event, *modifiers, capture.visible);
-                    session.write_all(&bytes)?;
+                    session.send_input(terminal, &bytes, settings, capture)?;
                     session.drain_for(
                         terminal,
                         delay.unwrap_or(settings.capture_interval()),
@@ -1019,7 +1021,7 @@ where
             Command::Copy(text) => *clipboard = text.clone(),
             Command::Paste => {
                 terminal.scroll_viewport_to_bottom();
-                session.write_all(clipboard.as_bytes())?;
+                session.send_input(terminal, clipboard.as_bytes(), settings, capture)?;
                 session.drain_for(terminal, settings.capture_interval(), settings, capture)?;
             }
             Command::WindowTitle(title) => {
@@ -1130,18 +1132,20 @@ where
             let _enter = span.enter();
             match command {
                 Command::Sleep(duration) => thread::sleep(*duration),
-                Command::Type { text, delay } => session.type_text(text, *delay)?,
+                Command::Type { text, delay } => {
+                    session.type_text(text, *delay, settings.wait_timeout)?
+                }
                 Command::Key { key, delay, count } => {
                     for _ in 0..*count {
                         let bytes = key_bytes(key)?;
-                        session.write_all(&bytes)?;
+                        session.write_all(&bytes, settings.wait_timeout)?;
                         if let Some(delay) = delay {
                             thread::sleep(*delay);
                         }
                     }
                 }
                 Command::Copy(text) => clipboard = text.clone(),
-                Command::Paste => session.write_all(clipboard.as_bytes())?,
+                Command::Paste => session.write_all(clipboard.as_bytes(), settings.wait_timeout)?,
                 Command::Caption(_) | Command::WindowTitle(_) => {}
                 Command::Env { .. }
                 | Command::Hide

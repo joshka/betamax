@@ -189,3 +189,77 @@ Wait+Screen@20s "Ready"
     assert_eq!(report["shell"]["code"], 3);
     assert!(bundle.join("actual.png").is_file());
 }
+
+/// Reports when it starts, then never reads its input.
+const STOPS_READING: &str = r#"
+Set Shell "sh -c 'stty raw -echo; echo READY; exec sleep 60'"
+Set WaitTimeout 1s
+Wait+Screen@10s "READY"
+"#;
+
+#[test]
+fn input_the_program_never_reads_fails_after_the_wait_timeout() {
+    let started = Instant::now();
+    let text = "a".repeat(100_000);
+    let (error, bundle) = fail(
+        "unread-input",
+        &format!("{STOPS_READING}Copy \"{text}\"\nPaste\n"),
+    );
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert!(
+        error.contains("the program stopped reading input"),
+        "{error}"
+    );
+    assert!(error.contains("of 100000 bytes"), "{error}");
+
+    let report = report(&bundle);
+    assert_eq!(report["command"]["text"], "Paste");
+    assert_eq!(report["shell"]["status"], "running");
+    assert!(bundle.join("actual.png").is_file());
+}
+
+#[test]
+fn input_stalls_fail_without_capture_outputs() {
+    let text = "a".repeat(100_000);
+    let tape = Tape::parse(&format!(
+        "Set Shell \"sh -c 'stty raw -echo; exec sleep 60'\"\nSet WaitTimeout 1s\n\
+         Sleep 1s\nCopy \"{text}\"\nPaste\n"
+    ))
+    .unwrap();
+    let error = Runner::new().run(&tape).unwrap_err().to_string();
+    assert!(
+        error.contains("the program stopped reading input"),
+        "{error}"
+    );
+}
+
+#[test]
+fn unread_replies_do_not_hold_a_wait_past_its_timeout() {
+    let started = Instant::now();
+    // Each cursor position query gets a reply of at least six bytes.
+    let (error, bundle) = fail(
+        "unread-replies",
+        r#"
+Set Shell "sh -c 'stty raw -echo; for i in $(seq 5000); do printf \"\\033[6n\"; done; echo READY; exec sleep 60'"
+Wait+Screen@10s "READY"
+Wait+Screen@1s "never"
+"#,
+    );
+    assert!(started.elapsed() < Duration::from_secs(25));
+    assert!(error.contains("timed out waiting for screen"), "{error}");
+    assert_eq!(report(&bundle)["command"]["location"], "line 4");
+}
+
+#[test]
+fn a_slow_reader_gets_all_of_a_long_paste() {
+    // Starts reading after the kernel buffer has filled, then counts what arrives.
+    let text = "a".repeat(20_000);
+    let tape = Tape::parse(&format!(
+        "Output {}/slow-reader.json\n\
+         Set Shell \"sh -c 'stty raw -echo; echo READY; sleep 1; head -c 20000 | wc -c; sleep 60'\"\n\
+         Wait+Screen \"READY\"\nCopy \"{text}\"\nPaste\nWait+Screen \"20000\"\n",
+        env!("CARGO_TARGET_TMPDIR")
+    ))
+    .unwrap();
+    Runner::new().run(&tape).unwrap();
+}

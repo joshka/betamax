@@ -21,7 +21,7 @@ impl DeclaredOutputs {
     pub(super) fn before_run(tape: &Tape) -> Self {
         let mut outputs: Vec<(PathBuf, Option<Fingerprint>)> = Vec::new();
         for command in &tape.commands {
-            let (Command::Output(path) | Command::Screenshot(path) | Command::State(path)) =
+            let (Command::Output(path) | Command::Screenshot { path, .. } | Command::State(path)) =
                 command
             else {
                 continue;
