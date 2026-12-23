@@ -1,0 +1,17 @@
+---
+import type { StarlightRouteData } from '@astrojs/starlight/route-data';
+
+type SidebarEntry = StarlightRouteData['sidebar'][number];
+
+const { entry, sidebar } = Astro.locals.starlightRoute;
+const title = entry.data.title;
+
+const isCurrent = (item: SidebarEntry): boolean =>
+  item.type === 'link' ? item.isCurrent : item.entries.some(isCurrent);
+
+// The sidebar group holding this page, such as "Authoring".
+const section = sidebar.find((item) => item.type === 'group' && isCurrent(item))?.label;
+---
+
+{section && <p class="bm-page-section">{section} / {title}</p>}
+<h1 id="_top">{title}</h1>

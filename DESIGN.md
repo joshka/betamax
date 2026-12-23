@@ -5,22 +5,22 @@ description: >-
   A dark, warm, 80s analog technical-manual design system for the Betamax documentation site. It
   carries the homepage's VCR/Betamax identity into docs without using full hardware skeuomorphism.
 colors:
-  background: "#060403"
-  background-noise-base: "#0a0705"
-  margin-dark: "#030201"
-  sidebar: "#0d0906"
-  sidebar-raised: "#130d08"
-  surface: "#120d09"
-  surface-raised: "#1a110b"
-  surface-inset: "#080604"
-  surface-code: "#0b0806"
-  border-subtle: "#2a1a10"
-  border: "#4a2c18"
-  border-strong: "#70401f"
-  text: "#ead4b3"
-  text-strong: "#f4dfbd"
-  text-muted: "#b99066"
-  text-dim: "#7f6044"
+  background: "#0b0a0a"
+  background-noise-base: "#0b0a0a"
+  margin-dark: "#0b0a0a"
+  sidebar: "#0c0b0b"
+  sidebar-raised: "#2c2825"
+  surface: "#0f0e0d"
+  surface-raised: "#161413"
+  surface-inset: "#0e0d0d"
+  surface-code: "#0e0d0d"
+  border-subtle: "#2c2927"
+  border: "#4e4844"
+  border-strong: "#5f534b"
+  text: "#dfd2bf"
+  text-strong: "#ece2cf"
+  text-muted: "#a99179"
+  text-dim: "#887462"
   link: "#f0782c"
   link-hover: "#ff9a4a"
   accent: "#d85b2a"
@@ -34,6 +34,13 @@ colors:
   success: "#9fbd73"
   warning: "#d48614"
   danger: "#c74227"
+  light-background: "#fdf9f2"
+  light-surface-raised: "#f4eee4"
+  light-sidebar-active: "#e9e1d4"
+  light-text: "#3a3029"
+  light-text-strong: "#241a14"
+  light-text-muted: "#6f6152"
+  light-link: "#9e3314"
 typography:
   display-xl:
     fontFamily:
@@ -133,7 +140,7 @@ components:
     borderColor: "{colors.border-subtle}"
     width: "{spacing.sidebar-width}"
   sidebar-item-active:
-    backgroundColor: "#2a160d"
+    backgroundColor: "{colors.sidebar-raised}"
     textColor: "{colors.text-strong}"
     borderColor: "{colors.accent}"
     rounded: "{rounded.sm}"
@@ -194,8 +201,8 @@ The target mood is:
   plastic, amber print, and warm paper ink.
 - **Manual-like, not app-like.** Documentation should prioritize sequence, reference, examples, and
   scannability.
-- **Dark by default.** Light surfaces may exist only as rare callout/content variants; the primary
-  theme is dark.
+- **One manual, two themes.** Dark is the primary theme. Light uses the same layout, type, and stripes
+  on warm paper; it is not a separate design.
 - **Subtle texture.** Use noise/grain only. Avoid visible repeating patterns, leather, carbon fiber,
   brushed metal, paper stains, and excessive skeuomorphism.
 - **Betamax identity throughout.** The stripe motif is mandatory. Page-title stripe rules use three
@@ -210,13 +217,21 @@ already part of a fixed asset, not as a generic icon, footer badge, or callout m
 The palette is warm, dark, and analog. It must never become blue-black cyberpunk or bright modern
 SaaS.
 
+The homepage carries the full-strength browns. Interior pages are for long reading, so they use a
+darker version with about half the brown: near-neutral surfaces, softer cream text, and faint glows.
+Keep a trace of warmth in every surface; a pure grey looks blue beside the orange. The stripes,
+labels, and links stay at full strength.
+
+Light interiors use the `light-*` tokens. Each interior color in `custom.css` pairs both themes with
+`light-dark(light, dark)`, so add both values when adding a color.
+
 - **Outer margin / page void:** use `margin-dark` or `background`. This area should be the darkest
   part of the page so the content plane feels intentional.
 - **Main content surface:** use `surface` with subtle noise. It should be a little lighter than the
   outer margin but still very dark.
 - **Sidebar:** use `sidebar`, slightly darker than content, separated by a thin warm border.
-- **Text:** use `text` for body and `text-strong` for headings. Body text must be cream/beige, never
-  pure white.
+- **Text:** use `text` for body and `text-strong` for headings. On dark, body text must be
+  cream/beige, never pure white; on light, warm near-black.
 - **Muted text:** use `text-muted` for captions, metadata, nav items, and secondary prose.
 - **Links and active states:** use `link`, `accent`, or `accent-orange`. Links may be underlined or
   highlighted, but do not glow.
@@ -224,7 +239,7 @@ SaaS.
   with those three colored stripes in brand lockups.
 
 Never introduce saturated blue, purple, cyan, or neon green unless a code sample itself requires it.
-The docs chrome should remain brown/orange/red/cream.
+The docs chrome should remain near-black or paper, with orange, red, amber, and cream.
 
 ## Typography
 
@@ -235,8 +250,10 @@ Use restrained typography that evokes a printed technical manual and a terminal-
   stripe icon.
 - **Page titles:** use large warm cream display type with sturdy sans proportions. Titles should
   feel like printed manual display text, not serif book typography or futuristic techno lettering.
-- **Body text:** may use a readable mono stack to preserve the technical manual feel. Keep body size
-  large enough for real reading.
+- **Page content:** use the mono stack for body text and for headings inside the page. Only the page
+  title and navigation links use the sans stack. Keep body size large enough for real reading, and
+  the same on every page.
+- **Code names as headings:** show them as plain heading text, without the inline code box.
 - **Labels:** use uppercase mono labels with letter spacing for nav groups, breadcrumbs, metadata,
   and command labels.
 - **Code:** always monospace. Code should be among the highest-contrast elements on the page.
@@ -344,12 +361,20 @@ Each docs page should start with:
 3. A horizontal Betamax stripe rule under the title.
 4. One short description paragraph.
 
+The `PageTitle` component builds the label from the sidebar group and page title.
+
 Do not place the full Betamax logo inside every page title. The global header already carries the
 brand.
 
 The stripe rule should usually appear **under the page title**, not as a dominant top-of-page
 banner. It may span most of the content width. It should be strong enough to create identity but not
 so large that it competes with the content.
+
+### Section Headings
+
+- Put a short three-color stripe above each `h2`. Do not add a full-width rule as well; the stripe
+  and the space above it mark the section.
+- Give each `h3` an orange left rule. Quotes use a neutral rule so the two do not compete.
 
 ### Guide Page Rows
 
@@ -380,9 +405,9 @@ Command blocks are central to the docs and must be crisp.
 - Border: warm brown, 1px.
 - Text: cream, with commands and prompts optionally amber/orange.
 - Copy button: subtle outline/icon, no glowing hover.
+- Shell blocks keep their header bar with a `SHELL` label. Other blocks need no header.
 - Optional label: small uppercase `COMMAND`, `TAPE`, `SHELL`, or `OUTPUT` above or inside the block.
-- Do not put command blocks on bright cream unless a deliberate print-manual variant is being
-  created. Dark mode is primary.
+- In light mode, use a paper background instead of the dark one.
 
 ### Tables
 
@@ -391,6 +416,7 @@ Tables should feel like technical reference sheets.
 - Header row uses uppercase orange/amber labels.
 - Cell text remains cream and readable.
 - Use thin warm dividers.
+- Fill the content width, and keep the name that starts each row on one line.
 - Avoid overly dense microtext. Increase row height before reducing font size below 13px.
 - For output tables, small left icons are acceptable if they improve scanning.
 
@@ -551,8 +577,8 @@ needs custom components.
 - Don't put terminal hardware around interior docs content.
 - Don't use the standalone `B` symbol as a recurring ornament.
 - Don't add a large stripe block to the sidebar bottom.
-- Don't make cream/light mode the primary docs appearance.
-- Don't let the right TOC stay by default on short pages if it adds clutter.
+- Don't style only one theme. Check every change in dark and light.
+- Don't show a right TOC that lists only the overview.
 - Don't center all docs content like a marketing homepage.
 - Don't reduce tables or code below comfortable reading sizes.
 
