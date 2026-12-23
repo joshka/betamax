@@ -2,7 +2,7 @@
   "name": "betamax-docs",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.33.2",
+  "packageManager": "pnpm@10.34.10",
   "scripts": {
     "docs:build": "astro build --root site",
     "docs:check": "astro check --root site",
@@ -12,13 +12,13 @@
   "dependencies": {
     "@astrojs/check": "0.9.12",
     "@astrojs/starlight": "0.43.3",
-    "astro": "7.5.1",
+    "astro": "7.5.2",
     "typescript": "6.0.3"
   },
   "pnpm": {
     "overrides": {
-      "esbuild": "0.28.1",
-      "yaml": "2.8.4",
+      "esbuild": "0.28.2",
+      "yaml": "2.9.1",
       "@emnapi/runtime": "1.11.3"
     },
     "onlyBuiltDependencies": [
