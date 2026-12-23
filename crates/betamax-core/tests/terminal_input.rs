@@ -22,6 +22,13 @@ fn mouse_and_keys_reach_real_pty_with_cell_coordinates() {
         Wait+Screen@2s "mouse move left 8 3 ctrl"
         MouseUp Left
         Wait+Screen@2s "mouse up left 8 3 none"
+        Shift+MouseClick Middle
+        Wait+Screen@2s "mouse down middle 8 3 shift"
+        Wait+Screen@2s "mouse up middle 8 3 shift"
+        Ctrl+MouseClick 6 5
+        Wait+Screen@2s "mouse down left 6 5 ctrl"
+        Wait+Screen@2s "mouse up left 6 5 ctrl"
+        MouseMove 8 3
         Alt+MouseScroll Down 2
         Wait+Screen@2s "mouse down wheel 8 3 alt"
         MouseScroll Up 1

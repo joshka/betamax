@@ -79,6 +79,9 @@ coordinates. `ScrollUp` and `ScrollDown` move the viewport through scrollback wi
 input, and `Resize` changes the terminal grid mid-tape so you can test how a program redraws.
 
 ```tape
+MouseClick 12 3
+Wait+Screen "opened"
+
 MouseMove 42 8
 MouseDown Left
 MouseMove 46 8

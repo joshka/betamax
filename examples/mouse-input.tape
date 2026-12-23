@@ -25,5 +25,7 @@ Wait+Screen@5s "mouse up left 8 3 none"
 Caption "After: left drag from cell (4, 2) to (8, 3)"
 Screenshot target/terminal-input/demo-after.png
 State target/terminal-input/demo-after.json
+MouseClick Right
+Wait+Screen@5s "mouse up right 8 3 none"
 Type "q"
 Wait+Screen@5s "bye"

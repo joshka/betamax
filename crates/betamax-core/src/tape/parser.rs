@@ -448,6 +448,12 @@ fn parse_tokens(
                     timeout: delay,
                 });
             }
+            _ if name.rsplit('+').next() == Some("MouseClick") => {
+                let (click, consumed) =
+                    parse_mouse_click(line_number, name, delay, tokens, cursor)?;
+                commands.extend(click);
+                cursor += consumed;
+            }
             _ if name.split('+').any(|part| part.starts_with("Mouse")) => {
                 let (event, modifiers, mut consumed) =
                     parse_mouse(line_number, name, tokens, cursor)?;
@@ -647,12 +653,69 @@ fn positive_grid_number(line: usize, value: &str) -> Result<u16> {
     }
 }
 
-fn parse_mouse(
+/// How long `MouseClick` holds the button.
+///
+/// About as long as a person holds a click, so a program's pressed state is visible in the
+/// recording. One capture interval would show it for a single frame.
+const CLICK_PRESS: Duration = Duration::from_millis(100);
+
+/// Parse `MouseClick [button] [column row]` into the commands it stands for.
+///
+/// A click is shorthand for an optional jump, a press, and a release, so the runner and capture
+/// backends only see existing mouse events. A delay on the command follows the release.
+fn parse_mouse_click(
     line: usize,
     name: &str,
+    delay: Option<Duration>,
     tokens: &[Token],
     cursor: usize,
-) -> Result<(MouseEvent, KeyModifiers, usize)> {
+) -> Result<(Vec<Command>, usize)> {
+    let (_, modifiers) = parse_mouse_name(line, name)?;
+    let mut consumed = 0;
+    let named = tokens.get(cursor).and_then(|token| mouse_button(token));
+    if named.is_some() {
+        consumed += 1;
+    }
+    let button = named.unwrap_or(MouseButton::Left);
+    let command = |event, delay| Command::Mouse {
+        event,
+        modifiers,
+        delay,
+        duration: None,
+    };
+    let mut commands = Vec::new();
+    // Anything that is not a number starts the next command, so a mistyped button is reported as
+    // an unsupported command.
+    if tokens
+        .get(cursor + consumed)
+        .is_some_and(|token| token.starts_with(|ch: char| ch.is_ascii_digit() || ch == '-'))
+    {
+        let (column, row) = mouse_cell(line, tokens, cursor + consumed)?;
+        commands.push(command(
+            MouseEvent::Move { column, row },
+            Some(Duration::ZERO),
+        ));
+        consumed += 2;
+        // `Left` and `Right` are also arrow keys, so a button after the cell would otherwise
+        // click the wrong button and press a key.
+        if let Some(token) = tokens.get(cursor + consumed) {
+            if named.is_none() && mouse_button(token).is_some() {
+                return Err(miette!(
+                    "line {line}: put the button before the cell, as in `MouseClick {} {column} {row}`; \
+                     an arrow key after a click goes on its own line",
+                    &**token
+                )
+                .into());
+            }
+        }
+    }
+    commands.push(command(MouseEvent::Down(button), Some(CLICK_PRESS)));
+    commands.push(command(MouseEvent::Up(button), delay));
+    Ok((commands, consumed))
+}
+
+/// Split a mouse command name into its action and modifiers.
+fn parse_mouse_name(line: usize, name: &str) -> Result<(&str, KeyModifiers)> {
     let mut modifiers = KeyModifiers::default();
     let mut action = None;
     for part in name.split('+') {
@@ -660,44 +723,60 @@ fn parse_mouse(
             "Alt" => modifiers.alt = true,
             "Ctrl" => modifiers.ctrl = true,
             "Shift" => modifiers.shift = true,
-            "MouseMove" | "MouseDown" | "MouseUp" | "MouseScroll" if action.is_none() => {
+            "MouseMove" | "MouseClick" | "MouseDown" | "MouseUp" | "MouseScroll"
+                if action.is_none() =>
+            {
                 action = Some(part)
             }
             _ => return Err(miette!("line {line}: invalid mouse command `{name}`").into()),
         }
     }
+    let action = action.ok_or_else(|| miette!("line {line}: invalid mouse command `{name}`"))?;
+    Ok((action, modifiers))
+}
+
+fn mouse_button(value: &str) -> Option<MouseButton> {
+    match value {
+        "Left" => Some(MouseButton::Left),
+        "Middle" => Some(MouseButton::Middle),
+        "Right" => Some(MouseButton::Right),
+        _ => None,
+    }
+}
+
+fn mouse_cell(line: usize, tokens: &[Token], cursor: usize) -> Result<(u16, u16)> {
+    let column = required_token(line, tokens, cursor, "mouse column")?;
+    let column = mouse_number(line, column, "column", false)?;
+    let row = required_token(line, tokens, cursor + 1, "mouse row")?;
+    Ok((column, mouse_number(line, row, "row", false)?))
+}
+
+/// Parse one mouse command other than `MouseClick`.
+fn parse_mouse(
+    line: usize,
+    name: &str,
+    tokens: &[Token],
+    cursor: usize,
+) -> Result<(MouseEvent, KeyModifiers, usize)> {
+    let (action, modifiers) = parse_mouse_name(line, name)?;
     let value = required_token(line, tokens, cursor, "mouse argument")?;
     let (event, consumed) = match action {
-        Some("MouseMove") => {
-            let column = mouse_number(line, value, "column", false)?;
-            let row = mouse_number(
-                line,
-                required_token(line, tokens, cursor + 1, "mouse row")?,
-                "row",
-                false,
-            )?;
+        "MouseMove" => {
+            let (column, row) = mouse_cell(line, tokens, cursor)?;
             (MouseEvent::Move { column, row }, 2)
         }
-        Some("MouseDown" | "MouseUp") => {
-            let button = match value {
-                "Left" => MouseButton::Left,
-                "Middle" => MouseButton::Middle,
-                "Right" => MouseButton::Right,
-                _ => {
-                    return Err(miette!(
-                        "line {line}: expected mouse button Left, Middle, or Right, got `{value}`"
-                    )
-                    .into())
-                }
-            };
-            let event = if action == Some("MouseDown") {
+        "MouseDown" | "MouseUp" => {
+            let button = mouse_button(value).ok_or_else(|| {
+                miette!("line {line}: expected mouse button Left, Middle, or Right, got `{value}`")
+            })?;
+            let event = if action == "MouseDown" {
                 MouseEvent::Down(button)
             } else {
                 MouseEvent::Up(button)
             };
             (event, 1)
         }
-        Some("MouseScroll") => {
+        "MouseScroll" => {
             let direction = match value {
                 "Up" => ScrollDirection::Up,
                 "Down" => ScrollDirection::Down,
@@ -1254,6 +1333,43 @@ Wait+Screen ready WindowTitle final"#,
     }
 
     #[test]
+    fn mouse_click_holds_for_100ms_and_delays_after_the_release() {
+        let click = Tape::parse("Ctrl+MouseClick@300ms Right Enter").unwrap();
+        let pair =
+            Tape::parse("Ctrl+MouseDown@100ms Right Ctrl+MouseUp@300ms Right Enter").unwrap();
+        assert_eq!(click.commands, pair.commands);
+        assert_eq!(click.locations.len(), click.commands.len());
+        for (short, long) in [
+            ("MouseClick", "MouseDown@100ms Left MouseUp Left"),
+            (
+                "MouseClick Enter",
+                "MouseDown@100ms Left MouseUp Left Enter",
+            ),
+            (
+                "MouseClick 3 6 MouseUp Left",
+                "MouseMove@0ms 3 6 MouseDown@100ms Left MouseUp Left MouseUp Left",
+            ),
+            (
+                "Alt+MouseClick@1s Middle 3 6",
+                "Alt+MouseMove@0ms 3 6 Alt+MouseDown@100ms Middle Alt+MouseUp@1s Middle",
+            ),
+        ] {
+            let (short, long) = (Tape::parse(short).unwrap(), Tape::parse(long).unwrap());
+            assert_eq!(short.commands, long.commands);
+            assert_eq!(short.locations.len(), short.commands.len());
+        }
+        let error = Tape::parse("MouseClick 3").unwrap_err().to_string();
+        assert!(error.contains("line 1: missing mouse row"), "{error}");
+        let error = Tape::parse("MouseClick 3 6 Right").unwrap_err().to_string();
+        assert!(error.contains("`MouseClick Right 3 6`"), "{error}");
+        assert!(Tape::parse("MouseClick Left duration: 1s").is_err());
+        let error = Tape::parse("Super+MouseClick Left")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("`Super+MouseClick`"), "{error}");
+    }
+
+    #[test]
     fn mouse_move_takes_a_labeled_glide_duration() {
         let tape = Tape::parse("MouseMove 60 8 duration: 500ms MouseUp Left").unwrap();
         assert!(matches!(
@@ -1280,6 +1396,11 @@ Wait+Screen ready WindowTitle final"#,
             "MouseMove 0",
             "MouseMove 65536 0",
             "MouseDown Nope",
+            "MouseClick Nope",
+            "MouseClick 4",
+            "MouseClick -1 2",
+            "MouseClick 4 2 Right",
+            "Super+MouseClick Left",
             "MouseScroll Down 0",
             "MouseScroll Down",
             "MouseScroll Nope 1",
@@ -1995,6 +2116,7 @@ Wait+Screen ready WindowTitle final"#,
             "MouseMove",
             "MouseDown",
             "MouseUp",
+            "MouseClick",
             "MouseScroll",
         ];
 
