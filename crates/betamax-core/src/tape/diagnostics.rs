@@ -7,6 +7,8 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use crate::DiagnosticCode;
+
 /// A non-fatal warning about tape authoring.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TapeWarning {
@@ -68,6 +70,21 @@ pub enum TapeWarningKind {
         /// The pattern with inline flags, such as `/(?i)ready/`.
         suggestion: String,
     },
+}
+
+impl TapeWarningKind {
+    /// Stable code for this kind of warning, documented on the website.
+    pub fn code(&self) -> DiagnosticCode {
+        match self {
+            Self::LateSetting { .. } => DiagnosticCode::LateSetting,
+            Self::LateEnv { .. } => DiagnosticCode::LateEnv,
+            Self::LateRequire { .. } => DiagnosticCode::LateRequire,
+            Self::SourcedOutputIgnored { .. } => DiagnosticCode::SourcedOutputIgnored,
+            Self::TypeJoinedStrings { .. } => DiagnosticCode::TypeJoinedStrings,
+            Self::MouseReportingOff { .. } => DiagnosticCode::MouseReportingOff,
+            Self::TrailingRegexFlags { .. } => DiagnosticCode::TrailingRegexFlags,
+        }
+    }
 }
 
 /// What Betamax does with a `Set` that follows runtime commands.
