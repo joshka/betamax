@@ -129,6 +129,8 @@ requirement to preserve these exact files when a better boundary becomes clear.
   drawing mechanisms. Keep feature-specific appearance and eligibility rules with their features.
 - [`capture.rs`](../crates/betamax-core/src/runner/capture.rs): visibility, frame collection and
   coalescing, recorded durations, title-transition holds, and snapshots of presentation metadata.
+- [`unwritten.rs`](../crates/betamax-core/src/runner/unwritten.rs): the declared outputs a failed
+  run did not write, told apart as old files or missing ones by comparing the disk before and after.
 - `ghostty/title.rs`: ordered OSC callbacks, event-boundary raster capture, hidden observation,
   and deferred callback errors. The session owns callback installation and PTY integration.
 

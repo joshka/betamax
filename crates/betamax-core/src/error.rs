@@ -17,17 +17,33 @@ use std::fmt::{self, Display, Formatter};
 pub struct Error {
     /// Rich diagnostic report produced by the subsystem that failed.
     report: miette::Report,
+    /// Lines shown after the diagnostic, about the run rather than the cause.
+    note: Option<String>,
+}
+
+impl Error {
+    /// Add a note unless the error already has one.
+    pub(crate) fn or_note(mut self, note: impl FnOnce() -> String) -> Self {
+        self.note = self
+            .note
+            .or_else(|| Some(note()).filter(|note| !note.is_empty()));
+        self
+    }
 }
 
 impl From<miette::Report> for Error {
     fn from(report: miette::Report) -> Self {
-        Self { report }
+        Self { report, note: None }
     }
 }
 
 impl Display for Error {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        Display::fmt(&self.report, formatter)
+        Display::fmt(&self.report, formatter)?;
+        match &self.note {
+            Some(note) => write!(formatter, "\n{note}"),
+            None => Ok(()),
+        }
     }
 }
 

@@ -248,10 +248,7 @@ pub fn write_png_sequence_with_progress(
         .map_err(|error| error.wrap_err(format!("failed to create {}", path.display())))?;
     let total = frames.len();
     for (index, (frame, _)) in frames.iter().enumerate() {
-        write_png(
-            &path.join(format!("{index:0width$}.png", width = FRAME_INDEX_WIDTH)),
-            frame,
-        )?;
+        write_png(&path.join(png_sequence_frame(index)), frame)?;
         progress.report(MediaProgress {
             kind: MediaProgressKind::PngSequence,
             position: index + 1,
@@ -259,6 +256,11 @@ pub fn write_png_sequence_with_progress(
         });
     }
     Ok(())
+}
+
+/// File name of one frame in a PNG sequence directory.
+pub(crate) fn png_sequence_frame(index: usize) -> String {
+    format!("{index:0width$}.png", width = FRAME_INDEX_WIDTH)
 }
 
 /// Serialize a value as pretty JSON.

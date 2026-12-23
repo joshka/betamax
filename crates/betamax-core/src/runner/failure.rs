@@ -18,6 +18,7 @@ use serde::Serialize;
 use super::capture::{capture_frame, CaptureState};
 use super::pty::ShellStatus;
 use super::settings::Settings;
+use super::unwritten::UnwrittenOutputs;
 use super::{describe_command, TerminalSession};
 use crate::ghostty::TerminalState;
 use crate::media::{write_json, write_png};
@@ -66,12 +67,14 @@ pub(super) struct Failure<'a> {
     pub(super) wait: Option<WaitReport>,
     /// Whether the shell was still running at the failure.
     pub(super) shell: ShellStatus,
+    /// Declared outputs the run had not written.
+    pub(super) unwritten: UnwrittenOutputs,
 }
 
 impl Failure<'_> {
     /// Message for the returned error: where the command is, what it was, how long it ran, and
-    /// why it failed, then where the bundle went.
-    pub(super) fn message(&self, bundle: &str) -> String {
+    /// why it failed.
+    pub(super) fn message(&self) -> String {
         let command = &self.tape.commands[self.index];
         let mut message = format!(
             "{}: `{}` failed",
@@ -83,7 +86,7 @@ impl Failure<'_> {
         }
         write!(
             message,
-            " (tape command {} of {}): {}\nfailure bundle: {bundle}",
+            " (tape command {} of {}): {}",
             self.index + 1,
             self.tape.commands.len(),
             self.error_text()
@@ -287,6 +290,7 @@ impl FailureBundle {
                 .map(|index| CommandReport::new(failure.tape, index))
                 .collect(),
             files: self.files.clone(),
+            unwritten_outputs: failure.unwritten.clone(),
             artifact_errors: self.errors.clone(),
         }
     }
@@ -321,6 +325,12 @@ impl FailureBundle {
         }
         text.push_str("\nError:\n");
         push_indented(&mut text, &report.error);
+
+        let unwritten = failure.unwritten.describe();
+        if !unwritten.is_empty() {
+            text.push_str("\nNot written by this run:\n");
+            push_indented(&mut text, &unwritten);
+        }
 
         text.push_str("\nRecent commands:\n");
         let width = report
@@ -396,6 +406,7 @@ struct Report {
     shell: ShellReport,
     recent_commands: Vec<CommandReport>,
     files: Files,
+    unwritten_outputs: UnwrittenOutputs,
     artifact_errors: Vec<String>,
 }
 
