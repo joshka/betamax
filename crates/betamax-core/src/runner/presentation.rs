@@ -18,6 +18,7 @@ use super::keyboard_overlay::{
     KEYBOARD_OVERLAY_CORNER_INSET, KEYBOARD_OVERLAY_LINE_HEIGHT, KEYBOARD_OVERLAY_TEXT_OFFSET_Y,
 };
 use super::margin::margin_backdrop;
+use super::mouse_pointer::{draw_pointer, PointerFrame, PointerSettings};
 use super::window::WindowStyle;
 use super::window_shape::WindowOutline;
 use crate::ghostty::{TerminalTheme, TextSettings};
@@ -69,6 +70,8 @@ pub(super) struct Presentation {
     pub(super) caption_overlay: bool,
     /// Optional input-sequence overlay for review media.
     pub(super) keyboard_overlay: KeyboardOverlaySettings,
+    /// Mouse pointer style, which the tape may change as it runs.
+    pub(super) pointer: PointerSettings,
 }
 
 impl Presentation {
@@ -88,6 +91,7 @@ impl Presentation {
             gif_row_plate: None,
             caption_overlay: false,
             keyboard_overlay: KeyboardOverlaySettings::default(),
+            pointer: PointerSettings::default(),
             theme,
         })
     }
@@ -310,16 +314,20 @@ impl Presentation {
         caption: Option<&str>,
         keyboard_overlay_labels: &[String],
     ) -> Result<Frame> {
-        self.decorate_frame_with_title(frame, caption, keyboard_overlay_labels, None)
+        self.decorate_frame_with_title(frame, caption, keyboard_overlay_labels, None, None)
     }
 
     /// Decorate a checkpoint with its currently resolved title.
+    ///
+    /// Only `Screenshot+Mouse` passes a `pointer`; other still images leave it out so image
+    /// comparisons do not depend on the mouse.
     pub(super) fn decorate_frame_with_title(
         &self,
         frame: &Frame,
         caption: Option<&str>,
         keyboard_overlay_labels: &[String],
         title: Option<&str>,
+        pointer: Option<&PointerFrame>,
     ) -> Result<Frame> {
         let mut caption_renderer = CaptionRenderer::new();
         self.decorate_frame_with_overlay_renderer(
@@ -328,6 +336,7 @@ impl Presentation {
             keyboard_overlay_labels,
             &mut caption_renderer,
             title,
+            pointer,
         )
     }
 
@@ -350,6 +359,7 @@ impl Presentation {
                     &captured.keyboard_overlay_labels,
                     &mut caption_renderer,
                     captured.window_title.as_deref(),
+                    captured.pointer.as_ref(),
                 )?,
                 delay,
             ));
@@ -360,8 +370,9 @@ impl Presentation {
     /// Decorate a frame using a caller-owned caption renderer cache.
     ///
     /// Decoration happens in final output coordinates: margin, window bar, rounded mask, then the
-    /// presentation row for captions and keyboard labels. Keeping presentation drawing here
-    /// guarantees the same overlay path for final PNGs, screenshots, GIFs, and videos.
+    /// presentation row for captions and keyboard labels, then the mouse pointer. Keeping
+    /// presentation drawing here guarantees the same overlay path for final PNGs, screenshots,
+    /// GIFs, and videos.
     fn decorate_frame_with_overlay_renderer(
         &self,
         frame: &Frame,
@@ -369,6 +380,7 @@ impl Presentation {
         keyboard_overlay_labels: &[String],
         caption_renderer: &mut CaptionRenderer,
         title: Option<&str>,
+        pointer: Option<&PointerFrame>,
     ) -> Result<Frame> {
         let margin = self.style.effective_margin();
         let bar_height = self.style.window_bar_height();
@@ -403,6 +415,13 @@ impl Presentation {
                 self.keyboard_overlay_anchor(),
                 caption_renderer,
             );
+        }
+        if let Some(pointer) = pointer {
+            let origin = (
+                margin.left + self.text.padding,
+                margin.top + bar_height + self.text.padding,
+            );
+            draw_pointer(&mut output, pointer, origin, &self.text, caption_renderer);
         }
         Ok(output.into_frame())
     }

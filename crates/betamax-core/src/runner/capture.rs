@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use super::keyboard_overlay::KeyboardOverlayState;
+use super::mouse_pointer::{PointerFrame, PointerState};
 use super::settings::Settings;
 use crate::media::Frame;
 use crate::runner::TerminalSession;
@@ -33,6 +34,8 @@ pub(super) struct CaptureState {
     pub(super) caption: Option<String>,
     /// Keyboard overlay labels that are currently visible.
     pub(super) keyboard_overlay: KeyboardOverlayState,
+    /// Mouse pointer and click markers, as driven by the tape so far.
+    pub(super) pointer: PointerState,
     /// Wall-clock instant that the recorded timeline has reached, while visible.
     ///
     /// This persists across commands so time spent between drains (input writes, rendering,
@@ -49,6 +52,7 @@ impl Default for CaptureState {
             frames: Vec::new(),
             caption: None,
             keyboard_overlay: KeyboardOverlayState::default(),
+            pointer: PointerState::default(),
             recorded_until: None,
         }
     }
@@ -67,6 +71,8 @@ pub(super) struct CapturedFrame {
     pub(super) caption: Option<String>,
     /// Keyboard overlay labels visible when this frame was captured.
     pub(super) keyboard_overlay_labels: Vec<String>,
+    /// Mouse pointer visible when this frame was captured.
+    pub(super) pointer: Option<PointerFrame>,
 }
 
 /// Capture one raw terminal frame with runner-controlled cursor blinking.
@@ -96,15 +102,18 @@ pub(super) fn capture_frame(
 pub(super) fn append_visible_frame(capture: &mut CaptureState, frame: Frame, delay: Duration) {
     let caption = capture.caption.clone();
     let keyboard_overlay_labels = capture.keyboard_overlay.labels();
+    let pointer = capture.pointer.frame();
     if let Some((last_frame, last_delay)) = capture.frames.last_mut() {
         if frames_equal(&last_frame.frame, &frame)
             && last_frame.window_title == capture.window_title
             && last_frame.caption == caption
             && last_frame.keyboard_overlay_labels == keyboard_overlay_labels
+            && last_frame.pointer == pointer
             && keyboard_overlay_labels.is_empty()
         {
             *last_delay += delay;
             capture.keyboard_overlay.advance(delay);
+            capture.pointer.advance(delay);
             return;
         }
     }
@@ -115,18 +124,20 @@ pub(super) fn append_visible_frame(capture: &mut CaptureState, frame: Frame, del
             window_title: capture.window_title.clone(),
             caption,
             keyboard_overlay_labels,
+            pointer,
         },
         delay,
     ));
     capture.keyboard_overlay.advance(delay);
+    capture.pointer.advance(delay);
 }
 
 /// Extend the last frame's hold without rendering when its presentation metadata still applies.
 ///
 /// Callers use this only when no PTY output arrived since that frame was captured, so its pixels
 /// are known to be current. Returns `false` when a new frame must be rendered instead: there is no
-/// previous frame, or its title, caption, or keyboard overlay differs from the current state. This
-/// matches the coalescing in [`append_visible_frame`], minus the cost of a render.
+/// previous frame, or its title, caption, pointer, or keyboard overlay differs from the current
+/// state. This matches the coalescing in [`append_visible_frame`], minus the cost of a render.
 pub(super) fn extend_unchanged_frame(capture: &mut CaptureState, delay: Duration) -> bool {
     let labels = capture.keyboard_overlay.labels();
     let Some((last_frame, last_delay)) = capture.frames.last_mut() else {
@@ -134,6 +145,7 @@ pub(super) fn extend_unchanged_frame(capture: &mut CaptureState, delay: Duration
     };
     if last_frame.window_title != capture.window_title
         || last_frame.caption != capture.caption
+        || last_frame.pointer != capture.pointer.frame()
         || !labels.is_empty()
         || !last_frame.keyboard_overlay_labels.is_empty()
     {
@@ -141,6 +153,7 @@ pub(super) fn extend_unchanged_frame(capture: &mut CaptureState, delay: Duration
     }
     *last_delay += delay;
     capture.keyboard_overlay.advance(delay);
+    capture.pointer.advance(delay);
     true
 }
 
@@ -214,6 +227,7 @@ pub(super) fn append_final_gif_frame(capture: &mut CaptureState, frame: Frame, d
                 window_title: capture.window_title.clone(),
                 caption: capture.caption.clone(),
                 keyboard_overlay_labels: capture.keyboard_overlay.labels(),
+                pointer: capture.pointer.frame(),
             },
             delay,
         ));

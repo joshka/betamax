@@ -50,6 +50,7 @@ mod failure;
 mod insets;
 mod keyboard_overlay;
 mod margin;
+mod mouse_pointer;
 mod oklch;
 mod presentation;
 mod preset;
@@ -68,6 +69,7 @@ pub use artifacts::RunArtifacts;
 use caption::active_caption;
 use capture::{append_final_gif_frame, append_visible_frame, capture_frame, CaptureState};
 use failure::{failure_root, location, Failure, FailureBundle, WaitReport};
+use mouse_pointer::PointerSettings;
 #[doc(inline)]
 use pty::{PtySession, ShellStatus};
 use requirements::validate_required_programs;
@@ -641,6 +643,7 @@ where
         let run_started = Instant::now();
         tracing::trace!("spawned PTY session");
         let mut capture = CaptureState::default();
+        capture.pointer.configure(settings.presentation.pointer);
         let mut text_output = TextOutput::new(outputs.texts.clone());
         let mut clipboard = String::new();
         tracing::debug!("draining PTY shell startup output");
@@ -655,6 +658,10 @@ where
             if let Command::Set { key, value } = command {
                 if index >= header_len && key == "TypingSpeed" {
                     settings.typing_delay = settings::typing_delay(value)?;
+                }
+                if index >= header_len && PointerSettings::handles(key) {
+                    settings.presentation.pointer.set(key, value)?;
+                    capture.pointer.configure(settings.presentation.pointer);
                 }
             }
             let span = tracing::debug_span!(
@@ -726,6 +733,7 @@ where
             capture.caption.as_deref(),
             &capture.keyboard_overlay.labels(),
             capture.window_title.as_deref(),
+            None,
         )?;
         let media_frames = decorate_captured_frames(&settings, &mut capture)?;
 
@@ -906,6 +914,7 @@ where
                     session.pointer.0.min(columns - 1),
                     session.pointer.1.min(rows - 1),
                 );
+                capture.pointer.clamp_to(*columns, *rows);
                 session.resize(*columns, *rows, settings)?;
                 session.drain_for(terminal, settings.capture_interval(), settings, capture)?;
             }
@@ -937,13 +946,15 @@ where
             } => {
                 session.apply_queued(terminal)?;
                 if let (MouseEvent::Move { column, row }, Some(duration)) = (event, duration) {
+                    let from = session.pointer;
                     let path = glide_path(
-                        session.pointer,
+                        from,
                         (*column, *row),
                         *duration,
                         settings.capture_interval(),
                     );
-                    for (cell, hold) in path {
+                    let steps = path.len() as f32;
+                    for (index, (cell, hold)) in path.into_iter().enumerate() {
                         if session.pointer != cell || cell == (*column, *row) {
                             let step = MouseEvent::Move {
                                 column: cell.0,
@@ -952,6 +963,13 @@ where
                             session.write_all(&terminal.mouse_input(step, *modifiers)?)?;
                             session.pointer = cell;
                         }
+                        // The program gets whole cells, but viewers see the pointer glide.
+                        let progress = (index + 1) as f32 / steps;
+                        let between = |from: u16, to: u16| {
+                            f32::from(from) + (f32::from(to) - f32::from(from)) * progress
+                        };
+                        let at = (between(from.0, *column), between(from.1, *row));
+                        capture.pointer.move_to(at, capture.visible);
                         session.drain_for(terminal, hold, settings, capture)?;
                     }
                     if let Some(delay) = delay {
@@ -970,6 +988,7 @@ where
                         // reporting off before its `MouseUp`, so neither counts as ignored.
                         session.mouse_ignored += 1;
                     }
+                    capture.pointer.follow(*event, *modifiers, capture.visible);
                     session.write_all(&bytes)?;
                     session.drain_for(
                         terminal,
@@ -1016,14 +1035,16 @@ where
                 // the active caption during decoration.
                 capture.caption = active_caption(text);
             }
-            Command::Screenshot(path) => {
+            Command::Screenshot { path, mouse } => {
                 session.read_for_frame(terminal, settings.capture_interval())?;
                 collect_title_changes(terminal, settings, capture)?;
+                let pointer = mouse.then(|| capture.pointer.screenshot());
                 let frame = settings.presentation.decorate_frame_with_title(
                     &capture_frame(terminal, settings, capture.frames.len())?,
                     capture.caption.as_deref(),
                     &capture.keyboard_overlay.labels(),
                     capture.window_title.as_deref(),
+                    pointer.as_ref(),
                 )?;
                 if path
                     .extension()
@@ -1040,6 +1061,7 @@ where
             }
             Command::Hide => {
                 capture.visible = false;
+                capture.pointer.hide();
                 capture.recorded_until = None;
             }
             Command::Show => {
@@ -1148,7 +1170,7 @@ where
                     )
                     .into());
                 }
-                Command::Screenshot(path) => {
+                Command::Screenshot { path, .. } => {
                     return Err(miette!(
                         "Screenshot requires Ghostty frame capture, which is not implemented yet: {}",
                         path.display()
@@ -1203,7 +1225,7 @@ where
             | Command::Set { .. }
             | Command::Env { .. } => (ANSI_DIM, "setup"),
             Command::Sleep(_) | Command::Wait { .. } => (ANSI_YELLOW, "wait"),
-            Command::Screenshot(_) | Command::State(_) => (ANSI_YELLOW, "capture"),
+            Command::Screenshot { .. } | Command::State(_) => (ANSI_YELLOW, "capture"),
             Command::Hide | Command::Show | Command::Caption(_) | Command::WindowTitle(_) => {
                 (ANSI_DIM, "display")
             }
@@ -1309,7 +1331,10 @@ fn describe_command(command: &Command) -> String {
         Command::WindowTitle(text) => format!("WindowTitle \"{}\"", describe_text(text)),
         Command::Caption(text) => format!("Caption \"{}\"", describe_text(text)),
         Command::Source(path) => format!("Source {}", path.display()),
-        Command::Screenshot(path) => format!("Screenshot {}", path.display()),
+        Command::Screenshot { path, mouse } => {
+            let suffix = if *mouse { "+Mouse" } else { "" };
+            format!("Screenshot{suffix} {}", path.display())
+        }
         Command::State(path) => format!("State {}", path.display()),
     }
 }
@@ -1363,7 +1388,7 @@ fn command_kind(command: &Command) -> &'static str {
         Command::Paste => "Paste",
         Command::Caption(_) => "Caption",
         Command::WindowTitle(_) => "WindowTitle",
-        Command::Screenshot(_) => "Screenshot",
+        Command::Screenshot { .. } => "Screenshot",
         Command::State(_) => "State",
         Command::Source(_) => "Source",
     }
@@ -1666,6 +1691,7 @@ mod tests {
                     window_title: None,
                     caption: None,
                     keyboard_overlay_labels: labels.iter().map(ToString::to_string).collect(),
+                    pointer: None,
                 },
                 Duration::from_millis(40),
             )
@@ -1893,6 +1919,7 @@ mod tests {
                 frame: visible_frame.clone(),
                 caption: None,
                 keyboard_overlay_labels: Vec::new(),
+                pointer: None,
                 window_title: None,
                 title_transition: false,
             },

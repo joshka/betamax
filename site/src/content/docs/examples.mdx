@@ -35,13 +35,14 @@ The `ratatui-diff-*` tapes drive an external viewer: set `BETAMAX_DIFF_VIEWER` t
 
 ### Input and waits
 
-| Tape                                          | Demonstrates                                             | Docs                                                                                          |
-| --------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| [`waits.tape`][waits-src]                     | line, screen, regex, and default prompt waits            | [Wait commands](../reference/tape-reference/#waitduration-regextext)                          |
-| [`keys.tape`][keys-src]                       | key commands, repeats, editing, and interrupt            | [Input and keys](../authoring/input-and-keys/)                                                |
-| [`clipboard-env.tape`][clipboard-env-src]     | `Env`, `Copy`, and `Paste`                               | [Tape reference](../reference/tape-reference/#copy-text-and-paste)                            |
-| [`mouse-input.tape`][mouse-input-src]         | clicks, drags, and wheel input decoded by a real program | [Mouse commands](../reference/tape-reference/#mouse-commands)                                 |
-| [`viewport-scroll.tape`][viewport-scroll-src] | `ScrollUp` and `ScrollDown` through scrollback           | [Scrolling](../reference/tape-reference/#scrollupduration-count-and-scrolldownduration-count) |
+| Tape                                          | Demonstrates                                              | Docs                                                                                          |
+| --------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [`waits.tape`][waits-src]                     | line, screen, regex, and default prompt waits             | [Wait commands](../reference/tape-reference/#waitduration-regextext)                          |
+| [`keys.tape`][keys-src]                       | key commands, repeats, editing, and interrupt             | [Input and keys](../authoring/input-and-keys/)                                                |
+| [`clipboard-env.tape`][clipboard-env-src]     | `Env`, `Copy`, and `Paste`                                | [Tape reference](../reference/tape-reference/#copy-text-and-paste)                            |
+| [`mouse-input.tape`][mouse-input-src]         | clicks, drags, and wheel input decoded by a real program  | [Mouse commands](../reference/tape-reference/#mouse-commands)                                 |
+| [`mouse-pointer.tape`][mouse-pointer-src]     | the pointer, clicks, a drag, and the wheel in a recording | [Mouse pointer](../reference/tape-reference/#mouse-pointer)                                   |
+| [`viewport-scroll.tape`][viewport-scroll-src] | `ScrollUp` and `ScrollDown` through scrollback            | [Scrolling](../reference/tape-reference/#scrollupduration-count-and-scrolldownduration-count) |
 
 ### Outputs
 
@@ -208,6 +209,7 @@ Use `examples/waits.tape` when debugging timing. It shows the three wait targets
 [margin-transparent-src]: https://github.com/joshka/betamax/blob/main/examples/margin-transparent.tape
 [margin-transparent-caption-src]: https://github.com/joshka/betamax/blob/main/examples/margin-transparent-caption.tape
 [mouse-input-src]: https://github.com/joshka/betamax/blob/main/examples/mouse-input.tape
+[mouse-pointer-src]: https://github.com/joshka/betamax/blob/main/examples/mouse-pointer.tape
 [outputs-src]: https://github.com/joshka/betamax/blob/main/examples/outputs.tape
 [overlays-src]: https://github.com/joshka/betamax/blob/main/examples/overlays.tape
 [presentation-overlays-src]: https://github.com/joshka/betamax/blob/main/examples/presentation-overlays.tape

@@ -1,12 +1,13 @@
 ---
 title: Presentation overlays
-description: Add captions and keyboard chips to visual terminal media.
+description: Add captions, keyboard chips, and the mouse pointer to visual terminal media.
 ---
 
 export const asset = (name) => `${import.meta.env.BASE_URL}/assets/presentation-overlays/${name}`;
 
 Add captions to explain a step and keyboard labels to show keys such as arrows or shortcuts.
 These overlays appear in recordings and screenshots without changing the terminal session.
+Recordings also show the [mouse pointer](#mouse-pointer) when a tape uses it.
 
 <video src={asset('overlays.webm')} poster={asset('overlays.png')} width="960" height="540"
   autoplay loop muted playsinline
@@ -96,6 +97,35 @@ terminal dimensions must stay unchanged, but they can cover terminal cells.
 <img src={asset('overlay-top-right.png')} width="1040" height="560" loading="lazy"
   alt="Key chips drawn inside the top-right corner of the terminal, over empty cells" />
 
+## Mouse pointer
+
+Recordings show an arrow for the mouse once a tape uses it, a ring for each click, and chevrons for
+the wheel. Right clicks, middle clicks, and clicks with a modifier also get a label. The pointer
+hides 1.5 seconds after the last mouse command, so it does not cover later steps.
+
+<img src={asset('mouse-pointer.png')} width="800" height="400" loading="lazy"
+  alt="An arrow with an amber ring labeled Right click, over a menu it just opened" />
+
+Use a filled disc or another color when the ring is hard to see against your theme, or turn the
+pointer off. These settings can also change partway through a tape:
+
+```tape
+Set MousePointer Disc
+Set MousePointerColor "#d6336c"
+```
+
+Unlike captions and keyboard labels, the pointer stays out of `Screenshot` images. Use
+`Screenshot+Mouse` to include it, along with the click that was just made:
+
+```tape
+MouseClick Right 20 5
+Wait+Screen "Rename"
+Screenshot+Mouse target/review/menu.png
+```
+
+See the [mouse pointer reference](../../reference/tape-reference/#mouse-pointer) for what each
+command draws and when.
+
 ## Layout tradeoffs
 
 Captions and caption-row keyboard chips reserve presentation space before the PTY size is computed.
@@ -112,10 +142,12 @@ room.
 - [`overlays.tape`][overlays-src] shows captions and caption-row chips on the default preset.
 - [`captions.tape`][captions-src] shows caption-only annotation.
 - [`keyboard-overlay.tape`][keyboard-overlay-src] shows typed input and key presses as chips.
+- [`mouse-pointer.tape`][mouse-pointer-src] shows a click, a drag, the wheel, and a right click.
 - [`presentation-overlays.tape`][presentation-overlays-src] combines captions with caption-row
   keyboard chips.
 
 [captions-src]: https://github.com/joshka/betamax/blob/main/examples/captions.tape
 [keyboard-overlay-src]: https://github.com/joshka/betamax/blob/main/examples/keyboard-overlay.tape
+[mouse-pointer-src]: https://github.com/joshka/betamax/blob/main/examples/mouse-pointer.tape
 [overlays-src]: https://github.com/joshka/betamax/blob/main/examples/overlays.tape
 [presentation-overlays-src]: https://github.com/joshka/betamax/blob/main/examples/presentation-overlays.tape

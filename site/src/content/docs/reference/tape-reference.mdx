@@ -37,6 +37,8 @@ for VHS compatibility, with the same effect as VHS:
 | Command after runtime commands | Effect                                          | Warning |
 | ------------------------------ | ----------------------------------------------- | ------- |
 | `Set TypingSpeed`              | Applies to later `Type` commands                | No      |
+| `Set MousePointer`             | Applies from that point                         | No      |
+| `Set MousePointerColor`        | Applies from that point                         | No      |
 | `Set Shell`                    | Applies to the whole tape                       | Yes     |
 | Any other `Set`                | Ignored                                         | Yes     |
 | `Env`                          | Applies to the whole tape from shell start      | Yes     |
@@ -49,19 +51,20 @@ has warnings.
 
 ## Outputs
 
-| Command                  | Behavior                                      | Notes                                       |
-| ------------------------ | --------------------------------------------- | ------------------------------------------- |
-| `Output <path>.gif`      | Write an animated GIF                         | Encoded in process                          |
-| `Output <path>.webp`     | Write a lossless animated WebP                | Encoded in process                          |
-| `Output <path>.png`      | Write a final-frame PNG                       | Encoded in process                          |
-| `Output <path>.json`     | Write final terminal state                    | See [State JSON](../../testing/state-json/) |
-| `Output <path>.txt`      | Write VHS-compatible text snapshots           | Also `.ascii`; see [Text outputs]           |
-| `Output <path>.mp4`      | Write MP4 video                               | Requires [ffmpeg][video-encoding] on `PATH` |
-| `Output <path>.webm`     | Write WebM video                              | Requires [ffmpeg][video-encoding] on `PATH` |
-| `Output <dir>`           | Write numbered PNG frames into a directory    | Extensionless path only                     |
-| `Screenshot <path>.png`  | Write a checkpoint screenshot at this command | Encoded in process                          |
-| `Screenshot <path>.webp` | Write a lossless WebP checkpoint screenshot   | Encoded in process                          |
-| `State <path>.json`      | Write checkpoint terminal state               | Only `.json` is supported                   |
+| Command                   | Behavior                                      | Notes                                       |
+| ------------------------- | --------------------------------------------- | ------------------------------------------- |
+| `Output <path>.gif`       | Write an animated GIF                         | Encoded in process                          |
+| `Output <path>.webp`      | Write a lossless animated WebP                | Encoded in process                          |
+| `Output <path>.png`       | Write a final-frame PNG                       | Encoded in process                          |
+| `Output <path>.json`      | Write final terminal state                    | See [State JSON](../../testing/state-json/) |
+| `Output <path>.txt`       | Write VHS-compatible text snapshots           | Also `.ascii`; see [Text outputs]           |
+| `Output <path>.mp4`       | Write MP4 video                               | Requires [ffmpeg][video-encoding] on `PATH` |
+| `Output <path>.webm`      | Write WebM video                              | Requires [ffmpeg][video-encoding] on `PATH` |
+| `Output <dir>`            | Write numbered PNG frames into a directory    | Extensionless path only                     |
+| `Screenshot <path>.png`   | Write a checkpoint screenshot at this command | Encoded in process                          |
+| `Screenshot <path>.webp`  | Write a lossless WebP checkpoint screenshot   | Encoded in process                          |
+| `Screenshot+Mouse <path>` | Write a screenshot with the mouse pointer     | See [`Screenshot+Mouse`]                    |
+| `State <path>.json`       | Write checkpoint terminal state               | Only `.json` is supported                   |
 
 Betamax reports a missing `ffmpeg` as a runtime error only when a video output is requested.
 Primary `Output` paths are grouped by output kind when written, not returned in source order.
@@ -94,6 +97,8 @@ alternatives.
 | `WebpQuality`             | number from 0 to 100, or `Lossless`                    | `Lossless`       | Lossy animated WebP; see [WebP][webp].      |
 | KeyboardOverlay           | `Off`, `Keys`, `Input`, or `All`                       | `Off`            | Shows recent input chips in media.          |
 | KeyboardOverlayLocation   | `CaptionRow`, `TopLeft`, `TopRight`, etc.              | `CaptionRow`     | Places keyboard overlay chips.              |
+| `MousePointer`            | `Ring`, `Disc`, or `Off`                               | `Ring`           | Shows the [mouse pointer](#mouse-pointer).  |
+| `MousePointerColor`       | `#rrggbb` string                                       | `#ffa61a`        | Color of clicks and scroll marks.           |
 | `WaitTimeout`             | duration or number                                     | `15s`            | Number values are seconds.                  |
 | `WaitPattern`             | regex string                                           | `>$`             | Used by `Wait` without explicit pattern.    |
 | `Margin`                  | number, or string of 1–4 numbers                       | `32`             | Pixels; string sets sides as in CSS.        |
@@ -549,9 +554,9 @@ report.
 
 Applies one setting from the [settings table](#settings). Unknown settings and type mismatches are
 errors. Put `Set` commands before runtime commands because they affect shell startup, PTY size,
-capture timing, rendering, or output decoration. After runtime commands, `Set TypingSpeed` changes
-the delay for later `Type` commands, `Set Shell` still applies to the whole tape, and other
-settings are ignored with a warning. See
+capture timing, rendering, or output decoration. After runtime commands, `Set TypingSpeed`,
+`Set MousePointer`, and `Set MousePointerColor` apply from that point, `Set Shell` still applies to
+the whole tape, and other settings are ignored with a warning. See
 [Startup commands after runtime commands](#startup-commands-after-runtime-commands).
 
 The shell starts in the directory where `betamax` was run, not the tape file's directory.
@@ -699,6 +704,59 @@ Use an output wait after each action to synchronize with application redraw; `@<
 the recording and does not wait for the application. Mouse input requires a terminal
 backend even when the tape requests no media. Custom `TerminalSession` implementations can opt in
 by implementing `mouse_input`; its default reports unsupported input when a mouse command runs.
+
+### Mouse pointer
+
+Recordings show the mouse pointer once a tape uses a mouse command. The tip of the arrow is at the
+center of the cell. The pointer is presentation-only: it does not change what the program receives,
+waits, assertions, state JSON, or how long the tape runs.
+
+| Action                      | Drawn                                                                |
+| --------------------------- | -------------------------------------------------------------------- |
+| `MouseMove`                 | The arrow jumps to the cell                                          |
+| `MouseMove ... duration:`   | The arrow glides there; the program still gets whole cells           |
+| `MouseDown`                 | A marker under the arrow, for as long as a button is held            |
+| `MouseUp`                   | The marker fades over 400 ms, where the button was released          |
+| `MouseClick`                | Both of the above                                                    |
+| `MouseScroll`               | Chevrons in the wheel direction, once per command                    |
+
+Clicks and scrolls that look alike are labeled for 900 ms, or until the button is released if that
+is later: `Right click`, `Middle click`, and anything with a modifier, such as `Ctrl+click` or
+`Shift+scroll`.
+
+The pointer hides 1.5 seconds after the last mouse command, and stays while a button is held. The
+next mouse command brings it back. `Hide` removes it too, and it returns at the first mouse command
+after `Show`. These times are playback time, so `PlaybackSpeed` does not shorten them for viewers.
+Fading never adds time: if the tape ends sooner, the fade is cut short. The pointer is also drawn
+when the program ignores the mouse, as in a real terminal.
+
+`Set MousePointer` chooses the style. Names are case-insensitive:
+
+- `Ring`: a ring while a button is held, which expands and fades on release. This is the default.
+- `Disc`: a filled disc, which fades on release.
+- `Off`: no pointer. Mouse commands still work.
+
+`Set MousePointerColor "#rrggbb"` colors the ring, disc, and chevrons. Quote the color, because `#`
+starts a comment. The arrow is always black with a white edge, so it shows on any theme.
+
+Both settings may change partway through a tape. `Off` removes the pointer at once, and a style set
+after it shows from the next mouse command:
+
+```tape
+Set MousePointer Off
+MouseMove 0 0
+Set MousePointer Ring
+MouseClick 42 8
+```
+
+The `Default-0.1` preset uses `Off`; the other presets use `Ring`.
+
+| Output                                            | Shows the pointer |
+| ------------------------------------------------- | ----------------- |
+| GIF, animated WebP, MP4, WebM, and PNG frames     | Yes               |
+| `Screenshot+Mouse`                                | Yes               |
+| `Screenshot`, `Output <path>.png`                 | No                |
+| Failure bundle screenshot                         | No                |
 
 ### `ScrollUp[@duration] [count]` and `ScrollDown[@duration] [count]`
 
@@ -948,6 +1006,25 @@ primary visual outputs. Accepts `.png` and `.webp`, in any case. WebP screenshot
 preserve transparency. To write a static final WebP, put `Screenshot final.webp` at the end of the
 tape; `Output final.webp` always writes an animation.
 
+#### `Screenshot+Mouse <path>`
+
+`Screenshot` leaves the [mouse pointer](#mouse-pointer) out, so image comparisons do not depend on
+it. `Screenshot+Mouse` draws it. Straight after a click it shows the click too, however long the
+result took to appear:
+
+```tape
+MouseClick 9 5
+Wait+Screen "opened"
+Screenshot+Mouse click.png
+```
+
+The marker is drawn in full, with its label, while a button is held or when the last mouse command
+released one. A later `MouseMove` or `MouseScroll` clears it. Chevrons are never drawn.
+
+It works while the recording is hidden, after the pointer has timed out, and with
+`Set MousePointer Off`, which uses `Ring` here. Without an earlier mouse command there is nothing
+to point at, so the tape fails before the shell starts.
+
 #### Checkpoint timing
 
 `Screenshot` and `State` hold for one frame at the `Framerate` (20 ms at the default 50), then
@@ -1089,6 +1166,7 @@ Betamax currently exposes these CLI commands:
 lookup, aliases, and name matching are described in
 [Themes and layout](../../authoring/themes/#theme-lookup).
 
+[`Screenshot+Mouse`]: #screenshotmouse-path
 [Text outputs]: #text-outputs
 [video-encoding]: ../../authoring/outputs/#video-encoding
 [webp]: ../../authoring/outputs/#webp-encoding

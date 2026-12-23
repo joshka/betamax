@@ -21,7 +21,7 @@ pub struct TapeWarning {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TapeWarningKind {
-    /// A `Set` other than `TypingSpeed` follows a runtime command.
+    /// A `Set` that cannot change partway through a tape follows a runtime command.
     LateSetting {
         /// Setting name.
         key: String,

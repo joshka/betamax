@@ -63,12 +63,16 @@
 #                                   Modes: Off, Keys, Input, All
 #   Set KeyboardOverlayLocation <location>
 #                                   Locations: CaptionRow, TopLeft, TopRight, BottomLeft, BottomRight
+#   Set MousePointer <style>        Draw the mouse pointer and clicks in recordings. Styles: Ring
+#                                   (the default), Disc, Off. May change partway through a tape
+#   Set MousePointerColor "<color>" Set the click marker color. Default is "#ffa61a"
 #   Set WaitTimeout <time>          Set the timeout for Wait and Assert. Default is 15s
 #   Set WaitPattern <regex>         Set the default regex for bare Wait commands
 #
 # Screenshot:
 #   Screenshot <path>.webp          Capture a lossless WebP screenshot
 #   Screenshot <path>.png           Capture a PNG screenshot at this point in the tape
+#   Screenshot+Mouse <path>         Include the mouse pointer, and the click if one just happened
 #
 # State:
 #   State <path>.json               Capture compact terminal text, styles, and scrollback

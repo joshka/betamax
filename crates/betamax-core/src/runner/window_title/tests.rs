@@ -272,6 +272,7 @@ fn window_title_pixels_are_reused_between_outputs() {
         frame: raw,
         caption: None,
         keyboard_overlay_labels: Vec::new(),
+        pointer: None,
         window_title: None,
         title_transition: false,
     };
@@ -349,7 +350,7 @@ fn runtime_title_patches_are_distinct_reusable_and_bounded() {
     .into_frame();
     let draw = |title: &str| {
         presentation
-            .decorate_frame_with_title(&raw, None, &[], Some(title))
+            .decorate_frame_with_title(&raw, None, &[], Some(title), None)
             .unwrap()
     };
     let first = draw("First");

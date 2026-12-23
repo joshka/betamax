@@ -53,33 +53,35 @@ its values. The table distinguishes representative behavior from exhaustive para
 | `Hide`, `Show`                     | Magenta hidden checkpoint is absent from every decoded GIF frame             |
 | `Caption`                          | Clean/caption/key-chip checkpoints: equal state, distinct bottom pixels      |
 | `Screenshot`                       | Named PNG checkpoints, including while hidden                                |
+| `Screenshot+Mouse`                 | `examples/mouse-pointer.tape`; pixels in `tests/mouse_pointer.rs`            |
 | `State`                            | Exact text, styles, cursor, scrollback and alternate-screen pairs            |
 | `Source`                           | Inlined at parse time; parser tests and `examples/source.tape`               |
 
 ### Settings
 
-| Setting                      | Evidence or justified gap                                                  |
-| ---------------------------- | -------------------------------------------------------------------------- |
-| `Shell`                      | Bash launches local Python; shell normalization has unit tests             |
-| `Theme`                      | Named pair/lookup tests; inline themes and user lookup precedence are gaps |
-| `FontFamily`                 | DejaVu Sans Mono; OS fallback/CJK fidelity tests remain separate           |
-| `FontSize`                   | 20px throughout; geometry/grid assertions; extreme sizes are a gap         |
-| `LetterSpacing`              | Explicit zero; odd cell widths covered by sprite diagnostics               |
-| `LineHeight`                 | 1.2 throughout; paired grid and image regions; no parameter sweep          |
-| `Width`, `Height`            | Every decoded checkpoint and animation is 900×540                          |
-| `Padding`                    | Stable content inset; frame-region checks and manual comparison            |
-| `Margin`, `MarginFill`       | Exact slate outer-region pixels                                            |
-| `WindowBar`, `WindowBarSize` | Left colorful/right colorful, 32px chrome regions                          |
-| `BorderRadius`               | Corner is margin-colored while panel top is theme-colored                  |
-| `Framerate`                  | 10fps feature capture; 20fps smoke duration/transition assertions          |
-| `TypingSpeed`                | Zero setup delay plus paced `Type@60ms`; exact final input                 |
-| `PlaybackSpeed`              | Normal-speed smoke; non-default capture tracked in [issue 149][speed]      |
-| `LoopOffset`                 | Gap: no rotated-loop showcase; rotation obscures these causal narratives   |
-| `CursorBlink`                | Disabled for stable checkpoints; blink cadence is an explicit visual gap   |
-| `KeyboardOverlay`            | Input, Keys, Off represented; All/expiry use focused runner tests          |
-| `KeyboardOverlayLocation`    | BottomRight and CaptionRow; other corners use runner tests                 |
-| `WaitTimeout`                | 5s bounded scene waits; timeout failures are outside this success gallery  |
-| `WaitPattern`                | Custom default and bare Wait in text scene; explicit regex in smoke        |
+| Setting                             | Evidence or justified gap                                                  |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| `Shell`                             | Bash launches local Python; shell normalization has unit tests             |
+| `Theme`                             | Named pair/lookup tests; inline themes and user lookup precedence are gaps |
+| `FontFamily`                        | DejaVu Sans Mono; OS fallback/CJK fidelity tests remain separate           |
+| `FontSize`                          | 20px throughout; geometry/grid assertions; extreme sizes are a gap         |
+| `LetterSpacing`                     | Explicit zero; odd cell widths covered by sprite diagnostics               |
+| `LineHeight`                        | 1.2 throughout; paired grid and image regions; no parameter sweep          |
+| `Width`, `Height`                   | Every decoded checkpoint and animation is 900×540                          |
+| `Padding`                           | Stable content inset; frame-region checks and manual comparison            |
+| `Margin`, `MarginFill`              | Exact slate outer-region pixels                                            |
+| `WindowBar`, `WindowBarSize`        | Left colorful/right colorful, 32px chrome regions                          |
+| `BorderRadius`                      | Corner is margin-colored while panel top is theme-colored                  |
+| `Framerate`                         | 10fps feature capture; 20fps smoke duration/transition assertions          |
+| `TypingSpeed`                       | Zero setup delay plus paced `Type@60ms`; exact final input                 |
+| `PlaybackSpeed`                     | Normal-speed smoke; non-default capture tracked in [issue 149][speed]      |
+| `LoopOffset`                        | Gap: no rotated-loop showcase; rotation obscures these causal narratives   |
+| `CursorBlink`                       | Disabled for stable checkpoints; blink cadence is an explicit visual gap   |
+| `KeyboardOverlay`                   | Input, Keys, Off represented; All/expiry use focused runner tests          |
+| `KeyboardOverlayLocation`           | BottomRight and CaptionRow; other corners use runner tests                 |
+| `MousePointer`, `MousePointerColor` | `examples/mouse-pointer.tape`; styles and timing use runner tests          |
+| `WaitTimeout`                       | 5s bounded scene waits; timeout failures are outside this success gallery  |
+| `WaitPattern`                       | Custom default and bare Wait in text scene; explicit regex in smoke        |
 
 ### Formats and specialized coverage
 

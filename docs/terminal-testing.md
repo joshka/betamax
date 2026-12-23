@@ -22,7 +22,8 @@ For test-oriented tapes, prefer:
   `MouseClick 12 8` clicks a cell. Each waits one capture interval; `MouseMove@40ms 12 8` waits 40
   ms instead. `MouseMove 60 8 duration: 500ms` glides there over 500 ms, a drag when a button is
   held.
-- `Screenshot <path>.png` for debugging failed or changed terminal states.
+- `Screenshot <path>.png` for debugging failed or changed terminal states. `Screenshot+Mouse` also
+  draws the mouse pointer and the click that was just made.
 - `State <path>.json` for checkpoint snapshots that can be compared with snapshot-testing tools
   such as `insta`.
 - `Output <path>.json` for final terminal state.

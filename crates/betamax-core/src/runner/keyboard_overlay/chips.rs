@@ -1,6 +1,7 @@
 //! Key-chip panel measurement, wrapping, glyph shaping, and drawing.
 
 use cosmic_text::{Attrs, Buffer, Color, Metrics, Shaping};
+use libghostty_vt::style::RgbColor;
 
 use crate::ghostty::{fonts, TextSettings};
 use crate::runner::canvas::{rgb, Canvas, PixelRect};
@@ -134,6 +135,65 @@ fn draw_label(
     );
 }
 
+/// Size of the chip that [`draw_chip`] draws for a label, no wider than `max_width`.
+pub(in crate::runner) fn chip_size(label: &str, max_width: u32) -> (u32, u32) {
+    let width = keyboard_overlay_chip_width(label, max_width);
+    (width, KEYBOARD_OVERLAY_LINE_HEIGHT.ceil() as u32)
+}
+
+/// Draw one chip with its top-left corner at `position`.
+///
+/// An `outline` color separates the chip from light backgrounds.
+pub(in crate::runner) fn draw_chip(
+    target: &mut Canvas,
+    label: &str,
+    position: (u32, u32),
+    width: u32,
+    outline: Option<RgbColor>,
+    text_settings: &TextSettings,
+    renderer: &mut CaptionRenderer,
+) {
+    let (x, y) = position;
+    let chip = PixelRect {
+        x,
+        y,
+        width,
+        height: KEYBOARD_OVERLAY_LINE_HEIGHT.ceil() as u32,
+    };
+    let mut fill = chip;
+    if let Some(color) = outline {
+        target.fill_rounded_rect_alpha(
+            chip,
+            color,
+            KEYBOARD_OVERLAY_CHIP_ALPHA,
+            KEYBOARD_OVERLAY_CHIP_CORNER_RADIUS,
+        );
+        fill = PixelRect {
+            x: x + 1,
+            y: y + 1,
+            width: width.saturating_sub(2),
+            height: chip.height - 2,
+        };
+    }
+    target.fill_rounded_rect_alpha(
+        fill,
+        rgb(0xf3, 0xf4, 0xf6),
+        KEYBOARD_OVERLAY_CHIP_ALPHA,
+        KEYBOARD_OVERLAY_CHIP_CORNER_RADIUS,
+    );
+    draw_label(
+        renderer,
+        text_settings.font_family.as_deref(),
+        target,
+        label,
+        (
+            x.saturating_add(KEYBOARD_OVERLAY_CHIP_PAD_X),
+            y.saturating_add(KEYBOARD_OVERLAY_TEXT_OFFSET_Y),
+        ),
+        width.saturating_sub(KEYBOARD_OVERLAY_CHIP_PAD_X.saturating_mul(2)),
+    );
+}
+
 /// Draw the configured input sequence as compact key chips over the bottom of the frame.
 pub(in crate::runner) fn draw_keyboard_overlay(
     target: &mut Canvas,
@@ -180,28 +240,14 @@ pub(in crate::runner) fn draw_keyboard_overlay(
             }
         };
         for chip in row {
-            target.fill_rounded_rect_alpha(
-                PixelRect {
-                    x,
-                    y,
-                    width: chip.width,
-                    height: row_height,
-                },
-                rgb(0xf3, 0xf4, 0xf6),
-                KEYBOARD_OVERLAY_CHIP_ALPHA,
-                KEYBOARD_OVERLAY_CHIP_CORNER_RADIUS,
-            );
-            draw_label(
-                renderer,
-                text_settings.font_family.as_deref(),
+            draw_chip(
                 target,
                 &chip.label,
-                (
-                    x.saturating_add(KEYBOARD_OVERLAY_CHIP_PAD_X),
-                    y.saturating_add(KEYBOARD_OVERLAY_TEXT_OFFSET_Y),
-                ),
-                chip.width
-                    .saturating_sub(KEYBOARD_OVERLAY_CHIP_PAD_X.saturating_mul(2)),
+                (x, y),
+                chip.width,
+                None,
+                text_settings,
+                renderer,
             );
             x = x
                 .saturating_add(chip.width)

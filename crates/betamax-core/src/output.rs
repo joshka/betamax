@@ -95,7 +95,7 @@ pub(crate) fn classify_outputs(tape: &Tape) -> Result<Outputs> {
                 }
                 None => outputs.frame_dirs.push(path.clone()),
             },
-            Command::Screenshot(path) => match extension(path).as_deref() {
+            Command::Screenshot { path, .. } => match extension(path).as_deref() {
                 Some("png" | "webp") => outputs.needs_capture = true,
                 Some(ext) => {
                     return Err(miette!(

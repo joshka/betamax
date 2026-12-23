@@ -3,6 +3,8 @@ title: Input and keys
 description: Type text, press keys, use the mouse, resize the terminal, and show input in review media.
 ---
 
+export const asset = (name) => `${import.meta.env.BASE_URL}/assets/presentation-overlays/${name}`;
+
 Betamax tapes drive a real PTY with printable text and terminal key sequences. Use `Type` for text
 the user would enter, and use key commands for navigation, editing, shortcuts, and interrupts.
 
@@ -92,6 +94,19 @@ Resize 50 16
 Wait+Screen@5s "narrow layout"
 ```
 
+<video src={asset('mouse-pointer.webm')} poster={asset('mouse-pointer.png')} width="800" height="400"
+  autoplay loop muted playsinline
+  aria-label="A pointer clicks a file, drags it up the list, scrolls, and opens a menu with a right click" />
+
+Recordings show the [mouse pointer and clicks](../presentation-overlays/#mouse-pointer), as in this
+one from [`mouse-pointer.tape`][mouse-pointer-src]. A plain `MouseMove` jumps to its cell, which is
+easy to miss, so give moves that viewers should follow a duration:
+
+```tape
+MouseMove 12 3 duration: 500ms
+MouseClick
+```
+
 Follow each action with a wait so the program has redrawn before the next step. See
 [Mouse commands](../../reference/tape-reference/#mouse-commands),
 [`ScrollUp` and `ScrollDown`](../../reference/tape-reference/#scrollupduration-count-and-scrolldownduration-count),
@@ -115,3 +130,5 @@ Sleep 900ms
 
 The overlay is presentation-only. It does not change the bytes written to the PTY, wait matching,
 state JSON, or final output dimensions.
+
+[mouse-pointer-src]: https://github.com/joshka/betamax/blob/main/examples/mouse-pointer.tape

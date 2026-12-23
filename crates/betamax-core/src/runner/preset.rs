@@ -3,6 +3,7 @@
 use miette::miette;
 
 use super::insets::Insets;
+use super::mouse_pointer::PointerStyle;
 use super::oklch::Oklch;
 use super::presentation::Presentation;
 use crate::ghostty::TerminalTheme;
@@ -56,6 +57,7 @@ impl Preset {
         if self == Self::Default01 {
             return Ok(());
         }
+        presentation.pointer.style = PointerStyle::Ring;
         presentation.theme = TerminalTheme::from_name("Aardvark Ink")?;
         presentation.style.window_bar_color = presentation.theme.background_hex();
         presentation.height = 720;
