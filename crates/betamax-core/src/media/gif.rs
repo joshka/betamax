@@ -82,7 +82,8 @@ pub(crate) fn write_gif_from(
     let mut output = OutputFile::create(path)?;
     let mut counts = HashMap::new();
     let mut any_transparent = false;
-    for &(index, _) in &frames {
+    let total = frames.len();
+    for (position, &(index, _)) in frames.iter().enumerate() {
         let frame = source.frame(index)?;
         if frame.width != first.width || frame.height != first.height {
             return Err(miette!("all GIF frames must have the same dimensions").into());
@@ -90,6 +91,11 @@ pub(crate) fn write_gif_from(
         let mut rgba = frame.rgba()?;
         any_transparent |= gif_binary_alpha(&mut rgba);
         GifPalette::count_colors(&mut counts, &rgba);
+        progress.report(MediaProgress {
+            kind: MediaProgressKind::GifPalette,
+            position: position + 1,
+            total,
+        });
     }
     // Unchanged pixels reuse the transparent index, so animations reserve it even when opaque,
     // unless that slot is the only thing standing between 256 colors and exact entries.
@@ -119,7 +125,6 @@ pub(crate) fn write_gif_from(
     };
 
     let mut delta = FrameDelta::new(usize::from(width), usize::from(height), reserve_transparent);
-    let total = frames.len();
     for (position, &(index, delay)) in frames.iter().enumerate() {
         let mut rgba = source.frame(index)?.rgba()?;
         gif_binary_alpha(&mut rgba);
@@ -704,18 +709,16 @@ mod tests {
 
         assert_eq!(
             progress.events,
-            vec![
-                MediaProgress {
-                    kind: MediaProgressKind::Gif,
-                    position: 1,
-                    total: 2,
-                },
-                MediaProgress {
-                    kind: MediaProgressKind::Gif,
-                    position: 2,
-                    total: 2,
-                },
-            ]
+            [MediaProgressKind::GifPalette, MediaProgressKind::Gif]
+                .into_iter()
+                .flat_map(|kind| {
+                    (1..=2).map(move |position| MediaProgress {
+                        kind,
+                        position,
+                        total: 2,
+                    })
+                })
+                .collect::<Vec<_>>()
         );
         let _ = fs::remove_file(path);
         Ok(())

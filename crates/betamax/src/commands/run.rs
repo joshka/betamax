@@ -171,7 +171,9 @@ fn progress_label(kind: MediaProgressKind) -> &'static str {
     match kind {
         MediaProgressKind::Webp => "encoding webp",
         MediaProgressKind::Gif => "encoding gif",
+        MediaProgressKind::GifPalette => "building gif palette",
         MediaProgressKind::PngSequence => "writing frames",
         MediaProgressKind::VideoFrames => "preparing video frames",
+        _ => "writing media",
     }
 }

@@ -60,9 +60,12 @@ static VIDEO_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Media writer stage that can report deterministic frame progress.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MediaProgressKind {
     /// Animated GIF frame encoding.
     Gif,
+    /// Reading every frame to build an animated GIF's shared palette, before [`Self::Gif`].
+    GifPalette,
     /// Lossless WebP animation frame encoding.
     Webp,
     /// Numbered PNG frame sequence writing.
