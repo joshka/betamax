@@ -3,6 +3,9 @@ use std::path::PathBuf;
 use std::{env, fs};
 
 fn main() -> Result<(), Box<dyn Error>> {
+    // Lets the runner warn when betamax-core itself was built without optimizations.
+    let opt_level = env::var("OPT_LEVEL").unwrap_or_default();
+    println!("cargo:rustc-env=BETAMAX_CORE_OPT_LEVEL={opt_level}");
     let manifest_dir = PathBuf::from(
         env::var_os("CARGO_MANIFEST_DIR")
             .ok_or("CARGO_MANIFEST_DIR is not set while generating bundled themes")?,
