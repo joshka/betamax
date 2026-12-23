@@ -27,6 +27,13 @@ pub(super) struct CaptureState {
     /// The frame pixels represent the raw terminal render before final margin/window decoration.
     /// Decoration is applied once at the end so all outputs share the same styling path.
     pub(super) frames: Vec<(CapturedFrame, Duration)>,
+    /// Whether every frame is kept for animated outputs.
+    ///
+    /// Without an animated output only the last frame is kept, for merging repeats, so a long
+    /// recording for a PNG or text output holds one frame instead of all of them.
+    pub(super) keep_frames: bool,
+    /// Frames dropped because `keep_frames` is off, counted so [`Self::frame_count`] is unchanged.
+    pub(super) dropped_frames: usize,
     /// Caption rendered onto later media frames.
     ///
     /// This is presentation metadata only. It does not affect PTY execution, terminal state, or
@@ -44,12 +51,23 @@ pub(super) struct CaptureState {
     pub(super) recorded_until: Option<Instant>,
 }
 
+impl CaptureState {
+    /// Distinct frames captured so far, whether or not they are kept.
+    ///
+    /// Cursor blink follows this count, so it must not depend on which outputs were requested.
+    pub(super) fn frame_count(&self) -> usize {
+        self.dropped_frames + self.frames.len()
+    }
+}
+
 impl Default for CaptureState {
     fn default() -> Self {
         Self {
             visible: true,
             window_title: None,
             frames: Vec::new(),
+            keep_frames: true,
+            dropped_frames: 0,
             caption: None,
             keyboard_overlay: KeyboardOverlayState::default(),
             pointer: PointerState::default(),
@@ -116,6 +134,10 @@ pub(super) fn append_visible_frame(capture: &mut CaptureState, frame: Frame, del
             capture.pointer.advance(delay);
             return;
         }
+    }
+    if !capture.keep_frames && !capture.frames.is_empty() {
+        capture.frames.clear();
+        capture.dropped_frames += 1;
     }
     capture.frames.push((
         CapturedFrame {
