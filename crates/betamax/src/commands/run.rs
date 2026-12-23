@@ -11,7 +11,7 @@ use betamax_core::tape::Tape;
 use betamax_core::DiagnosticCode;
 use clap::ValueHint;
 use clap_stdin::FileOrStdin;
-use indicatif::{ProgressBar, ProgressStyle};
+use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 use miette::Result;
 
 use super::errors::coded;
@@ -111,44 +111,47 @@ impl Run {
     }
 }
 
+/// One progress bar per output kind, since outputs are written at the same time.
 #[derive(Debug, Default)]
 struct CliMediaProgress {
-    bar: Option<ProgressBar>,
-    kind: Option<MediaProgressKind>,
+    bars: MultiProgress,
+    active: Vec<(MediaProgressKind, ProgressBar)>,
 }
 
 impl MediaProgressReporter for CliMediaProgress {
     fn report(&mut self, progress: MediaProgress) {
-        self.ensure_bar(progress);
-        if let Some(bar) = &self.bar {
-            bar.set_position(progress.position as u64);
-            if progress.position == progress.total {
-                bar.finish_and_clear();
-                self.bar = None;
-                self.kind = None;
+        let index = match self
+            .active
+            .iter()
+            .position(|(kind, _)| *kind == progress.kind)
+        {
+            Some(index) => index,
+            None => {
+                let bar = self.bars.add(ProgressBar::new(progress.total as u64));
+                bar.set_style(progress_style());
+                bar.set_message(progress_label(progress.kind));
+                self.active.push((progress.kind, bar));
+                self.active.len() - 1
             }
+        };
+        let bar = &self.active[index].1;
+        bar.set_length(progress.total as u64);
+        bar.set_position(progress.position as u64);
+        if progress.position == progress.total {
+            bar.finish_and_clear();
+            self.active.remove(index);
         }
     }
-}
 
-impl CliMediaProgress {
-    fn ensure_bar(&mut self, progress: MediaProgress) {
-        if self.kind != Some(progress.kind) {
-            if let Some(bar) = self.bar.take() {
-                bar.finish_and_clear();
-            }
-            let bar = ProgressBar::new(progress.total as u64);
-            bar.set_style(progress_style());
-            bar.set_message(progress_label(progress.kind));
-            self.bar = Some(bar);
-            self.kind = Some(progress.kind);
-        }
+    /// Print above the bars, on stdout like the other status lines.
+    fn message(&mut self, line: &str) {
+        self.bars.suspend(|| println!("{line}"));
     }
 }
 
 impl Drop for CliMediaProgress {
     fn drop(&mut self) {
-        if let Some(bar) = self.bar.take() {
+        for (_, bar) in self.active.drain(..) {
             bar.finish_and_clear();
         }
     }

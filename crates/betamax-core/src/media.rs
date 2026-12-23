@@ -86,6 +86,15 @@ pub struct MediaProgress {
 pub trait MediaProgressReporter: Send {
     /// Report the latest completed frame count for a media-writing stage.
     fn report(&mut self, progress: MediaProgress);
+
+    /// Print a status line, such as `wrote demo.gif`, while media is being written.
+    ///
+    /// Outputs are written at the same time, so these lines arrive while progress is being shown.
+    /// A reporter that draws to the terminal should print them without breaking up its display.
+    /// The default prints the line to stdout.
+    fn message(&mut self, line: &str) {
+        println!("{line}");
+    }
 }
 
 impl<T> MediaProgressReporter for Box<T>
@@ -94,6 +103,10 @@ where
 {
     fn report(&mut self, progress: MediaProgress) {
         self.as_mut().report(progress);
+    }
+
+    fn message(&mut self, line: &str) {
+        self.as_mut().message(line);
     }
 }
 
