@@ -139,12 +139,13 @@ joined by single spaces.
 
 ## Errors in a tape
 
-Betamax finds these before it starts the shell. `betamax validate` finds mistakes in commands and
-`Source` lines without running the tape. Mistakes in settings show up only with `betamax run`.
+Betamax finds these before it starts the shell. `betamax validate` finds them without running the
+tape, except for problems with a `MarginFill`, window decoration that covers the terminal,
+and transparent margins in an MP4. Those show up only with `betamax run`.
 
 ### `conflicting-settings`
 
-> cannot set both Width and Columns; Columns sizes the output to fit the grid
+> line 2: cannot set both Width and Columns; Columns sizes the output to fit the grid
 
 `Width` and `Columns` both set the width, and `Height` and `Rows` both set the height.
 
@@ -180,9 +181,9 @@ the pattern uses a feature Betamax does not support, such as look-around.
 
 ### `invalid-setting`
 
-> Set Width expects number, got string
+> line 2: Set Width expects number, got string
 >
-> Set WindowBorder expects a non-negative finite number
+> line 3: Set WindowBorder expects a non-negative finite number
 
 A `Set` has a value that the setting does not accept.
 
@@ -204,9 +205,9 @@ Betamax could not split the line into a command and its arguments, or an argumen
 
 ### `invalid-theme`
 
-> invalid theme JSON: key must be a string at line 1 column 2
+> line 2: invalid theme JSON: key must be a string at line 1 column 2
 >
-> theme color must be #rrggbb: #zzzzzz
+> line 2: theme color must be #rrggbb: #zzzzzz
 
 The inline JSON in a `Set Theme` is not valid, a color in it is not `#rrggbb`, or a theme file could
 not be read.
@@ -284,7 +285,7 @@ the directory you run it in.
 
 ### `theme-not-found`
 
-> theme was not found: Drakula; did you mean "Dracula", "Dracula+"?
+> line 2: theme was not found: Drakula; did you mean "Dracula", "Dracula+"?
 
 `Set Theme` names a theme that Betamax does not have.
 

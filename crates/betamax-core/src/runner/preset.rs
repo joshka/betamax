@@ -1,5 +1,6 @@
 //! Named presentation defaults, resolved before explicit tape settings and theme fallbacks.
 
+use super::failure::location;
 use super::insets::Insets;
 use super::mouse_pointer::PointerStyle;
 use super::oklch::Oklch;
@@ -22,7 +23,7 @@ impl Preset {
     /// Last preset wins. Validate every occurrence, including overridden selections.
     pub(super) fn from_tape(tape: &Tape) -> Result<Self> {
         let mut preset = Self::default();
-        for command in tape.startup_commands() {
+        for (index, command) in tape.indexed_startup_commands() {
             if let Command::Set { key, value } = command {
                 if key != "Preset" {
                     continue;
@@ -32,7 +33,8 @@ impl Preset {
                         DiagnosticCode::InvalidSetting,
                         "Set Preset expects Default, Framed, Bare, Inset, or Default-0.1"
                             .to_string(),
-                    ));
+                    )
+                    .at(&location(tape, index)));
                 };
                 preset = match name.to_ascii_lowercase().as_str() {
                     "default" => Self::default(),
@@ -42,7 +44,7 @@ impl Preset {
                     "default-0.1" => Self::Default01,
                     _ => return Err(Error::new(DiagnosticCode::InvalidSetting, format!(
                         "unknown Preset `{name}`; expected Default, Framed, Bare, Inset, or Default-0.1"
-                    ))),
+                    )).at(&location(tape, index))),
                 };
             }
         }

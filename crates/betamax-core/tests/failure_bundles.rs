@@ -285,6 +285,10 @@ Type "more"
 Wait
 "#,
     );
-    assert!(error.contains("the program has exited"), "{error}");
+    // macOS rejects the input. Linux accepts it, so the `Wait` reports the exit instead.
+    assert!(
+        error.contains("the program has exited") || error.contains("shell exited with status 0"),
+        "{error}"
+    );
     assert_eq!(report(&bundle)["code"], "shell-exited");
 }

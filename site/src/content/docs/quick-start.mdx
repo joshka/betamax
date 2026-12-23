@@ -147,7 +147,8 @@ betamax run demo.tape --output target/demo.png
 
 Validate one tape or a group of tapes without rendering.
 
-Validation parses syntax and enforces command ordering. It does not start a shell, load a theme, run
+Validation checks syntax, command ordering, and [settings](../reference/tape-reference/#settings),
+including that themes exist. It does not start a shell, open images, run
 [`Require`](../reference/tape-reference/#require-program) checks, or write output files. Use
 `betamax run` for a full execution check.
 
@@ -162,8 +163,8 @@ betamax validate "examples/*.tape"
 <aside class="bm-step-note" aria-label="Validate tapes notes">
   <p class="bm-note-label">Fast Check</p>
   <p>
-    Validation is structural. It is meant to catch ordering and parsing problems before a
-    PTY starts.
+    Validation is quick because nothing runs. It catches typos in commands, settings, and theme
+    names before a PTY starts.
   </p>
 </aside>
 </div>
