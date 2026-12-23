@@ -22,7 +22,7 @@ use super::mouse_pointer::{draw_pointer, PointerFrame, PointerSettings};
 use super::window::WindowStyle;
 use super::window_shape::WindowOutline;
 use crate::ghostty::{TerminalTheme, TextSettings};
-use crate::media::{Frame, FrameSource, PackedFrames};
+use crate::media::{Frame, FrameMemory, FrameSource, PackedFrames};
 use crate::Result;
 
 /// Default final output width in pixels.
@@ -366,9 +366,10 @@ impl Presentation {
     pub(super) fn decorate_captured_frames(
         &self,
         frames: impl IntoIterator<Item = (super::capture::CapturedFrame, Duration)>,
+        memory: &FrameMemory,
     ) -> Result<PackedFrames> {
         let mut caption_renderer = CaptionRenderer::new();
-        let mut decorated = PackedFrames::default();
+        let mut decorated = PackedFrames::new(memory.clone());
         for (captured, delay) in frames {
             decorated.push(
                 self.decorate_frame_with_overlay_renderer(

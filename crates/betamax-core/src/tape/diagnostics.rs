@@ -63,6 +63,17 @@ pub enum TapeWarningKind {
         /// Whether an earlier command was already reported; later ones are omitted.
         repeat: bool,
     },
+    /// Recorded frames passed their memory budget, so older ones are kept in a temporary file.
+    ///
+    /// Only a run can find this, so it goes to [`Runner::with_warnings`], not the parser.
+    ///
+    /// [`Runner::with_warnings`]: crate::Runner::with_warnings
+    FramesSpilled {
+        /// The memory budget, such as `1 GB`.
+        budget: String,
+        /// Directory of the temporary file.
+        directory: PathBuf,
+    },
     /// A wait pattern has flags after its closing slash, so the slashes and flags are part of it.
     TrailingRegexFlags {
         /// The pattern as written, such as `/ready/i`.
@@ -82,6 +93,7 @@ impl TapeWarningKind {
             Self::SourcedOutputIgnored { .. } => DiagnosticCode::SourcedOutputIgnored,
             Self::TypeJoinedStrings { .. } => DiagnosticCode::TypeJoinedStrings,
             Self::MouseReportingOff { .. } => DiagnosticCode::MouseReportingOff,
+            Self::FramesSpilled { .. } => DiagnosticCode::FramesSpilled,
             Self::TrailingRegexFlags { .. } => DiagnosticCode::TrailingRegexFlags,
         }
     }
@@ -147,6 +159,11 @@ impl fmt::Display for TapeWarning {
                 command,
                 repeat: true,
             } => write!(f, "`{command}` also ignored; omitting further repeats"),
+            TapeWarningKind::FramesSpilled { budget, directory } => write!(
+                f,
+                "recorded frames passed {budget} of memory; keeping older frames in a temporary file in {} (BETAMAX_FRAME_MEMORY sets the limit)",
+                directory.display()
+            ),
             TapeWarningKind::TrailingRegexFlags {
                 pattern,
                 suggestion,

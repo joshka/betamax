@@ -37,6 +37,16 @@ starts, so the tape cannot install it first.
 
 **Fix:** move the `Require` above the first runtime command.
 
+### `frames-spilled`
+
+The recorded frames passed their memory budget, so Betamax moved older frames to a temporary file.
+The run still succeeds and the outputs are the same; reading frames back from disk is slower.
+
+**Usual causes:** a long recording, a large window, or a screen that changes on every frame.
+
+**Fix:** none is needed. To keep more frames in memory, raise `BETAMAX_FRAME_MEMORY`; the tape
+reference explains [recording memory](../tape-reference/#recording-memory).
+
 ### `late-setting`
 
 A `Set` comes after the first runtime command, but the setting cannot change partway through a tape.

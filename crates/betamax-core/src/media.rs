@@ -22,12 +22,14 @@ use serde::Serialize;
 
 use crate::Result;
 
+mod frame_memory;
 mod gif;
 mod output_file;
 mod packed;
 mod source;
 mod webp;
 
+pub(crate) use frame_memory::{describe_size, FrameLimits, FrameMemory};
 pub(crate) use output_file::OutputFile;
 pub(crate) use packed::{FramePacker, PackedFrame, PackedFrames};
 pub(crate) use source::FrameSource;
