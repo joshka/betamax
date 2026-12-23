@@ -219,6 +219,7 @@ impl FailureBundle {
                     capture.caption.as_deref(),
                     &capture.keyboard_overlay.labels(),
                     capture.window_title.as_deref(),
+                    None,
                 )
             })
             .and_then(|frame| write_png(&self.directory.join(SCREENSHOT_FILE), &frame));

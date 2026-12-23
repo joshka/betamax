@@ -6,8 +6,8 @@ mod labels;
 use std::time::Duration;
 
 pub(super) use chips::{
-    draw_keyboard_overlay, keyboard_overlay_panel_width, HorizontalAnchor, KeyboardOverlayAnchor,
-    VerticalAnchor, KEYBOARD_OVERLAY_INSET_Y, KEYBOARD_OVERLAY_LINE_HEIGHT,
+    chip_size, draw_chip, draw_keyboard_overlay, keyboard_overlay_panel_width, HorizontalAnchor,
+    KeyboardOverlayAnchor, VerticalAnchor, KEYBOARD_OVERLAY_INSET_Y, KEYBOARD_OVERLAY_LINE_HEIGHT,
     KEYBOARD_OVERLAY_MAX_ROWS, KEYBOARD_OVERLAY_TEXT_OFFSET_Y,
 };
 use miette::miette;

@@ -154,7 +154,7 @@ fn command_before_string_len(text: &str) -> Option<usize> {
     let name = text[..len].split('@').next()?;
     let takes_string = matches!(
         name,
-        "Type" | "Output" | "Require" | "Copy" | "Source" | "Screenshot"
+        "Type" | "Output" | "Require" | "Copy" | "Source" | "Screenshot" | "Screenshot+Mouse"
     );
     (takes_string && text[len..].starts_with(['"', '\''])).then_some(len)
 }

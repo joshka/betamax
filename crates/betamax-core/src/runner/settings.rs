@@ -13,6 +13,7 @@ use regex::Regex;
 
 use super::insets::Insets;
 use super::keyboard_overlay::{parse_keyboard_overlay_location, parse_keyboard_overlay_mode};
+use super::mouse_pointer::PointerSettings;
 use super::presentation::Presentation;
 use super::preset::Preset;
 use crate::ghostty::TerminalTheme;
@@ -196,10 +197,13 @@ impl Settings {
         }
         for command in &tape.commands[tape.header_len()..] {
             match command {
-                // Runtime `Set TypingSpeed` is applied as the run reaches it; validate it now so a
-                // bad value fails before the shell starts.
+                // These are applied as the run reaches them; validate them now so a bad value
+                // fails before the shell starts.
                 Command::Set { key, value } if key == "TypingSpeed" => {
                     typing_delay(value)?;
+                }
+                Command::Set { key, value } if PointerSettings::handles(key) => {
+                    PointerSettings::default().set(key, value)?;
                 }
                 Command::Caption(text) if !text.trim().is_empty() => {
                     settings.presentation.caption_overlay = true;
@@ -336,6 +340,9 @@ impl Settings {
             ("KeyboardOverlayLocation", Value::String(location)) => {
                 self.presentation.keyboard_overlay.location =
                     parse_keyboard_overlay_location(location)?;
+            }
+            (key, value) if PointerSettings::handles(key) => {
+                self.presentation.pointer.set(key, value)?;
             }
             ("WaitTimeout", Value::Duration(wait_timeout)) => self.wait_timeout = *wait_timeout,
             ("WaitTimeout", Value::Number(seconds)) => {
@@ -530,6 +537,8 @@ const KNOWN_SETTINGS: &[&str] = &[
     "WebpQuality",
     "KeyboardOverlay",
     "KeyboardOverlayLocation",
+    "MousePointer",
+    "MousePointerColor",
     "WaitTimeout",
     "WaitPattern",
     "Theme",

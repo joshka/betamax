@@ -125,6 +125,9 @@ requirement to preserve these exact files when a better boundary becomes clear.
 - [`keyboard_overlay.rs`](../crates/betamax-core/src/runner/keyboard_overlay.rs): HUD configuration,
   input eligibility, and recorded-time event lifetime. Its `labels` child owns readable input
   intent; its `chips` child owns chip measurement, wrapping, and drawing.
+- [`mouse_pointer.rs`](../crates/betamax-core/src/runner/mouse_pointer.rs): pointer settings, held
+  buttons, labels, and recorded-time marker lifetimes. Its `draw` child owns the arrow, markers, and
+  label placement; keyboard chips supply the label's chip.
 - [`canvas.rs`](../crates/betamax-core/src/runner/canvas.rs): opaque pixel storage and shared
   drawing mechanisms. Keep feature-specific appearance and eligibility rules with their features.
 - [`capture.rs`](../crates/betamax-core/src/runner/capture.rs): visibility, frame collection and

@@ -97,12 +97,14 @@ impl Tape {
     /// other command starts the runtime section. This is the one place the rule lives. Following
     /// VHS, startup commands after the header are accepted but behave differently:
     ///
-    /// - `Set TypingSpeed` takes effect from its position for later `Type` commands.
+    /// - `Set TypingSpeed`, `Set MousePointer`, and `Set MousePointerColor` take effect from their
+    ///   position.
     /// - `Set Shell`, `Env`, and `Require` apply to the whole tape, as if written in the header.
     /// - Any other `Set` is ignored.
     /// - `Output` applies to the whole tape wherever it appears.
     ///
-    /// [`Tape::parse_with_sources`] warns about each of these except `TypingSpeed` and `Output`.
+    /// [`Tape::parse_with_sources`] warns about each of these except `Output` and the settings
+    /// that take effect from their position.
     pub fn header_len(&self) -> usize {
         self.commands
             .iter()
@@ -299,8 +301,13 @@ pub enum Command {
     WindowTitle(String),
     /// VHS `Source`; [`Tape::parse_file`] replaces it with the sourced tape's commands.
     Source(PathBuf),
-    /// Capture an immediate PNG screenshot without changing the primary outputs.
-    Screenshot(PathBuf),
+    /// Capture an immediate PNG or WebP screenshot without changing the primary outputs.
+    Screenshot {
+        /// Image path.
+        path: PathBuf,
+        /// Whether to draw the mouse pointer, as `Screenshot+Mouse` does.
+        mouse: bool,
+    },
     /// Write an immediate JSON state snapshot without changing the primary outputs.
     State(PathBuf),
 }

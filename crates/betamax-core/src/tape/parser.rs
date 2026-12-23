@@ -56,6 +56,7 @@ pub(super) fn parse_tape(source: &str, mut context: Option<SourceContext<'_>>) -
         commands: parsed.commands,
         locations: parsed.locations,
     };
+    check_pointer_screenshots(&tape)?;
     let mut warnings = parsed.warnings;
     warnings.extend(late_startup_warnings(&tape));
     // Report in command order; the sort is stable, so same-position warnings keep parse order.
@@ -489,7 +490,7 @@ fn parse_tokens(
                 commands.extend(click);
                 cursor += consumed;
             }
-            _ if name.split('+').any(|part| part.starts_with("Mouse")) => {
+            _ if is_mouse_command(name) => {
                 let (event, modifiers, mut consumed) =
                     parse_mouse(line_number, name, tokens, cursor)?;
                 // A move may glide over a labeled duration, as gradients label `to:` and `angle:`.
@@ -561,9 +562,12 @@ fn parse_tokens(
                 commands.push(Command::Source(PathBuf::from(path)));
                 cursor += 1;
             }
-            "Screenshot" => {
+            "Screenshot" | "Screenshot+Mouse" => {
                 let path = required_token(line_number, tokens, cursor, "screenshot path")?;
-                commands.push(Command::Screenshot(PathBuf::from(path)));
+                commands.push(Command::Screenshot {
+                    path: PathBuf::from(path),
+                    mouse: name == "Screenshot+Mouse",
+                });
                 cursor += 1;
             }
             "State" => {
@@ -1111,6 +1115,7 @@ const NAMED_COMMANDS: &[&str] = &[
     "WindowTitle",
     "Source",
     "Screenshot",
+    "Screenshot+Mouse",
     "State",
     "Resize",
     "AssertText",
@@ -1133,10 +1138,15 @@ fn is_command_token(token: &Token) -> bool {
         return false;
     };
     NAMED_COMMANDS.contains(&name)
-        || name.split('+').any(|part| part.starts_with("Mouse"))
+        || is_mouse_command(name)
         || name == "Wait"
         || name.starts_with("Wait+")
         || parse_key(name).is_some()
+}
+
+/// Return whether a name is a mouse command, with or without modifiers such as `Ctrl+`.
+fn is_mouse_command(name: &str) -> bool {
+    name != "Screenshot+Mouse" && name.split('+').any(|part| part.starts_with("Mouse"))
 }
 
 /// Parse the optional `+Line` or `+Screen` suffix from a wait command name.
@@ -1172,6 +1182,22 @@ fn is_regex_pattern(token: &str) -> bool {
     token.len() >= 2 && token.starts_with('/') && token.ends_with('/')
 }
 
+/// Reject a `Screenshot+Mouse` with no earlier mouse command, which has no pointer to show.
+fn check_pointer_screenshots(tape: &Tape) -> Result<()> {
+    for (command, location) in tape.commands.iter().zip(&tape.locations) {
+        match command {
+            Command::Mouse { .. } => return Ok(()),
+            Command::Screenshot { mouse: true, .. } => {
+                return Err(
+                    miette!("{location}: Screenshot+Mouse needs an earlier mouse command").into(),
+                );
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// Warn about startup commands that follow runtime commands.
 ///
 /// VHS accepts these, so Betamax does too. [`Tape::header_len`] and [`Tape::startup_commands`]
@@ -1185,7 +1211,14 @@ fn late_startup_warnings(tape: &Tape) -> Vec<(usize, TapeWarning)> {
         .skip(header_len)
         .filter_map(|(index, (command, location))| {
             let kind = match command {
-                Command::Set { key, .. } if key == "TypingSpeed" => return None,
+                Command::Set { key, .. }
+                    if matches!(
+                        key.as_str(),
+                        "TypingSpeed" | "MousePointer" | "MousePointerColor"
+                    ) =>
+                {
+                    return None
+                }
                 Command::Set { key, .. } => TapeWarningKind::LateSetting {
                     key: key.clone(),
                     effect: if key == "Shell" {
@@ -1833,6 +1866,63 @@ Wait+Screen ready WindowTitle final"#,
             location: location.to_string(),
             kind,
         }
+    }
+
+    #[test]
+    fn parses_screenshots_with_the_mouse_pointer() {
+        let tape = Tape::parse(
+            "MouseClick 3 6 Wait+Screen Screenshot+Mouse a.png Screenshot+Mouse\"b c.webp\" Screenshot d.png",
+        )
+        .unwrap();
+        let shots: Vec<_> = tape
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                Command::Screenshot { path, mouse } => Some((path.to_str().unwrap(), *mouse)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            shots,
+            [("a.png", true), ("b c.webp", true), ("d.png", false)]
+        );
+        for source in [
+            "Screenshot+Mouse",
+            "Screenshot+MouseMove a.png",
+            "Screenshot+Ctrl a.png",
+        ] {
+            assert!(Tape::parse(source).is_err(), "{source}");
+        }
+    }
+
+    #[test]
+    fn a_pointer_screenshot_needs_an_earlier_mouse_command() {
+        let error = Tape::parse("Type hi\nScreenshot+Mouse a.png\nMouseMove 1 1")
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            error,
+            "line 2: Screenshot+Mouse needs an earlier mouse command"
+        );
+
+        // The mouse command may come from a sourced tape.
+        let dir = tape_dir(
+            "pointer-screenshot",
+            &[
+                ("main.tape", "Source click.tape\nScreenshot+Mouse a.png"),
+                ("click.tape", "MouseClick 1 1"),
+            ],
+        );
+        parse_dir(&dir, &mut Vec::new()).unwrap();
+    }
+
+    #[test]
+    fn pointer_settings_may_change_partway_through() {
+        let (tape, warnings) = parse_warnings(
+            "Type hi\nSet MousePointer Disc\nSet MousePointerColor \"#102030\"\nSet MousePointer Off",
+        );
+        assert_eq!(tape.header_len(), 0);
+        assert_eq!(warnings, []);
     }
 
     #[test]
