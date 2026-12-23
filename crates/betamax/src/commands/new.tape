@@ -162,7 +162,7 @@
 #   Hide                            Stop recording frames while still executing commands
 #   Show                            Resume recording and capture the current terminal frame
 
-Output {name}.gif
+Output {output}
 
 Require echo
 

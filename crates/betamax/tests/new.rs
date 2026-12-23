@@ -120,23 +120,41 @@ fn force_replaces_an_existing_tape() {
 }
 
 #[test]
+fn quotes_names_that_need_it() {
+    let dir = work_dir("quotes");
+    for (name, output) in [
+        ("my demo", "Output 'my demo.gif'"),
+        ("it's", r"Output 'it'\''s.gif'"),
+        (r#"say "hi""#, r#"Output 'say "hi".gif'"#),
+    ] {
+        betamax(&dir, &["new", name]);
+        let file = format!("{name}.tape");
+        let tape = fs::read_to_string(dir.join(&file)).unwrap();
+        assert!(tape.lines().any(|line| line == output), "{tape}");
+
+        let validated = betamax(&dir, &["validate", "--strict", &file]);
+        assert!(validated.starts_with("exit status: 0"), "{validated}");
+    }
+}
+
+#[test]
 fn starter_tape_validates_and_renders() {
     let dir = work_dir("renders");
-    betamax(&dir, &["new", "demo"]);
+    betamax(&dir, &["new", "my demo"]);
 
-    insta::assert_snapshot!(betamax(&dir, &["validate", "--strict", "demo.tape"]), @"
+    insta::assert_snapshot!(betamax(&dir, &["validate", "--strict", "my demo.tape"]), @"
     exit status: 0
     --- stdout
     validated 1 tape file(s)
     --- stderr
     ");
-    insta::assert_snapshot!(betamax(&dir, &["run", "--quiet", "demo.tape"]), @"
+    insta::assert_snapshot!(betamax(&dir, &["run", "--quiet", "my demo.tape"]), @"
     exit status: 0
     --- stdout
     --- stderr
     ");
-    assert_eq!(files(&dir), ["demo.gif", "demo.tape"]);
-    assert!(fs::read(dir.join("demo.gif"))
+    assert_eq!(files(&dir), ["my demo.gif", "my demo.tape"]);
+    assert!(fs::read(dir.join("my demo.gif"))
         .unwrap()
         .starts_with(b"GIF89a"));
 }
