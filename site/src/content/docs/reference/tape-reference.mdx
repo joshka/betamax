@@ -786,45 +786,54 @@ lines, or any situation where cursor position should not matter.
 Assertions pass on the first frame where their condition holds, checking after each burst of
 output for up to `WaitTimeout`. They behave like a `Wait` that checks cells, styles, or state
 instead of text, so an assertion right after a keypress does not need a separate wait first. When
-the condition never holds, the error describes the last frame checked, and the run takes the full
-`WaitTimeout` to report it.
+the condition never holds, the error names the limit and describes the last frame checked, and the
+run takes the full limit to report it.
 
 This is a deliberate choice. Betamax never waits for output to stop, because a program that
 animates continuously never stops, and waiting would fail or stall the tape. Checking a single
 frame instead would make every assertion race the program's redraw, so each one would need its own
 wait. A frame that matched only briefly still counts: the terminal showed it.
 
-`AssertAbsent <text>` follows the same rule: it passes on the first frame without the text, which
-suits text that an action removes. To check that text never appears, use `AssertAbsent@<duration>`:
-it must hold on every frame in that period, starting one frame after the previous command.
+To change the limit for one assertion, add `@<duration>`, as with `Wait@<duration>`.
+`AssertText@3s "ready"` gives up after 3 seconds. It passes as soon as the text appears and does
+not require it to stay. A short limit fails sooner, but it must still cover the program's slowest
+redraw, including on a busy CI machine.
+
+`@0s` applies output that has already arrived and checks once. Use it after a `Wait` or another
+assertion that proves the screen is ready; right after a keypress it races the redraw.
+
+`AssertAbsent <text>` likewise passes on the first frame without the text, which suits text that an
+action removes. To check that text never appears, use `AssertAbsent@<duration>`:
+it must hold on every frame in that period, starting one frame after the previous command. This is
+the one assertion where the duration means "hold for" instead of "give up after", so it must be
+positive. To limit how long `AssertAbsent <text>` waits for text to go away, use `WaitTimeout`.
 
 ```tape
-Wait+Screen@5s "ready"
-AssertText "ready"
+AssertText@3s "ready"
 AssertCells 4 2 '["1", "5", "0", "0"]'
 AssertStyle 4 2 4 '{"fg":"#7ecf91","bold":true}'
 AssertAbsent@500ms "error"
 AssertState baselines/ready.json
 ```
 
-- `AssertText <text>` requires a literal visible-screen substring.
-- `AssertCells <column> <row> <JSON>` matches an exact horizontal range. Supply one JSON string per
-  physical cell, including spaces for blanks and wide-character continuations. For example,
-  `'["界", " ", "é"]'` occupies three cells; the combining mark stays with `e`. Coordinates are
-  zero-based and exclude all presentation decoration. Ranges outside the live grid fail.
-- `AssertStyle <column> <row> <width> <JSON>` checks every cell in the range. `fg` and `bg`, when
-  supplied, match resolved `#RRGGBB` colors. Omitted colors are unconstrained. All attributes match
-  exactly: omitted booleans mean false and omitted `underline` means `none`. Accepted attributes
-  are those in [State JSON](../../testing/state-json/); unknown fields, invalid colors, and
-  underline names fail validation. The width must be positive.
+- `AssertText[@duration] <text>` requires a literal visible-screen substring.
+- `AssertCells[@duration] <column> <row> <JSON>` matches an exact horizontal range. Supply one JSON
+  string per physical cell, including spaces for blanks and wide-character continuations. For
+  example, `'["界", " ", "é"]'` occupies three cells; the combining mark stays with `e`. Coordinates
+  are zero-based and exclude all presentation decoration. Ranges outside the live grid fail.
+- `AssertStyle[@duration] <column> <row> <width> <JSON>` checks every cell in the range. `fg` and
+  `bg`, when supplied, match resolved `#RRGGBB` colors. Omitted colors are unconstrained. All
+  attributes match exactly: omitted booleans mean false and omitted `underline` means `none`.
+  Accepted attributes are those in [State JSON](../../testing/state-json/); unknown fields, invalid
+  colors, and underline names fail validation. The width must be positive.
 - `AssertAbsent <text>` passes on the first frame without the text. `AssertAbsent@<duration> <text>`
   instead observes the screen throughout that positive duration, checking after each PTY
   chunk and at the end. It fails immediately if the substring appears. This samples terminal state;
   text emitted and erased within one PTY chunk is not observable. The observation begins at the
   checkpoint frame, and does not make a claim about later output.
-- `AssertState <baseline.json>` compares the captured state with an existing explicit baseline.
-  Dimensions, cursor, metadata, text, styles, and compact spans all participate. No fields are
-  ignored, including title, working directory, scrollback, and style-table order. The JSON
+- `AssertState[@duration] <baseline.json>` compares the captured state with an existing explicit
+  baseline. Dimensions, cursor, metadata, text, styles, and compact spans all participate. No fields
+  are ignored, including title, working directory, scrollback, and style-table order. The JSON
   representation of omitted underline and explicit `none` is treated as equivalent.
   Capture baselines with `State`, inspect their text/styles and corresponding screenshot, and
   approve changes explicitly. Assertions never create or replace baselines automatically.

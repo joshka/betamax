@@ -14,7 +14,8 @@ For test-oriented tapes, prefer:
 - `Require` for external programs the test depends on.
 - `Wait+Screen@<duration> "<text>"` to synchronize with application output.
 - `AssertText`, `AssertCells`, `AssertStyle`, `AssertAbsent`, and `AssertState` for checkpoint
-  assertions; they pass on the first matching frame within `WaitTimeout`. Use
+  assertions; they pass on the first matching frame within `WaitTimeout`, or within `@<duration>`
+  when one is given, as in `AssertText@3s "ready"`. Use
   `AssertAbsent@<duration>` to check that text never appears during a period.
 - `MouseMove`, `MouseDown`, `MouseUp`, and `MouseScroll` for application mouse input in terminal
   cells. Use `Wait+Screen` after the action to synchronize with redraw. Each waits one capture

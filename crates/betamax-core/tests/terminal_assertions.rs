@@ -79,6 +79,44 @@ fn missing_state_baseline_fails_without_waiting_out_the_timeout() {
 }
 
 #[test]
+fn assertion_duration_overrides_the_wait_timeout() {
+    let started = std::time::Instant::now();
+    let error = run(r#"Set WaitTimeout 30s AssertText@200ms "never""#).unwrap_err();
+    let detail = error.to_string();
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    assert!(detail.contains("within 200ms (@duration)"), "{detail}");
+    assert!(detail.contains("expected visible text"), "{detail}");
+    check_diagnostics(&error);
+}
+
+#[test]
+fn assertion_failure_names_the_default_limit() {
+    let error = run(r#"AssertText "never""#).unwrap_err();
+    let detail = error.to_string();
+    assert!(detail.contains("within 2s (WaitTimeout)"), "{detail}");
+}
+
+#[test]
+fn zero_duration_checks_the_current_screen_once() {
+    // The wait guarantees the text is on screen, so a single check is enough.
+    run(r#"Type "h" Wait+Screen "A界" AssertText@0s "A界" AssertCells@0s 0 0 '["A"]' Type "q""#)
+        .unwrap();
+    let error = run(r#"AssertText@0s "never""#).unwrap_err();
+    let detail = error.to_string();
+    assert!(
+        detail.contains("checked once (@duration is 0s)"),
+        "{detail}"
+    );
+}
+
+#[test]
+fn assertion_reports_a_shell_that_exits_before_its_limit() {
+    let error = run(r#"Type "q" AssertText@30s "never""#).unwrap_err();
+    let detail = error.to_string();
+    assert!(detail.contains("before the assertion passed"), "{detail}");
+}
+
+#[test]
 fn assertion_rejects_text_erased_in_the_same_output_burst() {
     let error = run(r#"Type "d" Wait+Screen "FINAL" AssertText "TRANSIENT""#).unwrap_err();
     let detail = format!("{error:?}");

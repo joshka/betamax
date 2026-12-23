@@ -265,7 +265,16 @@ pub enum Command {
         rows: u16,
     },
     /// Check the visible terminal; passes on the first frame where the condition holds.
-    Assert(Assertion),
+    Assert {
+        /// Condition to check.
+        assertion: Assertion,
+        /// Optional limit from `@duration`, after which the assertion fails; the runner's wait
+        /// timeout applies when absent. Zero checks once, without waiting for more output.
+        ///
+        /// `AssertAbsent@duration` instead sets [`Assertion::Absent`]'s observation period, which
+        /// takes precedence over this limit.
+        timeout: Option<Duration>,
+    },
     /// Stop recording frames while continuing to execute and update terminal state.
     Hide,
     /// Resume recording and immediately capture the current terminal frame.
@@ -463,8 +472,8 @@ pub enum ViewportDirection {
     Down,
 }
 
-/// A checkpoint condition, met on the first frame where it holds within the wait timeout. A timed
-/// absence must instead hold on every frame in its period.
+/// A checkpoint condition, met on the first frame where it holds within the assertion's limit. A
+/// timed absence must instead hold on every frame in its period.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Assertion {
     /// Require a visible screen substring at the checkpoint.

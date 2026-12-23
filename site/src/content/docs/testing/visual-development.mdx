@@ -97,11 +97,11 @@ State media/terminal-ux/sticky/scrolled.json
 Coordinates are zero-based cells and exclude image padding and captions. `AssertCells` takes one
 string per cell; `AssertStyle` takes a width.
 
-Assertions run once output has been quiet for 100 ms, but they do not wait for their condition to
-become true. `Wait+Screen` is what synchronizes with input, so wait on text that only appears once
-the input has taken effect. `route 24: revised` is already on the starting screen; waiting on it
-would pass before any scrolling. See [terminal testing](../terminal-testing/) for more on
-synchronization and assertion choices.
+Assertions pass on the first frame where they hold, so one that is already true before the input
+takes effect proves nothing. Wait on text that only appears once the input has taken effect.
+`route 24: revised` is already on the starting screen; waiting on it would pass before any
+scrolling. See [terminal testing](../terminal-testing/) for more on synchronization and assertion
+choices.
 
 <details>
   <summary>Every checkpoint in the tape</summary>

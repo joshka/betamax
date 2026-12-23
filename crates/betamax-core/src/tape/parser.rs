@@ -476,7 +476,9 @@ fn parse_tokens(
             "AssertText" | "AssertAbsent" | "AssertCells" | "AssertStyle" | "AssertState" => {
                 let (assertion, consumed) =
                     parse_assertion(line_number, name, delay, tokens, cursor)?;
-                commands.push(Command::Assert(assertion));
+                // `AssertAbsent@duration` is an observation period, stored in the assertion.
+                let timeout = delay.filter(|_| name != "AssertAbsent");
+                commands.push(Command::Assert { assertion, timeout });
                 cursor += consumed;
             }
             "Resize" => {
@@ -558,14 +560,18 @@ fn parse_assertion(
     tokens: &[Token],
     cursor: usize,
 ) -> Result<(Assertion, usize)> {
-    if delay.is_some() && name != "AssertAbsent" {
-        return Err(miette!("line {line}: only AssertAbsent accepts @duration").into());
-    }
     let value = required_token(line, tokens, cursor, "assertion argument")?;
     match name {
         "AssertText" | "AssertAbsent" => {
-            if value.is_empty() || delay.is_some_and(|duration| duration.is_zero()) {
-                return Err(miette!("line {line}: text assertions require nonempty text and positive observation durations").into());
+            if value.is_empty() {
+                return Err(miette!("line {line}: {name} requires nonempty text").into());
+            }
+            if name == "AssertAbsent" && delay.is_some_and(|duration| duration.is_zero()) {
+                return Err(miette!(
+                    "line {line}: AssertAbsent@<duration> requires a positive duration, because \
+                     the text must stay absent for all of it"
+                )
+                .into());
             }
             let assertion = if name == "AssertText" {
                 Assertion::Text(value.to_owned())
@@ -1124,12 +1130,48 @@ Wait+Screen ready WindowTitle final"#,
     }
 
     #[test]
+    fn assertion_durations_are_limits_except_for_absence() {
+        let tape = Tape::parse(
+            r#"AssertText@3s "ready" AssertCells@500ms 0 0 '["a"]' AssertStyle@0s 0 0 1 '{}' AssertState@2 a.json AssertText "ready" AssertAbsent@1s "error" AssertAbsent "error""#,
+        )
+        .unwrap();
+        let durations: Vec<_> = tape
+            .commands
+            .iter()
+            .map(|command| match command {
+                Command::Assert { assertion, timeout } => {
+                    let observed = match assertion {
+                        Assertion::Absent { duration, .. } => *duration,
+                        _ => None,
+                    };
+                    (*timeout, observed)
+                }
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect();
+        let ms = |ms| Some(Duration::from_millis(ms));
+        assert_eq!(
+            durations,
+            [
+                (ms(3000), None),
+                (ms(500), None),
+                (ms(0), None),
+                (ms(2000), None),
+                (None, None),
+                (None, ms(1000)),
+                (None, None),
+            ]
+        );
+    }
+
+    #[test]
     fn parses_chained_assertions_and_validates_json_with_line_context() {
         let tape = Tape::parse(r#"AssertText "ready" AssertCells 0 1 '["界", " "]' AssertStyle 0 1 2 '{"bold":true}' AssertAbsent@100ms "error" AssertState baseline.json"#).unwrap();
         assert_eq!(tape.commands.len(), 5);
         for source in [
             r#"AssertText """#,
-            "AssertText@1s ready",
+            r#"AssertText@1s """#,
+            "AssertState@1s",
             "AssertCells 0 0 []",
             "AssertCells 0 0 [1]",
             r#"AssertStyle 0 0 1 '{"unknown":true}'"#,

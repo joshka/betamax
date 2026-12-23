@@ -825,7 +825,7 @@ where
                     )?;
                 }
             }
-            Command::Assert(assertion) => match assertion {
+            Command::Assert { assertion, timeout } => match assertion {
                 // A timed absence must hold on every frame in its period, starting now.
                 Assertion::Absent {
                     text,
@@ -835,13 +835,7 @@ where
                     crate::assertion::check(terminal, assertion)?;
                     session.observe_absence(terminal, text, *duration)?;
                 }
-                _ => session.assert_within(
-                    terminal,
-                    assertion,
-                    settings.wait_timeout,
-                    settings,
-                    capture,
-                )?,
+                _ => session.assert_within(terminal, assertion, *timeout, settings, capture)?,
             },
             Command::Resize { columns, rows } => {
                 if *columns == 0 || *rows == 0 {
@@ -1064,7 +1058,7 @@ where
                 | Command::Require(_)
                 | Command::Set { .. }
                 | Command::Show => {}
-                Command::Assert(_) => {
+                Command::Assert { .. } => {
                     return Err(miette!("assertions require terminal capture").into())
                 }
                 Command::Resize { .. } => {
@@ -1218,7 +1212,7 @@ fn describe_command(command: &Command) -> String {
                 format!("{key}{suffix} {count}")
             }
         }
-        Command::Assert(assertion) => describe_assertion(assertion),
+        Command::Assert { assertion, timeout } => describe_assertion(assertion, *timeout),
         Command::Resize { columns, rows } => format!("Resize {columns} {rows}"),
         Command::ScrollViewport {
             direction,
@@ -1253,9 +1247,12 @@ fn describe_command(command: &Command) -> String {
     }
 }
 
-fn describe_assertion(assertion: &Assertion) -> String {
+fn describe_assertion(assertion: &Assertion, timeout: Option<Duration>) -> String {
+    let limit = timeout
+        .map(|timeout| format!("@{}", describe_duration(timeout)))
+        .unwrap_or_default();
     match assertion {
-        Assertion::Text(text) => format!("AssertText \"{}\"", describe_text(text)),
+        Assertion::Text(text) => format!("AssertText{limit} \"{}\"", describe_text(text)),
         Assertion::Absent { text, duration } => {
             let suffix = duration
                 .map(|duration| format!("@{}", describe_duration(duration)))
@@ -1264,7 +1261,7 @@ fn describe_assertion(assertion: &Assertion) -> String {
         }
         Assertion::Cells { column, row, text } => {
             let text = serde_json::to_string(text).unwrap_or_default();
-            format!("AssertCells {column} {row} '{text}'")
+            format!("AssertCells{limit} {column} {row} '{text}'")
         }
         Assertion::Style {
             column,
@@ -1272,10 +1269,10 @@ fn describe_assertion(assertion: &Assertion) -> String {
             width,
             expected,
         } => format!(
-            "AssertStyle {column} {row} {width} '{}'",
+            "AssertStyle{limit} {column} {row} {width} '{}'",
             serde_json::to_string(expected).unwrap_or_default()
         ),
-        Assertion::State(path) => format!("AssertState {}", path.display()),
+        Assertion::State(path) => format!("AssertState{limit} {}", path.display()),
     }
 }
 
@@ -1291,7 +1288,7 @@ fn command_kind(command: &Command) -> &'static str {
         Command::ScrollViewport { .. } => "ScrollViewport",
         Command::Mouse { .. } => "Mouse",
         Command::Resize { .. } => "Resize",
-        Command::Assert(_) => "Assert",
+        Command::Assert { .. } => "Assert",
         Command::Hide => "Hide",
         Command::Show => "Show",
         Command::Env { .. } => "Env",
@@ -1450,7 +1447,7 @@ mod tests {
     #[test]
     fn assertions_are_described_in_tape_syntax() {
         let tape = Tape::parse(
-            r#"AssertText "ready" AssertAbsent@100ms "error" AssertCells 0 1 '["界", " "]' AssertStyle 0 1 2 '{"bold":true}' AssertState baseline.json"#,
+            r#"AssertText "ready" AssertAbsent@100ms "error" AssertCells 0 1 '["界", " "]' AssertStyle 0 1 2 '{"bold":true}' AssertState baseline.json AssertText@3s "ready" AssertCells@0s 0 0 '["a"]' AssertStyle@50ms 0 1 2 '{"bold":true}' AssertState@1500ms baseline.json"#,
         )
         .unwrap();
         let described: Vec<_> = tape.commands.iter().map(describe_command).collect();
@@ -1462,6 +1459,10 @@ mod tests {
                 r#"AssertCells 0 1 '["界"," "]'"#,
                 r#"AssertStyle 0 1 2 '{"bold":true}'"#,
                 "AssertState baseline.json",
+                r#"AssertText@3s "ready""#,
+                r#"AssertCells@0s 0 0 '["a"]'"#,
+                r#"AssertStyle@50ms 0 1 2 '{"bold":true}'"#,
+                "AssertState@1500ms baseline.json",
             ]
         );
     }
