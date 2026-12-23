@@ -69,6 +69,8 @@ pub(super) struct Failure<'a> {
     pub(super) shell: ShellStatus,
     /// Declared outputs the run had not written.
     pub(super) unwritten: UnwrittenOutputs,
+    /// Names of inherited variables the shell did not get.
+    pub(super) removed_environment: &'a [&'static str],
 }
 
 impl Failure<'_> {
@@ -287,6 +289,7 @@ impl FailureBundle {
             run_elapsed_ms: failure.run_elapsed.map(|elapsed| elapsed.as_millis()),
             wait: failure.wait.clone(),
             shell: ShellReport::from(&failure.shell),
+            removed_environment: failure.removed_environment.to_vec(),
             recent_commands: (first..=failure.index)
                 .map(|index| CommandReport::new(failure.tape, index))
                 .collect(),
@@ -316,6 +319,14 @@ impl FailureBundle {
             writeln!(text, "Waiting:  {}", wait.describe()).unwrap();
         }
         writeln!(text, "Shell:    {}", failure.shell).unwrap();
+        if !failure.removed_environment.is_empty() {
+            writeln!(
+                text,
+                "Removed:  {} (`Set Environment Inherit` keeps them)",
+                failure.removed_environment.join(", ")
+            )
+            .unwrap();
+        }
         if let Some(elapsed) = failure.run_elapsed {
             writeln!(
                 text,
@@ -405,6 +416,8 @@ struct Report {
     run_elapsed_ms: Option<u128>,
     wait: Option<WaitReport>,
     shell: ShellReport,
+    /// Names only, so the report never holds a credential's value.
+    removed_environment: Vec<&'static str>,
     recent_commands: Vec<CommandReport>,
     files: Files,
     unwritten_outputs: UnwrittenOutputs,

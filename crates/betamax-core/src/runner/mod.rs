@@ -563,6 +563,7 @@ where
                 wait: None,
                 shell: ShellStatus::NotStarted,
                 unwritten: declared.unwritten(),
+                removed_environment: &[],
             };
             return Err(self.save_failure(&failure, |_| {}));
         }
@@ -640,6 +641,7 @@ where
         }
         tracing::debug!("spawning PTY session");
         let mut session = PtySession::spawn(&settings)?;
+        self.progress_environment(&session);
         let run_started = Instant::now();
         tracing::trace!("spawned PTY session");
         let mut capture = CaptureState::default();
@@ -702,6 +704,7 @@ where
                     wait: WaitReport::for_command(command, &settings),
                     shell: session.shell_status(),
                     unwritten: declared.unwritten(),
+                    removed_environment: session.removed_environment(),
                 };
                 return Err(self.save_failure(&failure, |bundle| {
                     bundle.add_terminal(&mut terminal, &settings, &capture);
@@ -1118,6 +1121,7 @@ where
             "starting non-captured tape run",
         );
         let mut session = PtySession::spawn(&settings)?;
+        self.progress_environment(&session);
         let mut clipboard = String::new();
         session.drain_startup_output(SHELL_STARTUP_LIMIT);
         let command_count = tape.commands.len();
@@ -1245,6 +1249,20 @@ where
                 describe_command(command)
             ),
         );
+    }
+
+    /// Say which inherited variables the shell did not get, so a changed program is explainable.
+    fn progress_environment(&self, session: &PtySession) {
+        let removed = session.removed_environment();
+        if !removed.is_empty() {
+            self.progress(
+                ANSI_DIM,
+                format_args!(
+                    "environment: removed {} (`Set Environment Inherit` keeps them)",
+                    removed.join(", ")
+                ),
+            );
+        }
     }
 
     fn progress(&self, style: &str, args: std::fmt::Arguments<'_>) {

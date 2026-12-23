@@ -25,6 +25,7 @@
 #
 # Settings (put these before the first command that types, waits, or captures):
 #   Set Shell <string>              Set the shell to record. Default is bash
+#   Set Environment <mode>          Default removes CI and agent variables. Inherit keeps them
 #   Set Preset <name>               Set the baseline look: Default, Framed, Bare, Inset, Default-0.1
 #   Set FontSize <number>           Set the font size of the terminal
 #   Set FontFamily <string>         Set the font family of the terminal

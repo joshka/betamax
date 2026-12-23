@@ -84,6 +84,8 @@ pub(super) struct PtySession {
     pub(super) pointer: (u16, u16),
     /// Press and wheel commands that sent nothing because mouse reporting was off.
     pub(super) mouse_ignored: usize,
+    /// Names of inherited variables the shell did not get.
+    removed_environment: Vec<&'static str>,
 }
 
 /// Whether the shell is still running, reported in failure bundles.
@@ -134,7 +136,12 @@ impl PtySession {
             .into_diagnostic()
             .wrap_err("failed to read the current directory")?;
         command.cwd(cwd);
-        apply_terminal_environment(&mut command, shell.kind, &settings.env);
+        let removed_environment = apply_terminal_environment(
+            &mut command,
+            shell.kind,
+            settings.inherited_environment,
+            &settings.env,
+        );
 
         let child = pair
             .slave
@@ -172,7 +179,13 @@ impl PtySession {
             paced_until: None,
             pointer: (0, 0),
             mouse_ignored: 0,
+            removed_environment,
         })
+    }
+
+    /// Names of inherited variables the shell did not get.
+    pub(super) fn removed_environment(&self) -> &[&'static str] {
+        &self.removed_environment
     }
 
     /// Report whether the shell is still running without waiting for it.

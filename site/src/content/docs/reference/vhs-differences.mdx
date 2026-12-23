@@ -68,7 +68,9 @@ The core tape flow is the same:
 Betamax starts bash, zsh, and fish with the same clean recording setup as VHS, so the prompt is the
 familiar `>` instead of your own. Other shells only get a bash-style `PS1`. Betamax sets
 `TERM=xterm-256color` and `COLORTERM=truecolor`, removes `NO_COLOR`, and sets `LANG=C.UTF-8` when no
-locale is set; `Env` overrides all of them.
+locale is set; `Env` overrides all of them. VHS passes on variables such as `CI` and `FORCE_COLOR`;
+Betamax [removes them](../tape-reference/#shell-environment) unless the tape has
+`Set Environment Inherit`.
 
 ## Not supported
 
