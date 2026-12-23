@@ -5,9 +5,11 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use betamax_core::DiagnosticCode;
 use clap::{CommandFactory, Parser, ValueHint};
-use miette::{Context, IntoDiagnostic, Result};
+use miette::{IntoDiagnostic, Result};
 
+use super::errors::coded;
 use crate::Cli;
 
 #[derive(Debug, Parser)]
@@ -27,9 +29,12 @@ impl Man {
     /// Returns an error if stdout or the output directory cannot be written.
     pub fn run(&self) -> Result<()> {
         match &self.output_dir {
-            Some(dir) => write_pages(dir)
-                .into_diagnostic()
-                .wrap_err_with(|| format!("failed to write man pages to {}", dir.display())),
+            Some(dir) => write_pages(dir).map_err(|error| {
+                coded(
+                    DiagnosticCode::OutputWriteFailed,
+                    format!("failed to write man pages to {}: {error}", dir.display()),
+                )
+            }),
             None => std::io::stdout()
                 .write_all(&main_page().into_diagnostic()?)
                 .into_diagnostic(),

@@ -3,8 +3,8 @@ title: Errors and warnings
 description: Betamax error messages and warnings, what usually causes each one, and how to fix it.
 ---
 
-Betamax prints a code with each warning and with most errors. Find the code below to see what it
-means and how to fix it:
+Betamax prints a code with each warning and error. Find the code below to see what it means and how
+to fix it:
 
 ```text
 warning[late-setting]: demo.tape: line 4: `Set Width` after runtime commands is ignored; move it
@@ -16,8 +16,7 @@ Error: wait-timeout (https://www.joshka.net/betamax/reference/diagnostics/#wait-
 ```
 
 Each entry starts with the message as Betamax prints it, with example names and numbers. In
-terminals that support hyperlinks, the code links to its entry here. Errors writing outputs do not
-have codes yet.
+terminals that support hyperlinks, the code links to its entry here.
 
 Codes are stable, so scripts can match on them; message text can change in any release. A
 [failure bundle](../tape-reference/#failure-bundles) has the code in `report.json`. Library callers
@@ -52,6 +51,9 @@ is still checked before the shell starts, so the tape cannot install it first.
 **Fix:** move the `Require` above the first runtime command.
 
 ### `frames-spilled`
+
+> recorded frames passed 700 MB of memory; keeping older frames in a temporary file in /tmp/
+> (BETAMAX_FRAME_MEMORY sets the limit)
 
 The recorded frames passed their memory budget, so Betamax moved older frames to a temporary file.
 The run still succeeds and the outputs are the same; reading frames back from disk is slower.
@@ -423,9 +425,12 @@ program needs longer, give a duration, such as `AssertExit@30s 0`.
 ### `shell-exited`
 
 > shell exited with status 0 before screen matched text `Ready`
+>
+> cannot send input because the program has exited: Input/output error (os error 5)
 
-The shell exited before a [`Wait`](../tape-reference/#waitduration-regextext) matched, so the text
-can no longer appear.
+The shell exited while the tape still needed it: before a
+[`Wait`](../tape-reference/#waitduration-regextext) matched, or before a command that types or uses
+the mouse.
 
 **Usual causes:** the tape typed `exit` or Ctrl+D too early, or `Set Shell` runs a program that
 stopped with an error.
@@ -509,3 +514,153 @@ signal ended the program.
 
 **Fix:** the message gives the actual status, and the failure bundle shows the program's last
 output. A command typed into a shell and killed by a signal gives 128 plus the signal number.
+
+## Errors from writing outputs
+
+A failed run leaves files from earlier runs in place, so an old recording can look like a new one.
+The error lists the outputs that this run did not write.
+
+### `ffmpeg-failed`
+
+> ffmpeg failed while writing demo.webm: Unknown encoder 'libvpx-vp9'
+
+`ffmpeg` started but could not encode the video. The message ends with what `ffmpeg` printed.
+
+**Usual causes:** this build of `ffmpeg` does not include the encoder, or the disk is full.
+
+**Fix:** install a full build of `ffmpeg`, which includes VP9 for `.webm` and H.264 for `.mp4`. See
+[Video encoding](../../authoring/outputs/#video-encoding).
+
+### `ffmpeg-not-found`
+
+> MP4 output requires ffmpeg on PATH
+
+An `.mp4` or `.webm` output needs `ffmpeg`, and it is not on `PATH`.
+
+**Fix:** install [ffmpeg](https://ffmpeg.org/download.html), or use an output that does not need it,
+such as `.gif` or `.webp`. See [Choosing outputs](../../authoring/outputs/#choosing-outputs).
+
+### `frame-storage-failed`
+
+> failed to write recorded frames to disk: No space left on device (os error 28)
+
+A long recording passed its memory budget, and Betamax could not move frames to a temporary file.
+Either the disk is full, or the recording passed Betamax's own limit on disk use.
+
+**Fix:** shorten the recording, free some disk space, or set `TMPDIR` to a directory with more. The
+tape reference lists the [limits you can raise](../tape-reference/#recording-memory).
+
+### `output-too-large`
+
+> WebP dimensions must be between 1 and 16384 pixels
+>
+> GIF width is too large
+
+The recording is larger or longer than its format allows. A WebP side can be up to 16,384 pixels and
+a GIF side up to 65,535.
+
+**Fix:** reduce `Width`, `Height`, `Columns`, or `Rows`, or use a shorter recording. See
+[Settings](../tape-reference/#settings).
+
+### `output-write-failed`
+
+> failed to create demo.gif: Permission denied (os error 13)
+>
+> failed to create demo.tape: No such file or directory (os error 2)
+
+Betamax could not write a file. The message ends with the operating system's reason.
+
+**Usual causes:** you do not have permission to write there, the disk is full, or a directory is in
+the way. Tapes create missing directories for their outputs, but `betamax new` does not.
+
+**Fix:** check the path and its permissions. Output paths are relative to the directory you run
+Betamax in.
+
+### `unsupported-output`
+
+> unsupported output extension `.mov`: demo.mov
+>
+> Screenshot only supports .png and .webp, got `.gif`: demo.gif
+>
+> State only supports .json, got `.txt`: demo.txt
+
+The file extension of an `Output`, `Screenshot`, or `State` is not one that command can write.
+
+**Fix:** choose an extension from the [outputs table](../tape-reference/#outputs).
+
+## Errors from the command line
+
+### `invalid-tape-name`
+
+> .. has no file name
+
+The path given to `betamax new` does not end in a file name.
+
+**Fix:** give a name, such as `betamax new demo`. Betamax adds `.tape`.
+
+### `no-tapes-matched`
+
+> no tape files matched `examples/*.tape`
+>
+> validate requires at least one tape path or glob
+
+`betamax validate` had no tapes to check. It is an error so that a CI job cannot pass without
+checking anything.
+
+**Fix:** check the path or pattern, and the directory you run Betamax in. See
+[CLI commands](../tape-reference/#cli-commands).
+
+### `publish-unsupported`
+
+> --publish is not supported: Betamax does not upload recordings to a sharing service
+
+VHS can upload a recording with `--publish`. Betamax does not.
+
+**Fix:** remove `--publish`, and upload the output file yourself. See
+[Differences from VHS](../vhs-differences/#not-supported).
+
+### `strict-warnings`
+
+> 1 warning(s) in 1 tape file(s) (--strict)
+
+The tapes are valid, but `betamax validate --strict` found [warnings](#warnings).
+
+**Fix:** each warning is printed above this error with its own code. Fix those, or leave out
+`--strict` to allow them.
+
+### `tape-exists`
+
+> demo.tape already exists; use --force to overwrite it
+
+`betamax new` does not replace an existing file.
+
+**Fix:** choose another name, or add `--force` to replace the file.
+
+### `tape-unreadable`
+
+> failed to read demo.tape: No such file or directory (os error 2)
+
+The tape file does not exist or cannot be read.
+
+**Fix:** check the path, and the directory you run Betamax in. To start a new tape, use
+`betamax new`.
+
+## Other errors
+
+### `capture-unsupported`
+
+> terminal backend does not support mouse input
+
+This affects only Rust programs with their own `TerminalSession`. It does not implement an optional
+method that a tape command needs.
+
+**Fix:** implement the method, or remove the command from the tape. The `betamax` command does not
+cause this error.
+
+### `internal-error`
+
+Something failed that the tape probably did not cause, such as a problem in the terminal emulator or
+an encoder.
+
+**Fix:** please [open an issue](https://github.com/joshka/betamax/issues) with the message, the tape,
+and the output of `betamax --version`.

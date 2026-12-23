@@ -29,7 +29,11 @@ pub struct Error {
 }
 
 impl Error {
-    /// Stable code for this kind of failure, or `None` if it does not have one yet.
+    /// Stable code for this kind of failure.
+    ///
+    /// Every error from [`Tape`](crate::Tape) and [`Runner`](crate::Runner) has one. It is `None`
+    /// for an error built from a caller's own report, and for some errors from the lower-level
+    /// functions in [`media`](crate::media) and [`ghostty`](crate::ghostty).
     ///
     /// ```
     /// use betamax_core::{DiagnosticCode, Runner, Tape};
@@ -78,6 +82,12 @@ impl Error {
             MietteDiagnostic::new(message).with_help(help),
         ))
         .with_code(code)
+    }
+
+    /// Set the code unless the error already has one.
+    pub(crate) fn or_code(mut self, code: DiagnosticCode) -> Self {
+        self.code = self.code.or(Some(code));
+        self
     }
 
     /// Replace the message, keeping the code and the help.
@@ -162,6 +172,14 @@ mod tests {
         let wrapped = Err::<(), _>(error).wrap_err("demo.tape").unwrap_err();
         assert_eq!(wrapped.url().unwrap().to_string(), code.docs_url());
         assert_eq!(Error::from(wrapped).code(), Some(code));
+
+        let fallback = DiagnosticCode::InternalError;
+        assert_eq!(
+            Error::new(code, "timed out").or_code(fallback).code(),
+            Some(code)
+        );
+        let uncoded = Error::from(miette::miette!("failed"));
+        assert_eq!(uncoded.or_code(fallback).code(), Some(fallback));
 
         let other = miette::miette!(code = "someone::elses", "failed");
         assert_eq!(Error::from(other).code(), None);

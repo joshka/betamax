@@ -72,7 +72,7 @@ diagnostic_codes! {
     TerminalStartFailed => "terminal-start-failed",
     /// A `Wait` did not match in time.
     WaitTimeout => "wait-timeout",
-    /// The shell exited before a `Wait` matched.
+    /// The shell exited before a `Wait` matched or before the tape finished sending input.
     ShellExited => "shell-exited",
     /// The program stopped reading its input.
     InputStalled => "input-stalled",
@@ -126,6 +126,34 @@ diagnostic_codes! {
     MarginImageUnreadable => "margin-image-unreadable",
     /// A transparent margin was used with an MP4 output.
     Mp4Transparency => "mp4-transparency",
+    /// An `Output`, `Screenshot`, or `State` path has an extension Betamax cannot write.
+    UnsupportedOutput => "unsupported-output",
+    /// A video output needs `ffmpeg`, which is not on `PATH`.
+    FfmpegNotFound => "ffmpeg-not-found",
+    /// `ffmpeg` could not encode a video.
+    FfmpegFailed => "ffmpeg-failed",
+    /// A recording is too large or too long for its output format.
+    OutputTooLarge => "output-too-large",
+    /// An output file could not be written.
+    OutputWriteFailed => "output-write-failed",
+    /// Recorded frames could not be kept in a temporary file.
+    FrameStorageFailed => "frame-storage-failed",
+    /// A tape file cannot be read.
+    TapeUnreadable => "tape-unreadable",
+    /// `betamax new` would replace an existing tape.
+    TapeExists => "tape-exists",
+    /// `betamax new` was given a path without a file name.
+    InvalidTapeName => "invalid-tape-name",
+    /// `betamax validate` found no tapes to check.
+    NoTapesMatched => "no-tapes-matched",
+    /// `betamax validate --strict` found warnings.
+    StrictWarnings => "strict-warnings",
+    /// `betamax run --publish` is not supported.
+    PublishUnsupported => "publish-unsupported",
+    /// A custom terminal backend does not support what a tape command needs.
+    CaptureUnsupported => "capture-unsupported",
+    /// Betamax failed in a way that the tape did not cause.
+    InternalError => "internal-error",
 }
 
 impl DiagnosticCode {

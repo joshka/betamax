@@ -7,10 +7,12 @@
 use std::path::{Path, PathBuf};
 
 use betamax_core::tape::Tape;
+use betamax_core::DiagnosticCode;
 use clap::ValueHint;
 use glob::glob;
-use miette::{miette, Context, IntoDiagnostic, Result};
+use miette::{miette, Context, Result};
 
+use super::errors::coded;
 use super::warnings::print_tape_warning;
 
 #[derive(Debug, clap::Parser)]
@@ -38,7 +40,10 @@ impl Validate {
     /// warnings.
     pub fn run(&self) -> Result<()> {
         if self.inputs.is_empty() {
-            return Err(miette!("validate requires at least one tape path or glob"));
+            return Err(coded(
+                DiagnosticCode::NoTapesMatched,
+                "validate requires at least one tape path or glob",
+            ));
         }
 
         let mut validated = 0usize;
@@ -53,7 +58,10 @@ impl Validate {
                 }
             };
             if paths.is_empty() {
-                failures.push(miette!("no tape files matched `{input}`"));
+                failures.push(coded(
+                    DiagnosticCode::NoTapesMatched,
+                    format!("no tape files matched `{input}`"),
+                ));
             }
             for path in paths {
                 match validate_tape(&path, &mut warned) {
@@ -77,8 +85,9 @@ impl Validate {
         }
 
         if self.strict && warned > 0 {
-            return Err(miette!(
-                "{warned} warning(s) in {validated} tape file(s) (--strict)"
+            return Err(coded(
+                DiagnosticCode::StrictWarnings,
+                format!("{warned} warning(s) in {validated} tape file(s) (--strict)"),
             ));
         }
         println!("validated {validated} tape file(s)");
@@ -88,9 +97,12 @@ impl Validate {
 
 /// Parse one tape, printing its warnings and adding them to `warned`.
 fn validate_tape(path: &Path, warned: &mut usize) -> Result<()> {
-    let source = std::fs::read_to_string(path)
-        .into_diagnostic()
-        .wrap_err_with(|| format!("failed to read {}", path.display()))?;
+    let source = std::fs::read_to_string(path).map_err(|error| {
+        coded(
+            DiagnosticCode::TapeUnreadable,
+            format!("failed to read {}: {error}", path.display()),
+        )
+    })?;
     Tape::parse_with_sources(&source, Some(path), &mut |warning| {
         print_tape_warning(path.display(), &warning);
         *warned += 1;
@@ -103,8 +115,15 @@ fn validate_tape(path: &Path, warned: &mut usize) -> Result<()> {
 fn expand_input(input: &str) -> Result<Vec<PathBuf>> {
     if has_glob_metachar(input) {
         return glob(input)
-            .into_diagnostic()?
-            .map(|entry| entry.into_diagnostic())
+            .map_err(|error| {
+                coded(
+                    DiagnosticCode::NoTapesMatched,
+                    format!("invalid pattern `{input}`: {error}"),
+                )
+            })?
+            .map(|entry| {
+                entry.map_err(|error| coded(DiagnosticCode::TapeUnreadable, error.to_string()))
+            })
             .collect();
     }
 

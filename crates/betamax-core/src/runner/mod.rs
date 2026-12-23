@@ -132,7 +132,10 @@ pub trait TerminalSession {
     ///
     /// Returns an unsupported-capability error unless the backend implements title events.
     fn enable_title_capture(&mut self) -> Result<()> {
-        Err(miette!("terminal backend does not support title events").into())
+        Err(Error::new(
+            DiagnosticCode::CaptureUnsupported,
+            "terminal backend does not support title events",
+        ))
     }
 
     /// Set whether title callbacks should capture pixels, with the current cursor policy.
@@ -186,7 +189,10 @@ pub trait TerminalSession {
     /// Returns an error when a backend does not expose cells. Existing backends can use text and
     /// state assertions without implementing this optional method.
     fn viewport_cells(&mut self) -> Result<Vec<Vec<crate::ghostty::TerminalCell>>> {
-        Err(miette!("terminal backend does not expose viewport cells").into())
+        Err(Error::new(
+            DiagnosticCode::CaptureUnsupported,
+            "terminal backend does not expose viewport cells",
+        ))
     }
 
     /// Resize the live terminal grid, keeping the capture canvas fixed.
@@ -196,7 +202,10 @@ pub trait TerminalSession {
     /// Returns an error for zero dimensions or if the backend cannot resize. The default reports
     /// unsupported resize so existing custom backends can opt in without source changes.
     fn resize(&mut self, _grid: TerminalGrid) -> Result<()> {
-        Err(miette!("terminal backend does not support runtime resize").into())
+        Err(Error::new(
+            DiagnosticCode::CaptureUnsupported,
+            "terminal backend does not support runtime resize",
+        ))
     }
 
     /// Encode mouse input using the application's current tracking mode and protocol.
@@ -209,7 +218,10 @@ pub trait TerminalSession {
     /// Returns an error for unsupported input, out-of-bounds cells, invalid button transitions,
     /// or encoding failures.
     fn mouse_input(&mut self, _event: MouseEvent, _modifiers: KeyModifiers) -> Result<Vec<u8>> {
-        Err(miette!("terminal backend does not support mouse input").into())
+        Err(Error::new(
+            DiagnosticCode::CaptureUnsupported,
+            "terminal backend does not support mouse input",
+        ))
     }
 
     /// Whether the program has any mouse reporting mode on.
@@ -229,7 +241,10 @@ pub trait TerminalSession {
     ///
     /// Returns an error when the backend cannot scroll its viewport.
     fn scroll_viewport(&mut self, _rows: isize) -> Result<()> {
-        Err(miette!("terminal backend does not support viewport scrolling").into())
+        Err(Error::new(
+            DiagnosticCode::CaptureUnsupported,
+            "terminal backend does not support viewport scrolling",
+        ))
     }
 
     /// Return the viewport to the active screen before keyboard input, as terminals do.
@@ -553,6 +568,7 @@ where
         let outputs = classify_outputs(tape)?;
         let declared = DeclaredOutputs::before_run(tape);
         self.run_declared(tape, outputs, &declared)
+            .map_err(|error| error.or_code(DiagnosticCode::InternalError))
             .map_err(|error| error.or_note(|| declared.unwritten().describe().trim_end().into()))
     }
 
@@ -718,6 +734,7 @@ where
                 .and_then(|()| frame_memory.check())
                 .and_then(|()| text_output.after_command(command, capture.visible, &mut terminal))
             {
+                let error = error.or_code(DiagnosticCode::InternalError);
                 let failure = Failure {
                     tape,
                     index,
@@ -796,10 +813,10 @@ where
                 ANSI_YELLOW,
                 format_args!("generating png {}", path.display()),
             );
-            write_png(&path, &frame)?;
+            write_png(&path, &frame).map_err(write_failed)?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
         }
-        for path in text_output.write()? {
+        for path in text_output.write().map_err(write_failed)? {
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
         }
         for path in outputs.states {
@@ -807,7 +824,7 @@ where
                 ANSI_YELLOW,
                 format_args!("writing state {}", path.display()),
             );
-            write_json(&path, &final_state)?;
+            write_json(&path, &final_state).map_err(write_failed)?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
         }
         let media_frames = &media_frames;
@@ -817,7 +834,7 @@ where
                 ANSI_YELLOW,
                 format_args!("combining frames into gif {}", path.display()),
             );
-            write_gif_from(&path, &gif_frames, &mut self.media_progress)?;
+            write_gif_from(&path, &gif_frames, &mut self.media_progress).map_err(write_failed)?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
         }
         for path in outputs.webps {
@@ -830,7 +847,8 @@ where
                 media_frames,
                 settings.webp_compression,
                 &mut self.media_progress,
-            )?;
+            )
+            .map_err(write_failed)?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
         }
         for path in outputs.frame_dirs {
@@ -838,7 +856,8 @@ where
                 ANSI_YELLOW,
                 format_args!("writing frame sequence {}", path.display()),
             );
-            write_png_sequence_from(&path, media_frames, &mut self.media_progress)?;
+            write_png_sequence_from(&path, media_frames, &mut self.media_progress)
+                .map_err(write_failed)?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
         }
         for path in outputs.mp4s {
@@ -849,7 +868,8 @@ where
                 settings.output_framerate(),
                 VideoFormat::Mp4,
                 &mut self.media_progress,
-            )?;
+            )
+            .map_err(write_failed)?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
         }
         for path in outputs.webms {
@@ -863,7 +883,8 @@ where
                 settings.output_framerate(),
                 VideoFormat::Webm,
                 &mut self.media_progress,
-            )?;
+            )
+            .map_err(write_failed)?;
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
         }
 
@@ -1106,14 +1127,14 @@ where
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("webp"))
                 {
-                    write_webp(path, &frame)?;
+                    write_webp(path, &frame).map_err(write_failed)?;
                 } else {
-                    write_png(path, &frame)?;
+                    write_png(path, &frame).map_err(write_failed)?;
                 }
             }
             Command::State(path) => {
                 session.read_for_frame(terminal, settings.capture_interval())?;
-                write_json(path, &terminal.terminal_state()?)?;
+                write_json(path, &terminal.terminal_state()?).map_err(write_failed)?;
             }
             Command::Hide => {
                 capture.visible = false;
@@ -1648,6 +1669,11 @@ fn warn_if_unoptimized() {
             );
         });
     }
+}
+
+/// Label a failure to write an output, unless the writer already gave a more specific code.
+fn write_failed(error: Error) -> Error {
+    error.or_code(DiagnosticCode::OutputWriteFailed)
 }
 
 #[cfg(test)]

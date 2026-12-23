@@ -257,9 +257,9 @@ impl PtySession {
     /// Fails if the program accepts nothing for `limit`; see [`Self::send_input`].
     pub(super) fn write_all(&mut self, bytes: &[u8], limit: Duration) -> Result<()> {
         log_input(bytes);
-        let mut pending = self.input.queue(bytes).into_diagnostic()?;
+        let mut pending = self.input.queue(bytes).map_err(input_closed)?;
         loop {
-            match self.input.wait(&mut pending, limit).into_diagnostic()? {
+            match self.input.wait(&mut pending, limit).map_err(input_closed)? {
                 InputProgress::Done => return Ok(()),
                 InputProgress::Advanced => {}
                 InputProgress::Stalled => return Err(input_stalled(&pending, bytes, limit)),
@@ -281,11 +281,11 @@ impl PtySession {
     ) -> Result<()> {
         log_input(bytes);
         let limit = settings.wait_timeout;
-        let mut pending = self.input.queue(bytes).into_diagnostic()?;
+        let mut pending = self.input.queue(bytes).map_err(input_closed)?;
         let mut last_progress = Instant::now();
         loop {
             let wait = settings.capture_interval();
-            match self.input.wait(&mut pending, wait).into_diagnostic()? {
+            match self.input.wait(&mut pending, wait).map_err(input_closed)? {
                 InputProgress::Done => return Ok(()),
                 InputProgress::Advanced => last_progress = Instant::now(),
                 InputProgress::Stalled => {
@@ -767,6 +767,14 @@ fn log_input(bytes: &[u8]) {
         );
         tracing::debug!(bytes = bytes.len(), "writing bytes to PTY",);
     }
+}
+
+/// Writing to a PTY fails once the program on it has gone, with only `Input/output error`.
+fn input_closed(error: std::io::Error) -> Error {
+    Error::new(
+        DiagnosticCode::ShellExited,
+        format!("cannot send input because the program has exited: {error}"),
+    )
 }
 
 fn input_stalled(pending: &PendingInput, bytes: &[u8], limit: Duration) -> crate::Error {

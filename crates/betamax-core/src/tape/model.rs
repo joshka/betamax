@@ -57,8 +57,12 @@ impl Tape {
     ///
     /// Returns an error when the file cannot be read or [`Tape::parse_with_sources`] fails.
     pub fn parse_file(path: &Path, warn: &mut dyn FnMut(TapeWarning)) -> Result<Self> {
-        let source = std::fs::read_to_string(path)
-            .map_err(|err| miette::miette!("failed to read {}: {err}", path.display()))?;
+        let source = std::fs::read_to_string(path).map_err(|err| {
+            crate::Error::new(
+                crate::DiagnosticCode::TapeUnreadable,
+                format!("failed to read {}: {err}", path.display()),
+            )
+        })?;
         Self::parse_with_sources(&source, Some(path), warn)
     }
 

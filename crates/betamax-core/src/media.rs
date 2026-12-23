@@ -177,11 +177,11 @@ impl Frame {
         let height = usize::try_from(self.height).into_diagnostic()?;
         let row_len = width
             .checked_mul(BYTES_PER_PIXEL)
-            .ok_or_else(|| miette!("frame row is too wide"))?;
+            .ok_or_else(|| Error::new(DiagnosticCode::OutputTooLarge, "frame row is too wide"))?;
         let expected_len = self
             .stride
             .checked_mul(height)
-            .ok_or_else(|| miette!("frame is too large"))?;
+            .ok_or_else(|| Error::new(DiagnosticCode::OutputTooLarge, "frame is too large"))?;
         if self.pixels.len() < expected_len {
             return Err(miette!(
                 "frame buffer is too small: expected at least {expected_len} bytes, got {}",
@@ -479,9 +479,12 @@ pub(crate) fn write_video_with_progress(
         ));
     }
     let ffmpeg = which("ffmpeg").ok_or_else(|| {
-        miette!(
-            "{} output requires ffmpeg on PATH",
-            format.extension().to_uppercase()
+        Error::new(
+            DiagnosticCode::FfmpegNotFound,
+            format!(
+                "{} output requires ffmpeg on PATH",
+                format.extension().to_uppercase()
+            ),
         )
     })?;
     let output = OutputFile::create(path)?;
@@ -588,12 +591,14 @@ fn write_video_inner(
         let mut message = Vec::new();
         message.write_all(&output.stderr).into_diagnostic()?;
         message.write_all(&output.stdout).into_diagnostic()?;
-        return Err(miette!(
-            "ffmpeg failed while writing {}: {}",
-            output_file.path().display(),
-            String::from_utf8_lossy(&message).trim()
-        )
-        .into());
+        return Err(Error::new(
+            DiagnosticCode::FfmpegFailed,
+            format!(
+                "ffmpeg failed while writing {}: {}",
+                output_file.path().display(),
+                String::from_utf8_lossy(&message).trim()
+            ),
+        ));
     }
     Ok(())
 }

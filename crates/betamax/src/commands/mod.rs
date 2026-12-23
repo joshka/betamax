@@ -8,6 +8,7 @@ use clap::Parser;
 use miette::Result;
 
 mod completion;
+mod errors;
 mod list_themes;
 mod man;
 mod new;

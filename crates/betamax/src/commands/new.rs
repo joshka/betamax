@@ -8,9 +8,12 @@ use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
+use betamax_core::DiagnosticCode;
 use clap::{Parser, ValueHint};
 use interpolator::iformat;
-use miette::{miette, Context, IntoDiagnostic, Result};
+use miette::{IntoDiagnostic, Result};
+
+use super::errors::coded;
 
 #[derive(Debug, Parser)]
 #[command(after_help = format!("Docs: {}", crate::CLI_DOCS))]
@@ -45,18 +48,27 @@ impl New {
         }
         let mut file = match options.open(&path) {
             Err(error) if !self.force && error.kind() == ErrorKind::AlreadyExists => {
-                return Err(miette!(
-                    "{} already exists; use --force to overwrite it",
-                    path.display()
+                return Err(coded(
+                    DiagnosticCode::TapeExists,
+                    format!(
+                        "{} already exists; use --force to overwrite it",
+                        path.display()
+                    ),
                 ));
             }
-            result => result
-                .into_diagnostic()
-                .wrap_err_with(|| format!("failed to create {}", path.display()))?,
+            result => result.map_err(|error| {
+                coded(
+                    DiagnosticCode::OutputWriteFailed,
+                    format!("failed to create {}: {error}", path.display()),
+                )
+            })?,
         };
-        file.write_all(contents.as_bytes())
-            .into_diagnostic()
-            .wrap_err_with(|| format!("failed to write {}", path.display()))?;
+        file.write_all(contents.as_bytes()).map_err(|error| {
+            coded(
+                DiagnosticCode::OutputWriteFailed,
+                format!("failed to write {}: {error}", path.display()),
+            )
+        })?;
         println!("wrote {}", path.display());
         Ok(())
     }
@@ -68,7 +80,12 @@ impl New {
 fn tape_path(name: &Path) -> Result<PathBuf> {
     let mut file_name = name
         .file_name()
-        .ok_or_else(|| miette!("{} has no file name", name.display()))?
+        .ok_or_else(|| {
+            coded(
+                DiagnosticCode::InvalidTapeName,
+                format!("{} has no file name", name.display()),
+            )
+        })?
         .to_owned();
     if name.extension().is_none_or(|extension| extension != "tape") {
         file_name.push(".tape");
@@ -81,7 +98,12 @@ fn contents(path: &Path) -> Result<String> {
     let template = include_str!("new.tape");
     let name = path
         .file_stem()
-        .ok_or_else(|| miette!("{} has no file name", path.display()))?
+        .ok_or_else(|| {
+            coded(
+                DiagnosticCode::InvalidTapeName,
+                format!("{} has no file name", path.display()),
+            )
+        })?
         .to_string_lossy();
     // Unquoted, a space would end the path and a quote mark would start a string.
     let output = shell_words::quote(&format!("{name}.gif")).into_owned();

@@ -18,7 +18,7 @@ use super::{
     Frame, FrameSource, MediaProgress, MediaProgressKind, MediaProgressReporter, NoMediaProgress,
     OutputFile,
 };
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 const MAX_FRAME_DURATION_MS: u128 = 0xff_ffff;
 /// libwebp quality/speed trade-off for lossy frames, from 0 (fast) to 6 (small).
@@ -131,11 +131,14 @@ pub(crate) fn write_webp_animation_from(
     for index in 0..frames.len() {
         elapsed = elapsed
             .checked_add(frames.delay(index))
-            .ok_or_else(|| miette!("WebP duration overflow"))?;
+            .ok_or_else(|| Error::new(DiagnosticCode::OutputTooLarge, "WebP duration overflow"))?;
         let end_ms = ((elapsed.as_nanos() + 500_000) / 1_000_000).max(previous_ms + 1);
         let delay_ms = end_ms - previous_ms;
         if delay_ms > MAX_FRAME_DURATION_MS {
-            return Err(miette!("WebP frame hold exceeds 16,777,215 ms").into());
+            return Err(Error::new(
+                DiagnosticCode::OutputTooLarge,
+                "WebP frame hold exceeds 16,777,215 ms",
+            ));
         }
         delays.push(delay_ms as u32);
         previous_ms = end_ms;
@@ -210,7 +213,10 @@ fn write_lossless_animation(
     }
     let length = writer.stream_position().into_diagnostic()?;
     if length > u64::from(u32::MAX) - 1 {
-        return Err(miette!("WebP output exceeds the 4 GiB container limit").into());
+        return Err(Error::new(
+            DiagnosticCode::OutputTooLarge,
+            "WebP output exceeds the 4 GiB container limit",
+        ));
     }
     writer.seek(SeekFrom::Start(4)).into_diagnostic()?;
     writer
@@ -246,7 +252,9 @@ fn write_lossy_animation(
         timestamp_ms = i32::try_from(delay)
             .ok()
             .and_then(|delay| timestamp_ms.checked_add(delay))
-            .ok_or_else(|| miette!("WebP animation is too long"))?;
+            .ok_or_else(|| {
+                Error::new(DiagnosticCode::OutputTooLarge, "WebP animation is too long")
+            })?;
         progress.report(MediaProgress {
             kind: MediaProgressKind::Webp,
             position: index + 1,
@@ -378,7 +386,10 @@ fn encode_rgba(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>> {
 
 fn validate_dimensions(frame: &Frame) -> Result<()> {
     if !(1..=16384).contains(&frame.width) || !(1..=16384).contains(&frame.height) {
-        return Err(miette!("WebP dimensions must be between 1 and 16384 pixels").into());
+        return Err(Error::new(
+            DiagnosticCode::OutputTooLarge,
+            "WebP dimensions must be between 1 and 16384 pixels",
+        ));
     }
     Ok(())
 }
