@@ -137,6 +137,9 @@
 #   MouseMove[@<time>] <column> <row> [duration: <time>]
 #                                   Move the pointer, gliding there over `duration:` if given.
 #                                   Moving with a button held drags
+#   MouseClick[@<time>] [button] [<column> <row>]
+#                                   Click Left (the default), Middle, or Right, at the cell if
+#                                   given or else at the pointer (e.g. MouseClick 12 3)
 #   MouseDown[@<time>] <button>     Press and hold Left, Middle, or Right
 #   MouseUp[@<time>] <button>       Release a held button
 #   MouseScroll[@<time>] <direction> <number>

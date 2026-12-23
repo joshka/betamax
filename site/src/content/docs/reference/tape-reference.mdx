@@ -616,7 +616,8 @@ Mouse coordinates are zero-based terminal cells: column `0`, row `0` is the top-
 They exclude font padding, margins, window bars, and captions. The pointer starts at `(0, 0)`.
 
 ```tape
-MouseMove 42 8
+MouseClick 42 8
+
 MouseDown Left
 MouseMove 46 8
 MouseUp Left
@@ -624,15 +625,33 @@ Shift+MouseScroll Down 3
 ```
 
 `MouseMove <column> <row>` moves the pointer; moving with a held button produces a drag.
-`MouseDown <button>` and `MouseUp <button>` accept `Left`, `Middle`, or `Right`.
-`MouseScroll <direction> <count>` sends a positive number of wheel ticks at the pointer, with
-`Up`, `Down`, `Left`, or `Right` describing wheel direction. These commands accept `Ctrl+`,
-`Alt+`, and `Shift+` prefixes in any order. Modifiers apply to that action only.
+`MouseDown <button>` and `MouseUp <button>` press and release `Left`, `Middle`, or `Right`.
+`MouseScroll <direction> <count>` sends a positive number of wheel ticks at the pointer, with `Up`,
+`Down`, `Left`, or `Right` describing wheel direction. Mouse commands accept `Ctrl+`, `Alt+`, and
+`Shift+` prefixes in any order. Modifiers apply to that command only.
 
-Each mouse command waits one capture interval (20 ms at the default 50 FPS) after its action, so
-the recording shows a frame of it. `@<duration>` replaces that wait, as it does for keys: a drag
-that moves every 40 ms is a run of `MouseMove@40ms` commands, and `MouseMove@0ms` moves without
-waiting. A move jumps straight to its target cell unless it has a duration.
+`MouseClick [button] [<column> <row>]` presses and releases a button. The button defaults to `Left`,
+and the click lands at the pointer unless a cell is given:
+
+```tape
+MouseClick            # left click at the pointer
+MouseClick 42 8       # left click at column 42, row 8
+MouseClick Right      # right click at the pointer
+MouseClick Right 42 8 # right click at column 42, row 8
+```
+
+The button comes before the cell. `MouseClick 42 8 Right` is an error, because `Right` is also an
+arrow key; put a key press after a click on its own line.
+
+A click with a cell jumps there and leaves the pointer there. It holds the button for 100 ms, about
+as long as a person does, so a program's pressed state is visible. Use `MouseDown` and `MouseUp` for
+a drag, a longer press, or steps taken while a button is held.
+
+Each mouse command waits one capture interval (20 ms at the default 50 FPS) after its action, so the
+recording shows a frame of it. `@<duration>` replaces that wait, as it does for keys: a drag that
+moves every 40 ms is a run of `MouseMove@40ms` commands, `MouseMove@0ms` moves without waiting, and
+`MouseClick@1s` waits a second after the release. A move jumps straight to its target cell unless it
+has a duration.
 
 `MouseMove <column> <row> duration: <time>` glides from the current pointer to the target over
 exactly that time. Like a real mouse, it reports one position per capture frame, each the cell on
