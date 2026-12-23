@@ -5,12 +5,13 @@ use std::rc::Rc;
 
 use libghostty_vt::style::PaletteIndex;
 use libghostty_vt::terminal::{
-    ConformanceLevel, DeviceAttributeFeature, DeviceAttributes, DeviceType, Mode,
+    ColorScheme, ConformanceLevel, DeviceAttributeFeature, DeviceAttributes, DeviceType, Mode,
     PrimaryDeviceAttributes, ScrollViewport, SecondaryDeviceAttributes, SizeReportSize,
     TertiaryDeviceAttributes,
 };
 use libghostty_vt::{Terminal, TerminalOptions};
 
+use super::color::relative_luminance;
 use super::graphics;
 use super::inline_image::{Extent, InlineImages};
 use super::mouse::MouseInput;
@@ -460,7 +461,8 @@ fn install_capability_replies(
     Ok(())
 }
 
-/// Give libghostty-vt the theme's colours so it answers OSC 4, 10, 11, and 12 queries.
+/// Give libghostty-vt the theme's colours so it answers OSC 4, 10, 11, and 12 queries, and the
+/// light/dark query (`CSI ? 996 n`).
 ///
 /// Programs such as jOtter query the foreground and background to match their output to the
 /// terminal; without defaults set, libghostty-vt has nothing to report and stays silent.
@@ -480,7 +482,25 @@ fn install_theme_colors(
         .and_then(|terminal| terminal.set_default_cursor_color(Some(theme.cursor)))
         .and_then(|terminal| terminal.set_default_color_palette(Some(palette)))
         .map_err(vt_error("failed to set libghostty-vt theme colors"))?;
+    let scheme = color_scheme(theme);
+    terminal
+        .on_color_scheme(move |_terminal| Some(scheme))
+        .map_err(vt_error(
+            "failed to install libghostty-vt color scheme callback",
+        ))?;
     Ok(())
+}
+
+/// The light or dark scheme a theme reports: dark when its background is darker than its text.
+///
+/// Ghostty answers from the system appearance. A recording answers from its tape's theme, so the
+/// reply is the same on every machine.
+fn color_scheme(theme: &TerminalTheme) -> ColorScheme {
+    if relative_luminance(theme.background) < relative_luminance(theme.foreground) {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
+    }
 }
 
 fn vt_error(context: &'static str) -> impl Fn(libghostty_vt::Error) -> miette::Report {
@@ -544,7 +564,15 @@ mod tests {
     }
 
     fn reply_to(query: &[u8]) -> String {
-        let mut session = GhosttySession::new(small_request()).expect("open session");
+        reply_with_theme(query, TerminalTheme::default())
+    }
+
+    fn reply_with_theme(query: &[u8], theme: TerminalTheme) -> String {
+        let request = CaptureRequest {
+            theme,
+            ..small_request()
+        };
+        let mut session = GhosttySession::new(request).expect("open session");
         session.write_vt(query);
         String::from_utf8(session.take_pending_pty_reply()).expect("utf-8 reply")
     }
@@ -562,6 +590,13 @@ mod tests {
             reply_to(b"\x1b]4;1;?;2;?\x07"),
             "\x1b]4;1;rgb:aaaa/3434/2e2e\x07\x1b]4;2;rgb:4b4b/8c8c/0f0f\x07"
         );
+    }
+
+    #[test]
+    fn color_scheme_query_reports_whether_the_theme_is_light_or_dark() {
+        let light = TerminalTheme::from_name("GitHub Light Default").expect("light theme");
+        assert_eq!(reply_to(b"\x1b[?996n"), "\x1b[?997;1n");
+        assert_eq!(reply_with_theme(b"\x1b[?996n", light), "\x1b[?997;2n");
     }
 
     #[test]

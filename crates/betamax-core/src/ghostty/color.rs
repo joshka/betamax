@@ -15,6 +15,19 @@ pub(super) fn hex_color(color: RgbColor) -> String {
     format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b)
 }
 
+/// Return the linear-sRGB relative luminance used to compare how light two colors are.
+pub(crate) fn relative_luminance(color: RgbColor) -> f64 {
+    let linear = |channel| {
+        let encoded = f64::from(channel) / 255.0;
+        if encoded <= 0.04045 {
+            encoded / 12.92
+        } else {
+            ((encoded + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+}
+
 /// Parse a strict `#RRGGBB` color used by theme loading.
 pub(super) fn parse_hex_color(value: &str) -> Result<RgbColor> {
     let value = value.trim();

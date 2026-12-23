@@ -8,6 +8,7 @@ use cosmic_text::Weight;
 use super::canvas::{Canvas, PixelRect};
 use super::caption::{CaptionLayout, CaptionRenderer, LineStyle};
 use super::margin::parse_hex_color;
+use crate::ghostty::color::relative_luminance;
 use crate::ghostty::{TerminalTheme, TextSettings};
 use crate::media::Frame;
 use crate::Result;
@@ -147,19 +148,6 @@ fn automatic_title_color(
     } else {
         white
     }
-}
-
-/// Linear-sRGB relative luminance used to compare title ink with its bar fill.
-fn relative_luminance(color: libghostty_vt::style::RgbColor) -> f64 {
-    let linear = |channel| {
-        let encoded = f64::from(channel) / 255.0;
-        if encoded <= 0.04045 {
-            encoded / 12.92
-        } else {
-            ((encoded + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
 }
 
 #[cfg(test)]
