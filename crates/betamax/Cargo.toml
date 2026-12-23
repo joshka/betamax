@@ -37,6 +37,9 @@ serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
+[dev-dependencies]
+insta.workspace = true
+
 [build-dependencies]
 anyhow.workspace = true
 vergen.workspace = true

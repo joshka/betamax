@@ -1,0 +1,142 @@
+//! Runs the built `betamax new` and checks everything it prints and writes.
+//!
+//! The generated tape is compared with a committed snapshot, so a template change shows up in
+//! review. After an intended change, update it with `cargo insta test --accept -p betamax`.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// Create an empty directory for one test.
+fn work_dir(test: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("new-{test}"));
+    if dir.exists() {
+        fs::remove_dir_all(&dir).unwrap();
+    }
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Run `betamax` in `dir` and return its exit status, stdout, and stderr as one snapshot.
+fn betamax(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_betamax"))
+        .args(args)
+        .current_dir(dir)
+        .env("NO_COLOR", "1")
+        .env("LC_ALL", "C.UTF-8")
+        .env_remove("RUST_LOG")
+        .env_remove("BETAMAX_FAILURE_DIR")
+        .output()
+        .unwrap();
+    format!(
+        "{}\n--- stdout\n{}--- stderr\n{}",
+        output.status,
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+/// List the names of the files in `dir`.
+fn files(dir: &Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn writes_the_starter_tape() {
+    let dir = work_dir("writes");
+    insta::assert_snapshot!(betamax(&dir, &["new", "demo.tape"]), @"
+    exit status: 0
+    --- stdout
+    wrote demo.tape
+    --- stderr
+    ");
+    assert_eq!(files(&dir), ["demo.tape"]);
+
+    let tape = fs::read_to_string(dir.join("demo.tape")).unwrap();
+    insta::assert_snapshot!("starter_tape", tape);
+    // Insta ignores trailing newlines.
+    assert!(tape.ends_with("Sleep 5s\n"));
+}
+
+#[test]
+fn adds_a_missing_extension() {
+    let dir = work_dir("extension");
+    insta::assert_snapshot!(betamax(&dir, &["new", "demo"]), @"
+    exit status: 0
+    --- stdout
+    wrote demo.tape
+    --- stderr
+    ");
+    assert_eq!(files(&dir), ["demo.tape"]);
+
+    // The same tape as `betamax new demo.tape`.
+    let tape = fs::read_to_string(dir.join("demo.tape")).unwrap();
+    insta::assert_snapshot!("starter_tape", tape);
+}
+
+#[test]
+fn keeps_an_existing_tape() {
+    let dir = work_dir("keeps");
+    fs::write(dir.join("demo.tape"), "Type 'my edits'\n").unwrap();
+
+    insta::assert_snapshot!(betamax(&dir, &["new", "demo.tape"]), @"
+    exit status: 1
+    --- stdout
+    --- stderr
+    Error:   × demo.tape already exists; use --force to overwrite it
+    ");
+    // The check applies to the name with `.tape` added.
+    insta::assert_snapshot!(betamax(&dir, &["new", "demo"]), @"
+    exit status: 1
+    --- stdout
+    --- stderr
+    Error:   × demo.tape already exists; use --force to overwrite it
+    ");
+
+    assert_eq!(files(&dir), ["demo.tape"]);
+    let tape = fs::read_to_string(dir.join("demo.tape")).unwrap();
+    assert_eq!(tape, "Type 'my edits'\n");
+}
+
+#[test]
+fn force_replaces_an_existing_tape() {
+    let dir = work_dir("force");
+    // Longer than the starter tape, so leftover contents would show.
+    fs::write(dir.join("demo.tape"), "# my edits\n".repeat(2000)).unwrap();
+
+    insta::assert_snapshot!(betamax(&dir, &["new", "--force", "demo.tape"]), @"
+    exit status: 0
+    --- stdout
+    wrote demo.tape
+    --- stderr
+    ");
+    let tape = fs::read_to_string(dir.join("demo.tape")).unwrap();
+    insta::assert_snapshot!("starter_tape", tape);
+}
+
+#[test]
+fn starter_tape_validates_and_renders() {
+    let dir = work_dir("renders");
+    betamax(&dir, &["new", "demo"]);
+
+    insta::assert_snapshot!(betamax(&dir, &["validate", "--strict", "demo.tape"]), @"
+    exit status: 0
+    --- stdout
+    validated 1 tape file(s)
+    --- stderr
+    ");
+    insta::assert_snapshot!(betamax(&dir, &["run", "--quiet", "demo.tape"]), @"
+    exit status: 0
+    --- stdout
+    --- stderr
+    ");
+    assert_eq!(files(&dir), ["demo.gif", "demo.tape"]);
+    assert!(fs::read(dir.join("demo.gif"))
+        .unwrap()
+        .starts_with(b"GIF89a"));
+}
