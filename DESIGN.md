@@ -120,7 +120,7 @@ spacing:
   sidebar-width: 300px
   content-max: 1220px
   content-readable: 780px
-  topbar-height: 72px
+  topbar-height: 64px
   gutter-desktop: 64px
   gutter-wide: 96px
 components:
@@ -130,7 +130,7 @@ components:
   page-margin:
     backgroundColor: "{colors.margin-dark}"
   topbar:
-    backgroundColor: "{colors.background}"
+    backgroundColor: "#1e1c1c"
     textColor: "{colors.text-strong}"
     borderColor: "{colors.border-subtle}"
     height: "{spacing.topbar-height}"
@@ -269,8 +269,10 @@ page stretched across a large monitor.
 
 Desktop structure:
 
-1. **Top bar:** full-width, 72px high. Left: Betamax stripe hamburger + text lockup. Center or
-   mid-left: search. Right: simple text/icon links. No neon highlights.
+1. **Top bar:** full-width, 64px high, with the same background, search position, and GitHub link on
+   the homepage and docs. Left: the striped lockup on docs pages; the small mark and name on the
+   homepage, whose hero already shows the lockup. Then search, aligned with the content. Right:
+   simple text/icon links. No neon highlights.
 2. **Left sidebar:** fixed-width manual index rail around 300px. It is useful and should usually
    stay visible on desktop.
 3. **Main content:** max width around 1220px. Align to the left of the content area, with breathing
@@ -327,7 +329,7 @@ Preferred header lockup:
 
 - Cream `Betamax` wordmark.
 - Three colored stripes associated directly with the wordmark.
-- Compact enough to fit the 72px docs header without becoming a generic icon.
+- Compact enough to fit the 64px docs header without becoming a generic icon.
 - Keep it top-left in desktop docs.
 
 Optional rectangular badge variant:
