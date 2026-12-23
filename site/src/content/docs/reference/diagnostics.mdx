@@ -1,0 +1,88 @@
+---
+title: Errors and warnings
+description: What each Betamax diagnostic code means, what usually causes it, and how to fix it.
+---
+
+Betamax prints a code with each warning. Find the code below to see what it means and how to fix it:
+
+```text
+warning[late-setting]: demo.tape: line 4: `Set Width` after runtime commands is ignored; move it
+above the first runtime command
+```
+
+In terminals that support hyperlinks, the code links to its entry here. Error messages do not have
+codes yet.
+
+Codes are stable, so scripts can match on them; message text can change in any release. Library
+callers get the code from `TapeWarningKind::code`.
+
+## Warnings
+
+A warning never changes whether a tape succeeds. `betamax run --quiet` hides warnings, and
+`betamax validate --strict` fails when it finds one. `validate` does not run the tape, so it cannot
+find `mouse-reporting-off`.
+
+### `late-env`
+
+An `Env` comes after the first runtime command, such as `Type` or `Sleep`. It still applies from
+shell start, not from that line.
+
+**Fix:** move the `Env` above the first runtime command. To change a variable partway through, type
+the shell command instead, such as `Type "export NAME=value" Enter`.
+
+### `late-require`
+
+A `Require` comes after the first runtime command. The program is still checked before the shell
+starts, so the tape cannot install it first.
+
+**Fix:** move the `Require` above the first runtime command.
+
+### `late-setting`
+
+A `Set` comes after the first runtime command, but the setting cannot change partway through a tape.
+`Set Shell` applies to the whole tape, and other settings are ignored.
+
+**Usual causes:** the `Set` is next to the commands it was meant to affect, or a `Source` line that
+brings in settings comes after the first runtime command.
+
+**Fix:** move the `Set` or `Source` above the first runtime command. The tape reference lists the
+[settings that can change partway through](../tape-reference/#startup-commands-after-runtime-commands).
+
+### `mouse-reporting-off`
+
+A `MouseDown`, `MouseClick`, or `MouseScroll` sent nothing, because the program had not turned on
+mouse reporting. The second ignored command gets a short warning, and later ones are omitted.
+
+**Usual causes:** the program is still starting, has already exited, or does not use the mouse.
+
+**Fix:** before the mouse command, add a `Wait+Screen` for text the program shows once it is ready.
+To scroll the terminal itself, use `ScrollUp` or `ScrollDown` instead of `MouseScroll`.
+
+**For TUI authors:** a program turns on reporting by setting a DEC private mode, such as 1000 for
+presses and releases, 1002 to add motion while a button is held, or 1003 for all motion. TUI
+libraries usually do this in a call that enables mouse capture.
+
+### `sourced-output-ignored`
+
+An `Output` in a tape loaded with `Source` was dropped, so that it cannot replace the outputs of the
+tape that loaded it.
+
+**Fix:** put the `Output` in the tape you run. If the sourced tape is also run on its own, move its
+shared commands to a third tape with no `Output`, and `Source` that from both.
+
+### `trailing-regex-flags`
+
+A wait pattern such as `/ready/i` has flags after the closing slash. Betamax takes the whole pattern
+as text, slashes and flags included, so it probably never matches.
+
+**Fix:** put the flags inside the pattern: `/(?i)ready/`. If you do want to match the text as
+written, such as the path `/tmp/m`, quote it: `"/tmp/m"`.
+
+### `type-joined-strings`
+
+A `Type` command has several strings. They are typed as one, joined by single spaces.
+
+**Usual cause:** quotes inside the text ended the string early, as in `Type "echo "hi there""`.
+
+**Fix:** write one string. To type quotes, wrap the text in a different kind:
+`Type 'echo "hi there"'`.

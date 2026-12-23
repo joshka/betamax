@@ -161,6 +161,7 @@ dependencies = [
  "miette",
  "serde_json",
  "shell-words",
+ "supports-hyperlinks",
  "tracing",
  "tracing-subscriber",
  "vergen",

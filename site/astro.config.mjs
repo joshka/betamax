@@ -75,6 +75,7 @@ export default defineConfig({
           label: 'Reference',
           items: [
             { label: 'Tape reference', slug: 'reference/tape-reference' },
+            { label: 'Errors and warnings', slug: 'reference/diagnostics' },
             { label: 'Differences from VHS', slug: 'reference/vhs-differences' },
             { label: 'Roadmap', slug: 'reference/roadmap' },
             { label: 'Development', slug: 'reference/development' },

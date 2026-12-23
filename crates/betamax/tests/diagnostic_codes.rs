@@ -1,0 +1,54 @@
+//! Diagnostic codes in CLI output and in the website's reference.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use betamax_core::DiagnosticCode;
+
+/// Printed codes link to a heading, so each needs one, and a misspelled heading breaks its link.
+///
+/// A code that is no longer reported keeps its entry, because older releases still link to it. Add
+/// its name to `RETIRED` when removing it.
+#[test]
+fn every_code_has_a_docs_entry() {
+    const RETIRED: &[&str] = &[];
+
+    let page = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../site/src/content/docs/reference/diagnostics.mdx");
+    let page = fs::read_to_string(page).unwrap();
+    let documented: Vec<_> = page
+        .lines()
+        .filter_map(|line| line.strip_prefix("### `")?.strip_suffix('`'))
+        .collect();
+    let unique: BTreeSet<_> = documented.iter().copied().collect();
+    assert_eq!(unique.len(), documented.len(), "a code is documented twice");
+
+    let codes = DiagnosticCode::ALL.iter().map(|code| code.as_str());
+    let expected: BTreeSet<_> = codes.chain(RETIRED.iter().copied()).collect();
+    assert_eq!(
+        unique, expected,
+        "documented codes (left) and codes (right)"
+    );
+}
+
+#[test]
+fn validate_prints_the_code() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("diagnostic-codes");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("demo.tape"), "Type \"hi\"\nSet Width 900\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_betamax"))
+        .args(["validate", "demo.tape"])
+        .current_dir(&dir)
+        .env("FORCE_HYPERLINK", "0")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(output.status.success(), "{stderr}");
+    assert_eq!(
+        stderr,
+        "\x1b[33mwarning[late-setting]\x1b[0m: demo.tape: line 2: `Set Width` after runtime \
+         commands is ignored; move it above the first runtime command\n"
+    );
+}

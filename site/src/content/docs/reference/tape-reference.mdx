@@ -54,9 +54,15 @@ for VHS compatibility, with the same effect as VHS:
 | `Require`                      | Checked before the shell starts                 | Yes     |
 | `Output`                       | Applies to the whole tape                       | No      |
 
-Warnings go to stderr as `warning: <tape>:<line>: <message>`. `betamax run --quiet` hides them.
-`betamax validate` prints them and still succeeds; `betamax validate --strict` fails when any tape
-has warnings.
+Warnings go to stderr with a code to look up in [Errors and warnings](../diagnostics/):
+
+```text
+warning[late-setting]: demo.tape: line 4: `Set Width` after runtime commands is ignored; move it
+above the first runtime command
+```
+
+`betamax run --quiet` hides them. `betamax validate` prints them and still succeeds;
+`betamax validate --strict` fails when any tape has warnings.
 
 ## Outputs
 
@@ -737,7 +743,7 @@ still updates. Betamax does not emulate a terminal window's local selection; use
 `ScrollDown` to move the viewport through scrollback.
 
 When `MouseDown` or `MouseScroll` sends nothing because reporting is off, `betamax run` prints a
-[warning](#startup-commands-after-runtime-commands) with the tape line, and the run still succeeds.
+[warning](../diagnostics/#mouse-reporting-off) with the tape line, and the run still succeeds.
 The usual cause is a click before the program has started, which a `Wait+Screen` before the click
 fixes. The second ignored command gets a short warning, and later ones are omitted. `MouseMove` and
 `MouseUp` never warn, nor do events that the program's reporting mode leaves out.
