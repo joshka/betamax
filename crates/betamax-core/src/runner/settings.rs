@@ -16,6 +16,7 @@ use super::keyboard_overlay::{parse_keyboard_overlay_location, parse_keyboard_ov
 use super::mouse_pointer::PointerSettings;
 use super::presentation::Presentation;
 use super::preset::Preset;
+use crate::environment::InheritedEnvironment;
 use crate::ghostty::TerminalTheme;
 use crate::media::WebpCompression;
 use crate::shell::DEFAULT_SHELL;
@@ -79,6 +80,8 @@ pub(super) struct Settings {
     pub(super) wait_pattern: WaitPattern,
     /// Default timeout for wait commands.
     pub(super) wait_timeout: Duration,
+    /// How the shell's environment differs from the one Betamax runs in.
+    pub(super) inherited_environment: InheritedEnvironment,
     /// Tape-provided environment overrides applied after Betamax defaults.
     pub(super) env: Vec<(String, String)>,
     /// Pixel or cell sizing chosen by the tape for each axis.
@@ -181,6 +184,7 @@ impl Settings {
             webp_compression: WebpCompression::Lossless,
             wait_pattern: WaitPattern::Regex(DEFAULT_WAIT_PATTERN.to_string()),
             wait_timeout: DEFAULT_WAIT_TIMEOUT,
+            inherited_environment: InheritedEnvironment::default(),
             env: Vec::new(),
             sizing: Sizing::default(),
         };
@@ -232,6 +236,9 @@ impl Settings {
                 let parts = shell_words::split(shell)
                     .map_err(|error| miette!("invalid Shell setting `{shell}`: {error}"))?;
                 self.shell = parts.into_iter().map(OsString::from).collect();
+            }
+            ("Environment", Value::String(environment)) => {
+                self.inherited_environment = InheritedEnvironment::parse(environment)?;
             }
             ("Width", Value::Number(width)) => {
                 self.sizing.width.set_pixels("Width", "Columns")?;
@@ -504,6 +511,7 @@ fn round_up_to_even(pixels: u32) -> u32 {
 /// Every `Set` name that `apply_set` accepts. `Preset` is resolved separately.
 const KNOWN_SETTINGS: &[&str] = &[
     "Shell",
+    "Environment",
     "Width",
     "Height",
     "Columns",
@@ -576,6 +584,7 @@ fn setting_expected_type(key: &str) -> &'static str {
         | "ShadowOpacity" => "number",
         "TypingSpeed" => "duration or number of seconds",
         "CursorBlink" | "Shadow" | "WindowTitleFromTerminal" => "bool",
+        "Environment" => "Default or Inherit",
         "KeyboardOverlay" => "Off, Keys, Input, or All",
         "KeyboardOverlayLocation" => "CaptionRow, TopLeft, TopRight, BottomLeft, or BottomRight",
         "LoopOffset" => "percentage or duration",

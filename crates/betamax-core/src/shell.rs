@@ -9,7 +9,7 @@ use std::path::{Component, Path};
 use miette::miette;
 use portable_pty::CommandBuilder;
 
-use crate::environment::default_locale;
+use crate::environment::InheritedEnvironment;
 use crate::Result;
 
 /// Shell used when a tape has no `Set Shell`.
@@ -175,19 +175,22 @@ fn shell_kind(shell: &OsString) -> ShellKind {
 /// Apply terminal defaults and tape environment variables to the spawned command.
 ///
 /// Betamax defaults to truecolor terminal behavior and removes `NO_COLOR` so examples render with
-/// color by default. It sets a UTF-8 locale when none is inherited. Tape-provided `Env` entries are
-/// applied last, so a tape can deliberately opt back into `NO_COLOR`, override `TERM`, or replace
-/// the prompt environment.
+/// color by default. `inherited` decides what else happens to variables from Betamax's own
+/// environment. Tape-provided `Env` entries are applied last, so a tape can deliberately opt back
+/// into `NO_COLOR`, override `TERM`, or replace the prompt environment.
+///
+/// Returns the names of inherited variables the shell does not get, excluding any the tape sets.
 pub(crate) fn apply_terminal_environment(
     command: &mut CommandBuilder,
     shell: ShellKind,
+    inherited: InheritedEnvironment,
     env: &[(String, String)],
-) {
+) -> Vec<&'static str> {
     command.env("TERM", "xterm-256color");
     command.env("COLORTERM", "truecolor");
     command.env_remove("NO_COLOR");
     command.env("BASH_SILENCE_DEPRECATION_WARNING", "1");
-    default_locale(command);
+    let mut removed = inherited.apply(command);
 
     match shell {
         ShellKind::Bash | ShellKind::Other => {
@@ -204,6 +207,8 @@ pub(crate) fn apply_terminal_environment(
     for (key, value) in env {
         command.env(key, value);
     }
+    removed.retain(|name| command.get_env(name).is_none());
+    removed
 }
 
 #[cfg(test)]
@@ -301,7 +306,12 @@ mod tests {
         let mut command = CommandBuilder::new("sh");
         command.env("NO_COLOR", "1");
 
-        apply_terminal_environment(&mut command, ShellKind::Bash, &[]);
+        apply_terminal_environment(
+            &mut command,
+            ShellKind::Bash,
+            InheritedEnvironment::Default,
+            &[],
+        );
 
         assert_eq!(
             command.get_env("TERM").and_then(|value| value.to_str()),
@@ -334,7 +344,12 @@ mod tests {
             ("NO_COLOR".to_string(), "1".to_string()),
         ];
 
-        apply_terminal_environment(&mut command, ShellKind::Bash, &env);
+        apply_terminal_environment(
+            &mut command,
+            ShellKind::Bash,
+            InheritedEnvironment::Default,
+            &env,
+        );
 
         assert_eq!(
             command.get_env("TERM").and_then(|value| value.to_str()),
@@ -344,6 +359,25 @@ mod tests {
             command.get_env("NO_COLOR").and_then(|value| value.to_str()),
             Some("1")
         );
+    }
+
+    #[test]
+    fn tape_environment_restores_a_removed_variable() {
+        let mut command = CommandBuilder::new("sh");
+        command.env("CI", "true");
+        command.env("FORCE_COLOR", "0");
+        let env = [("CI".to_string(), "1".to_string())];
+
+        let removed = apply_terminal_environment(
+            &mut command,
+            ShellKind::Bash,
+            InheritedEnvironment::Default,
+            &env,
+        );
+
+        assert!(!removed.contains(&"CI"));
+        assert!(removed.contains(&"FORCE_COLOR"));
+        assert_eq!(command.get_env("CI").unwrap(), "1");
     }
 
     #[test]

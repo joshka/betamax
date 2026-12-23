@@ -79,6 +79,7 @@ alternatives.
 | Setting                   | Value                                                  | Default          | Notes                                       |
 | ------------------------- | ------------------------------------------------------ | ---------------- | ------------------------------------------- |
 | `Shell`                   | string                                                 | `bash`           | Shell argv is split with shell-like rules.  |
+| `Environment`             | `Default` or `Inherit`                                 | `Default`        | See [Shell environment][shell-env].         |
 | `Theme`                   | theme name or inline JSON string                       | `Aardvark Ink`   | Ghostty or VHS name, any case.              |
 | `FontFamily`              | string                                                 | `JetBrains Mono` | Bundled; see [Fonts](#fonts).               |
 | `FontSize`                | number                                                 | `22`             | Pixels.                                     |
@@ -588,6 +589,34 @@ tape's `Env` values:
   SSH, in containers, or under a coding agent. Without a locale, programs assume ASCII and can drop
   or misdraw characters such as `é` and `✓`. A locale you have set is never changed. To record a
   program without one, use `Env LANG ""`.
+- Variables that tell programs they run in CI or under a coding agent are removed, because programs
+  react by dropping color, skipping prompts, or shortening output:
+  - CI: `CI`, `CONTINUOUS_INTEGRATION`, and `GITHUB_ACTIONS`.
+  - Color: `FORCE_COLOR`.
+  - Agents: `AI_AGENT`, `CLAUDECODE`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_ENTRYPOINT`,
+    `CLAUDE_CODE_MESSAGING_SOCKET`, `CLAUDE_CODE_MESSAGING_TOKEN`, `CLAUDE_CODE_SESSION_ID`,
+    `CODEX_CI`, `CODEX_SESSION_ID`, `CODEX_THREAD_ID`, and `CODEX_TOOL_CALL_ID`.
+
+When it removes any, Betamax prints their names, never their values. They are also listed in
+[failure bundles](#failure-bundles).
+
+To show or test how a program behaves in CI, set the variable in the tape. It then behaves the same
+on every machine:
+
+```tape
+Env CI true
+```
+
+To pass through whatever Betamax was started with, use `Set Environment Inherit`. It keeps every
+variable listed above and does not set `LANG`. `TERM`, `COLORTERM`, and `NO_COLOR` keep their
+defaults.
+
+```tape
+Set Environment Inherit
+```
+
+These defaults are not a security boundary. The shell still inherits everything else, including
+credentials such as `GITHUB_TOKEN`, so avoid printing the environment in a recording.
 
 ### `Type[@duration] <text>`
 
@@ -1183,6 +1212,8 @@ starts, so its bundle has only the reports and `diff.txt`.
   defaults resolved. Otherwise `null`.
 - `shell`: `{"status": "running"}`, `{"status": "exited", "code": 3}`,
   `{"status": "signaled", "signal": …}`, or `{"status": "not_started"}`.
+- `removed_environment`: names of inherited variables the shell
+  [did not get](#shell-environment).
 - `recent_commands`: up to six commands ending with the failed one, shaped like `command`.
 - `files`: the files written, keyed by `screenshot`, `state`, `cells`, `error`, `report_text`, and
   `report_json`.
@@ -1214,5 +1245,6 @@ lookup, aliases, and name matching are described in
 
 [`Screenshot+Mouse`]: #screenshotmouse-path
 [Text outputs]: #text-outputs
+[shell-env]: #shell-environment
 [video-encoding]: ../../authoring/outputs/#video-encoding
 [webp]: ../../authoring/outputs/#webp-encoding
