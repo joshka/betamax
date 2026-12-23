@@ -51,6 +51,7 @@ mod failure;
 mod insets;
 mod keyboard_overlay;
 mod margin;
+mod media_writers;
 mod mouse_pointer;
 mod oklch;
 mod presentation;
@@ -829,64 +830,97 @@ where
         }
         let media_frames = &media_frames;
         let gif_frames = settings.presentation.gif_frames(media_frames);
-        for path in outputs.gifs {
-            self.progress(
-                ANSI_YELLOW,
-                format_args!("combining frames into gif {}", path.display()),
+        // One group per progress kind; MP4 and WebM both report video frames.
+        let groups = vec![
+            outputs.gifs.into_iter().map(MediaOutput::Gif).collect(),
+            outputs.webps.into_iter().map(MediaOutput::Webp).collect(),
+            outputs
+                .frame_dirs
+                .into_iter()
+                .map(MediaOutput::Frames)
+                .collect(),
+            outputs
+                .mp4s
+                .into_iter()
+                .map(MediaOutput::Mp4)
+                .chain(outputs.webms.into_iter().map(MediaOutput::Webm))
+                .collect(),
+        ];
+        let show_progress = self.progress;
+        let say = |progress: &mut dyn MediaProgressReporter,
+                   style: &str,
+                   args: std::fmt::Arguments<'_>| {
+            if show_progress {
+                progress.message(&format!("{style}{args}{ANSI_RESET}"));
+            }
+        };
+        let framerate = settings.output_framerate();
+        let webp_compression = settings.webp_compression;
+        media_writers::run_groups(groups, self.media_progress.as_mut(), |output, progress| {
+            match output {
+                MediaOutput::Gif(path) => {
+                    say(
+                        progress,
+                        ANSI_YELLOW,
+                        format_args!("combining frames into gif {}", path.display()),
+                    );
+                    write_gif_from(path, &gif_frames, progress).map_err(write_failed)?;
+                }
+                MediaOutput::Webp(path) => {
+                    say(
+                        progress,
+                        ANSI_YELLOW,
+                        format_args!("encoding webp {}", path.display()),
+                    );
+                    write_webp_animation_from(path, media_frames, webp_compression, progress)
+                        .map_err(write_failed)?;
+                }
+                MediaOutput::Frames(path) => {
+                    say(
+                        progress,
+                        ANSI_YELLOW,
+                        format_args!("writing frame sequence {}", path.display()),
+                    );
+                    write_png_sequence_from(path, media_frames, progress).map_err(write_failed)?;
+                }
+                MediaOutput::Mp4(path) => {
+                    say(
+                        progress,
+                        ANSI_YELLOW,
+                        format_args!("encoding mp4 {}", path.display()),
+                    );
+                    write_video_with_progress(
+                        path,
+                        media_frames,
+                        framerate,
+                        VideoFormat::Mp4,
+                        progress,
+                    )
+                    .map_err(write_failed)?;
+                }
+                MediaOutput::Webm(path) => {
+                    say(
+                        progress,
+                        ANSI_YELLOW,
+                        format_args!("encoding webm {}", path.display()),
+                    );
+                    write_video_with_progress(
+                        path,
+                        media_frames,
+                        framerate,
+                        VideoFormat::Webm,
+                        progress,
+                    )
+                    .map_err(write_failed)?;
+                }
+            }
+            say(
+                progress,
+                ANSI_GREEN,
+                format_args!("wrote {}", output.path().display()),
             );
-            write_gif_from(&path, &gif_frames, &mut self.media_progress).map_err(write_failed)?;
-            self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
-        }
-        for path in outputs.webps {
-            self.progress(
-                ANSI_YELLOW,
-                format_args!("encoding webp {}", path.display()),
-            );
-            write_webp_animation_from(
-                &path,
-                media_frames,
-                settings.webp_compression,
-                &mut self.media_progress,
-            )
-            .map_err(write_failed)?;
-            self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
-        }
-        for path in outputs.frame_dirs {
-            self.progress(
-                ANSI_YELLOW,
-                format_args!("writing frame sequence {}", path.display()),
-            );
-            write_png_sequence_from(&path, media_frames, &mut self.media_progress)
-                .map_err(write_failed)?;
-            self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
-        }
-        for path in outputs.mp4s {
-            self.progress(ANSI_YELLOW, format_args!("encoding mp4 {}", path.display()));
-            write_video_with_progress(
-                &path,
-                media_frames,
-                settings.output_framerate(),
-                VideoFormat::Mp4,
-                &mut self.media_progress,
-            )
-            .map_err(write_failed)?;
-            self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
-        }
-        for path in outputs.webms {
-            self.progress(
-                ANSI_YELLOW,
-                format_args!("encoding webm {}", path.display()),
-            );
-            write_video_with_progress(
-                &path,
-                media_frames,
-                settings.output_framerate(),
-                VideoFormat::Webm,
-                &mut self.media_progress,
-            )
-            .map_err(write_failed)?;
-            self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
-        }
+            Ok(())
+        })?;
 
         Ok(RunArtifacts {
             final_state: Some(final_state),
@@ -1356,6 +1390,27 @@ where
     fn progress(&self, style: &str, args: std::fmt::Arguments<'_>) {
         if self.progress {
             println!("{style}{args}{ANSI_RESET}");
+        }
+    }
+}
+
+/// One animated output to write once the tape has finished.
+enum MediaOutput {
+    Gif(PathBuf),
+    Webp(PathBuf),
+    Frames(PathBuf),
+    Mp4(PathBuf),
+    Webm(PathBuf),
+}
+
+impl MediaOutput {
+    fn path(&self) -> &std::path::Path {
+        match self {
+            Self::Gif(path)
+            | Self::Webp(path)
+            | Self::Frames(path)
+            | Self::Mp4(path)
+            | Self::Webm(path) => path,
         }
     }
 }
