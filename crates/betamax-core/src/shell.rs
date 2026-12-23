@@ -9,6 +9,7 @@ use std::path::{Component, Path};
 use miette::miette;
 use portable_pty::CommandBuilder;
 
+use crate::environment::default_locale;
 use crate::Result;
 
 /// Shell used when a tape has no `Set Shell`.
@@ -174,8 +175,9 @@ fn shell_kind(shell: &OsString) -> ShellKind {
 /// Apply terminal defaults and tape environment variables to the spawned command.
 ///
 /// Betamax defaults to truecolor terminal behavior and removes `NO_COLOR` so examples render with
-/// color by default. Tape-provided `Env` entries are applied last, so a tape can deliberately opt
-/// back into `NO_COLOR`, override `TERM`, or replace the prompt environment.
+/// color by default. It sets a UTF-8 locale when none is inherited. Tape-provided `Env` entries are
+/// applied last, so a tape can deliberately opt back into `NO_COLOR`, override `TERM`, or replace
+/// the prompt environment.
 pub(crate) fn apply_terminal_environment(
     command: &mut CommandBuilder,
     shell: ShellKind,
@@ -185,6 +187,7 @@ pub(crate) fn apply_terminal_environment(
     command.env("COLORTERM", "truecolor");
     command.env_remove("NO_COLOR");
     command.env("BASH_SILENCE_DEPRECATION_WARNING", "1");
+    default_locale(command);
 
     match shell {
         ShellKind::Bash | ShellKind::Other => {
