@@ -6,7 +6,7 @@ use miette::miette;
 
 use super::engine::TerminalGrid;
 use crate::tape::{KeyModifiers, MouseButton, MouseEvent, ScrollDirection};
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 pub(super) struct MouseInput {
     encoder: mouse::Encoder<'static>,
@@ -66,12 +66,13 @@ impl MouseInput {
         let (action, button, count) = match event {
             MouseEvent::Move { column, row } => {
                 if column >= self.grid.columns || row >= self.grid.rows {
-                    return Err(miette!(
-                        "mouse cell ({column}, {row}) is outside {} columns by {} rows",
-                        self.grid.columns,
-                        self.grid.rows
-                    )
-                    .into());
+                    return Err(Error::new(
+                        DiagnosticCode::OutsideGrid,
+                        format!(
+                            "mouse cell ({column}, {row}) is outside {} columns by {} rows",
+                            self.grid.columns, self.grid.rows
+                        ),
+                    ));
                 }
                 self.position = (column, row);
                 (
@@ -82,14 +83,20 @@ impl MouseInput {
             }
             MouseEvent::Down(value) => {
                 if self.pressed.contains(&value) {
-                    return Err(miette!("mouse button {value:?} is already pressed").into());
+                    return Err(Error::new(
+                        DiagnosticCode::MouseButtonState,
+                        format!("mouse button {value:?} is already pressed"),
+                    ));
                 }
                 self.pressed.push(value);
                 (mouse::Action::Press, Some(button(value)), 1)
             }
             MouseEvent::Up(value) => {
                 let Some(index) = self.pressed.iter().position(|pressed| *pressed == value) else {
-                    return Err(miette!("mouse button {value:?} is not pressed").into());
+                    return Err(Error::new(
+                        DiagnosticCode::MouseButtonState,
+                        format!("mouse button {value:?} is not pressed"),
+                    ));
                 };
                 self.pressed.remove(index);
                 (mouse::Action::Release, Some(button(value)), 1)

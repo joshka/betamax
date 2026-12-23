@@ -1,20 +1,27 @@
 ---
 title: Errors and warnings
-description: What each Betamax diagnostic code means, what usually causes it, and how to fix it.
+description: Betamax error messages and warnings, what usually causes each one, and how to fix it.
 ---
 
-Betamax prints a code with each warning. Find the code below to see what it means and how to fix it:
+Betamax prints a code with each warning and with errors from running a tape. Find the code below to
+see what it means and how to fix it:
 
 ```text
 warning[late-setting]: demo.tape: line 4: `Set Width` after runtime commands is ignored; move it
 above the first runtime command
 ```
 
-In terminals that support hyperlinks, the code links to its entry here. Error messages do not have
-codes yet.
+```text
+Error: wait-timeout (https://www.joshka.net/betamax/reference/diagnostics/#wait-timeout)
+```
 
-Codes are stable, so scripts can match on them; message text can change in any release. Library
-callers get the code from `TapeWarningKind::code`.
+Each entry starts with the message as Betamax prints it, with example names and numbers. In
+terminals that support hyperlinks, the code links to its entry here. Errors in a tape's syntax or
+settings, and errors writing outputs, do not have codes yet.
+
+Codes are stable, so scripts can match on them; message text can change in any release. A
+[failure bundle](../tape-reference/#failure-bundles) has the code in `report.json`. Library callers
+get it from `Error::code` and `TapeWarningKind::code`.
 
 ## Warnings
 
@@ -24,39 +31,60 @@ find `mouse-reporting-off`.
 
 ### `late-env`
 
-An `Env` comes after the first runtime command, such as `Type` or `Sleep`. It still applies from
-shell start, not from that line.
+> `Env NAME` after runtime commands applies from shell start; move it above the first runtime
+> command
+
+An [`Env`](../tape-reference/#env-key-value) comes after the first runtime command, such as
+[`Type`](../tape-reference/#typeduration-text) or `Sleep`. It still applies from shell start, not
+from that line.
 
 **Fix:** move the `Env` above the first runtime command. To change a variable partway through, type
 the shell command instead, such as `Type "export NAME=value" Enter`.
 
 ### `late-require`
 
-A `Require` comes after the first runtime command. The program is still checked before the shell
-starts, so the tape cannot install it first.
+> `Require ffmpeg` after runtime commands is checked before the shell starts; move it above the
+> first runtime command
+
+A [`Require`](../tape-reference/#require-program) comes after the first runtime command. The program
+is still checked before the shell starts, so the tape cannot install it first.
 
 **Fix:** move the `Require` above the first runtime command.
 
 ### `late-setting`
 
-A `Set` comes after the first runtime command, but the setting cannot change partway through a tape.
-`Set Shell` applies to the whole tape, and other settings are ignored.
+> `Set Width` after runtime commands is ignored; move it above the first runtime command
+>
+> `Set Shell` after runtime commands applies to the whole tape; move it above the first runtime
+> command
 
-**Usual causes:** the `Set` is next to the commands it was meant to affect, or a `Source` line that
-brings in settings comes after the first runtime command.
+A [`Set`](../tape-reference/#set-name-value) comes after the first runtime command, but the setting
+cannot change partway through a tape. `Set Shell` applies to the whole tape, and other settings are
+ignored.
+
+**Usual causes:** the `Set` is next to the commands it was meant to affect, or a
+[`Source`](../tape-reference/#source-pathtape) line that brings in settings comes after the first
+runtime command.
 
 **Fix:** move the `Set` or `Source` above the first runtime command. The tape reference lists the
 [settings that can change partway through](../tape-reference/#startup-commands-after-runtime-commands).
 
 ### `mouse-reporting-off`
 
-A `MouseDown`, `MouseClick`, or `MouseScroll` sent nothing, because the program had not turned on
-mouse reporting. The second ignored command gets a short warning, and later ones are omitted.
+> `MouseDown Left` ignored: mouse reporting is off; if the program is still starting, add
+> `Wait+Screen` first
+
+A [`MouseDown`](../tape-reference/#mouse-commands), `MouseClick`, or `MouseScroll` sent nothing,
+because the program had not turned on mouse reporting. The second ignored command gets a short
+warning, and later ones are omitted.
 
 **Usual causes:** the program is still starting, has already exited, or does not use the mouse.
 
-**Fix:** before the mouse command, add a `Wait+Screen` for text the program shows once it is ready.
-To scroll the terminal itself, use `ScrollUp` or `ScrollDown` instead of `MouseScroll`.
+**Fix:** before the mouse command, add a
+[`Wait+Screen`](../tape-reference/#waitscreenduration-regextext) for text the program shows once it
+is ready. To scroll the terminal itself, use
+[`ScrollUp`](../tape-reference/#scrollupduration-count-and-scrolldownduration-count) or `ScrollDown`
+instead of `MouseScroll`.
 
 **For TUI authors:** a program turns on reporting by setting a DEC private mode, such as 1000 for
 presses and releases, 1002 to add motion while a button is held, or 1003 for all motion. TUI
@@ -64,25 +92,232 @@ libraries usually do this in a call that enables mouse capture.
 
 ### `sourced-output-ignored`
 
-An `Output` in a tape loaded with `Source` was dropped, so that it cannot replace the outputs of the
-tape that loaded it.
+> ignoring `Output demo.gif` from sourced tape
+
+An [`Output`](../tape-reference/#output-path) in a tape loaded with
+[`Source`](../tape-reference/#source-pathtape) was dropped, so that it cannot replace the outputs of
+the tape that loaded it.
 
 **Fix:** put the `Output` in the tape you run. If the sourced tape is also run on its own, move its
 shared commands to a third tape with no `Output`, and `Source` that from both.
 
 ### `trailing-regex-flags`
 
+> regex flags go inside the pattern: write `/(?i)ready/` instead of `/ready/i`, or quote it to
+> match it as written
+
 A wait pattern such as `/ready/i` has flags after the closing slash. Betamax takes the whole pattern
-as text, slashes and flags included, so it probably never matches.
+as text, slashes and flags included, so it probably never matches. See
+[Regex patterns](../tape-reference/#regex-patterns).
 
 **Fix:** put the flags inside the pattern: `/(?i)ready/`. If you do want to match the text as
 written, such as the path `/tmp/m`, quote it: `"/tmp/m"`.
 
 ### `type-joined-strings`
 
-A `Type` command has several strings. They are typed as one, joined by single spaces.
+> `Type` with 2 strings types them joined by spaces; write one string: `Type "echo hi there"`
+
+A [`Type`](../tape-reference/#typeduration-text) command has several strings. They are typed as one,
+joined by single spaces.
 
 **Usual cause:** quotes inside the text ended the string early, as in `Type "echo "hi there""`.
 
 **Fix:** write one string. To type quotes, wrap the text in a different kind:
 `Type 'echo "hi there"'`.
+
+## Errors from running a tape
+
+These stop the tape. Most leave a [failure bundle](../tape-reference/#failure-bundles) with a
+screenshot and the text on the screen, which is the quickest way to see what went wrong. See
+[When a tape fails](../../testing/terminal-testing/#when-a-tape-fails) for a walkthrough.
+
+### `baseline-mismatch`
+
+> baseline ready.json failed:
+
+The terminal differs from the baseline file of an
+[`AssertState`](../tape-reference/#checkpoint-assertions). The message lists the differences.
+
+**Usual causes:** the program's output changed, or the baseline holds something that varies between
+machines or runs, such as the working directory, the window title, or a time.
+
+**Fix:** if the change is a mistake, fix the program. If it is intended, use
+[`State`](../tape-reference/#state-pathjson) to write a new baseline, and review the difference
+before committing it.
+
+### `baseline-unreadable`
+
+> failed to read baseline ready.json: No such file or directory (os error 2)
+>
+> invalid baseline ready.json: missing field `size` at line 1 column 2
+
+The baseline file of an [`AssertState`](../tape-reference/#checkpoint-assertions) is missing or is
+not valid [state JSON](../../testing/state-json/).
+
+**Usual causes:** the baseline has not been created yet, or its path is relative to a different
+directory. Paths are relative to the directory you run Betamax in.
+
+**Fix:** write the baseline with [`State <path>.json`](../tape-reference/#state-pathjson), then
+check it before committing it.
+
+### `cells-mismatch`
+
+> cell (0, 0): expected text "Z", actual ">"
+
+An [`AssertCells`](../tape-reference/#checkpoint-assertions) or `AssertStyle` found different text
+or a different style. The message names the first cell that differs. Columns and rows count from
+zero.
+
+**Fix:** compare the message with `cells.json` in the failure bundle. `AssertStyle` ignores colors
+you leave out, but not attributes: leaving out `bold` means the cell must not be bold.
+
+### `input-stalled`
+
+> the program stopped reading input: 3072 of 4096 bytes were not accepted within 15s
+> (`WaitTimeout`)
+
+The program stopped reading its input, so Betamax could not finish typing within
+[`WaitTimeout`](../tape-reference/#settings).
+
+**Usual causes:** the program is busy or stuck, or a large `Type` or
+[`Paste`](../tape-reference/#copy-text-and-paste) went to a command that does not read input. See
+[Programs that stop reading input](../tape-reference/#programs-that-stop-reading-input).
+
+**Fix:** wait for the program to be ready before typing. If it is only slow, raise `WaitTimeout`.
+
+### `mouse-button-state`
+
+> mouse button Left is not pressed
+>
+> mouse button Left is already pressed
+
+A [`MouseDown`](../tape-reference/#mouse-commands) pressed a button that was already held, or a
+`MouseUp` released one that was not.
+
+**Fix:** pair each `MouseDown` with one `MouseUp` for the same button, or use `MouseClick`.
+
+### `outside-grid`
+
+> mouse cell (900, 900) is outside 87 columns by 28 rows
+>
+> assertion range (80, 2) width 12 is outside the visible terminal grid
+
+A mouse command or a cell assertion names a cell outside the terminal.
+
+**Usual causes:** the terminal is smaller than expected, or the numbers are swapped. The column
+comes first, and both count from zero.
+
+**Fix:** `betamax run` prints the terminal size in cells when it starts. Use a cell inside it, or
+set the size with [`Set Columns`](../tape-reference/#sizing-in-cells) and `Set Rows`.
+
+### `program-not-found`
+
+> required program was not found on PATH: ffmpeg
+
+A program named by [`Require`](../tape-reference/#require-program) is not on `PATH`. Betamax checks
+this before it starts the shell.
+
+**Fix:** install the program, or add its directory to `PATH` before running Betamax.
+
+### `program-still-running`
+
+> expected exit status 0, but bash is still running after 15s (WaitTimeout)
+
+An [`AssertExit`](../tape-reference/#assertexitduration-status) ran out of time before the program
+exited.
+
+**Usual cause:** `AssertExit` checks the program the tape started, which is normally the shell. A
+command that finishes in the shell leaves the shell running.
+
+**Fix:** end the typed line with `; exit`, so the shell exits with the command's status. If the
+program needs longer, give a duration, such as `AssertExit@30s 0`.
+
+### `shell-exited`
+
+> shell exited with status 0 before screen matched text `Ready`
+
+The shell exited before a [`Wait`](../tape-reference/#waitduration-regextext) matched, so the text
+can no longer appear.
+
+**Usual causes:** the tape typed `exit` or Ctrl+D too early, or `Set Shell` runs a program that
+stopped with an error.
+
+**Fix:** look at the last output in the failure bundle.
+[`report.json`](../tape-reference/#failure-bundles) has the exit status.
+
+### `shell-not-found`
+
+> shell `fish` not found; check the tape's `Set Shell` value
+>
+> shell `bash` not found on PATH; tapes run in bash unless they set a shell
+
+The shell does not exist. Tapes run in `bash` unless they use
+[`Set Shell`](../tape-reference/#settings).
+
+**Fix:** install the shell, or choose another with `Set Shell`. A relative path such as `./my-shell`
+starts from the directory you run Betamax in, not from the tape's.
+
+### `terminal-start-failed`
+
+> failed to open PTY
+>
+> failed to spawn shell in PTY
+
+The operating system could not open a terminal or start the shell in it.
+
+**Usual causes:** a sandbox or container without access to pseudo-terminals, too many open
+terminals, or a shell file that is not executable.
+
+**Fix:** the message ends with the operating system's reason. Check that other programs can open a
+terminal in the same environment.
+
+### `text-not-absent`
+
+> expected visible text "error" to be absent; actual screen:
+
+[`AssertAbsent`](../tape-reference/#checkpoint-assertions) found its text on the screen. Without a
+duration, the text did not go away within `WaitTimeout`. With one, the text appeared during that
+time.
+
+**Usual cause:** the text is still in the command line that the tape typed, or in earlier output.
+
+**Fix:** clear the screen first, or assert on text that appears only in the output.
+
+### `text-not-found`
+
+> expected visible text "Ready"; actual screen:
+
+[`AssertText`](../tape-reference/#checkpoint-assertions) did not find its text on the screen in
+time. The message shows the screen.
+
+**Usual causes:** the text wraps onto a second line, has scrolled off the screen, or differs in
+case.
+
+**Fix:** match a shorter part of the text, or make the terminal larger. If the program is only slow,
+give the assertion a longer duration, such as `AssertText@30s "Ready"`.
+
+### `wait-timeout`
+
+> timed out waiting for screen to match text `Ready`
+>
+> timed out waiting for current line to match regex />$/
+
+A [`Wait`](../tape-reference/#waitduration-regextext) did not match in time.
+
+**Usual causes:** the program is slower than the timeout, the text differs from the pattern, or a
+plain `Wait` was used for text elsewhere on the screen. `Wait` checks only the line with the cursor.
+
+**Fix:** use [`Wait+Screen`](../tape-reference/#waitscreenduration-regextext) to search the whole
+screen. Compare the pattern with the screen in the failure bundle, and see
+[Regex patterns](../tape-reference/#regex-patterns) for how rows are matched. If the program is only
+slow, allow more time with `Wait@30s` or [`Set WaitTimeout`](../tape-reference/#settings).
+
+### `wrong-exit-status`
+
+> expected exit status 0, but bash exited with status 3
+
+[`AssertExit`](../tape-reference/#assertexitduration-status) found a different exit status, or a
+signal ended the program.
+
+**Fix:** the message gives the actual status, and the failure bundle shows the program's last
+output. A command typed into a shell and killed by a signal gives 128 plus the signal number.

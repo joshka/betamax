@@ -8,7 +8,7 @@ use crate::ghostty::{StateStyle, TerminalCell, TerminalState};
 use crate::runner::TerminalSession;
 use crate::state_diff::StateDiff;
 use crate::tape::Assertion;
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 pub(crate) fn check(terminal: &mut impl TerminalSession, assertion: &Assertion) -> Result<()> {
     Prepared::new(assertion)?.check(terminal)
@@ -39,12 +39,15 @@ impl<'a> Prepared<'a> {
 }
 
 fn load_baseline(path: &std::path::Path) -> Result<TerminalState> {
+    let unreadable = |report| Error::from(report).with_code(DiagnosticCode::BaselineUnreadable);
     let source = std::fs::read(path)
         .into_diagnostic()
-        .wrap_err_with(|| format!("failed to read baseline {}", path.display()))?;
+        .wrap_err_with(|| format!("failed to read baseline {}", path.display()))
+        .map_err(unreadable)?;
     let expected: TerminalState = serde_json::from_slice(&source)
         .into_diagnostic()
-        .wrap_err_with(|| format!("invalid baseline {}", path.display()))?;
+        .wrap_err_with(|| format!("invalid baseline {}", path.display()))
+        .map_err(unreadable)?;
     validate_style_indexes(&expected)?;
     Ok(expected)
 }
@@ -61,9 +64,10 @@ fn check_prepared(
             }
             let actual = terminal.screen_text()?;
             if !actual.contains(text) {
-                return Err(
-                    miette!("expected visible text {text:?}; actual screen:\n{actual}").into(),
-                );
+                return Err(Error::new(
+                    DiagnosticCode::TextNotFound,
+                    format!("expected visible text {text:?}; actual screen:\n{actual}"),
+                ));
             }
         }
         Assertion::Absent { text, .. } => check_absent(terminal, text)?,
@@ -72,12 +76,14 @@ fn check_prepared(
             let actual = cell_range(&cells, *column, *row, text.len())?;
             for (offset, (cell, expected)) in actual.iter().zip(text).enumerate() {
                 if cell.text != *expected {
-                    return Err(miette!(
-                        "cell ({}, {row}): expected text {expected:?}, actual {:?}",
-                        usize::from(*column) + offset,
-                        cell.text
-                    )
-                    .into());
+                    return Err(Error::new(
+                        DiagnosticCode::CellsMismatch,
+                        format!(
+                            "cell ({}, {row}): expected text {expected:?}, actual {:?}",
+                            usize::from(*column) + offset,
+                            cell.text
+                        ),
+                    ));
                 }
             }
         }
@@ -91,13 +97,15 @@ fn check_prepared(
             let actual = cell_range(&cells, *column, *row, usize::from(*width))?;
             for (offset, cell) in actual.iter().enumerate() {
                 if !style_matches(expected, &cell.style) {
-                    return Err(miette!(
+                    return Err(Error::new(
+                        DiagnosticCode::CellsMismatch,
+                        format!(
                         "cell ({}, {row}): expected style {expected:?}, actual {:?} on text {:?}",
                         usize::from(*column) + offset,
                         cell.style,
                         cell.text
-                    )
-                    .into());
+                    ),
+                    ));
                 }
             }
         }
@@ -107,7 +115,10 @@ fn check_prepared(
             let actual = terminal.terminal_state()?;
             let diff = StateDiff::between(expected, &actual);
             if !diff.is_empty() {
-                return Err(miette!("baseline {} failed:\n{diff}", path.display()).into());
+                return Err(Error::new(
+                    DiagnosticCode::BaselineMismatch,
+                    format!("baseline {} failed:\n{diff}", path.display()),
+                ));
             }
         }
     }
@@ -117,10 +128,10 @@ fn check_prepared(
 pub(crate) fn check_absent(terminal: &mut impl TerminalSession, text: &str) -> Result<()> {
     let actual = terminal.screen_text()?;
     if actual.contains(text) {
-        return Err(miette!(
-            "expected visible text {text:?} to be absent; actual screen:\n{actual}"
-        )
-        .into());
+        return Err(Error::new(
+            DiagnosticCode::TextNotAbsent,
+            format!("expected visible text {text:?} to be absent; actual screen:\n{actual}"),
+        ));
     }
     Ok(())
 }
@@ -138,7 +149,7 @@ fn cell_range(
         start: usize::from(column),
         end: usize::from(column).saturating_add(width),
     };
-    cells.get(usize::from(row)).and_then(|row| row.get(range)).ok_or_else(|| miette!("assertion range ({column}, {row}) width {width} is outside the visible terminal grid").into())
+    cells.get(usize::from(row)).and_then(|row| row.get(range)).ok_or_else(|| Error::new(DiagnosticCode::OutsideGrid, format!("assertion range ({column}, {row}) width {width} is outside the visible terminal grid")))
 }
 
 fn style_matches(expected: &StateStyle, actual: &StateStyle) -> bool {
@@ -161,11 +172,13 @@ fn validate_style_indexes(state: &TerminalState) -> Result<()> {
     for span in state.viewport.iter().chain(&state.scrollback).flatten() {
         if let crate::ghostty::StateSpan::Styled(_, index) = span {
             if *index >= state.styles.len() {
-                return Err(miette!(
-                    "baseline style index {index} exceeds style table length {}",
-                    state.styles.len()
-                )
-                .into());
+                return Err(Error::new(
+                    DiagnosticCode::BaselineUnreadable,
+                    format!(
+                        "baseline style index {index} exceeds style table length {}",
+                        state.styles.len()
+                    ),
+                ));
             }
         }
     }

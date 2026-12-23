@@ -3,9 +3,8 @@
 use std::env;
 use std::path::PathBuf;
 
-use miette::miette;
-
 use crate::tape::{Command, Tape};
+use crate::{DiagnosticCode, Error};
 
 /// Validate all `Require` commands, wherever they appear, before any PTY side effects occur.
 ///
@@ -16,8 +15,11 @@ pub(super) fn validate_required_programs(tape: &Tape) -> Result<(), (usize, crat
     for (index, command) in tape.commands.iter().enumerate() {
         if let Command::Require(program) = command {
             if find_on_path(program).is_none() {
-                let error = miette!("required program was not found on PATH: {program}");
-                return Err((index, error.into()));
+                let error = Error::new(
+                    DiagnosticCode::ProgramNotFound,
+                    format!("required program was not found on PATH: {program}"),
+                );
+                return Err((index, error));
             }
         }
     }

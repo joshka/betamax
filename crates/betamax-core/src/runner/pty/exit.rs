@@ -2,14 +2,12 @@
 
 use std::time::{Duration, Instant};
 
-use miette::miette;
-
 use super::{PtySession, ShellStatus};
 use crate::runner::capture::CaptureState;
 use crate::runner::settings::Settings;
 use crate::runner::TerminalSession;
 use crate::shell::DEFAULT_SHELL;
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Longest to wait for the terminal to close after the program exits.
 ///
@@ -96,14 +94,19 @@ fn check_status(
             } else {
                 ""
             };
-            return Err(miette!(
-                "expected exit status {expected}, but {program} is still running {}{hint}",
-                limit()
-            )
-            .into());
+            return Err(Error::new(
+                DiagnosticCode::ProgramStillRunning,
+                format!(
+                    "expected exit status {expected}, but {program} is still running {}{hint}",
+                    limit()
+                ),
+            ));
         }
     };
-    Err(miette!("expected exit status {expected}, but {program} {actual}").into())
+    Err(Error::new(
+        DiagnosticCode::WrongExitStatus,
+        format!("expected exit status {expected}, but {program} {actual}"),
+    ))
 }
 
 fn program_name(settings: &Settings) -> String {
