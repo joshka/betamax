@@ -8,11 +8,13 @@ use std::path::{Path, PathBuf};
 use betamax_core::media::{MediaProgress, MediaProgressKind, MediaProgressReporter};
 use betamax_core::runner::Runner;
 use betamax_core::tape::Tape;
+use betamax_core::DiagnosticCode;
 use clap::ValueHint;
 use clap_stdin::FileOrStdin;
 use indicatif::{ProgressBar, ProgressStyle};
-use miette::{miette, IntoDiagnostic, Result};
+use miette::Result;
 
+use super::errors::coded;
 use super::warnings::print_tape_warning;
 
 const ANSI_RESET: &str = "\x1b[0m";
@@ -59,9 +61,7 @@ impl Run {
     pub fn run(&self) -> Result<()> {
         // `--publish` mirrors VHS's flag, but Betamax does not publish recordings.
         if self.publish {
-            return Err(miette!(
-                "--publish is not supported: Betamax does not upload recordings to a sharing service"
-            ));
+            return Err(coded(DiagnosticCode::PublishUnsupported, "--publish is not supported: Betamax does not upload recordings to a sharing service"));
         }
         if !self.quiet {
             println!(
@@ -70,7 +70,12 @@ impl Run {
                 self.input.filename()
             );
         }
-        let source = self.input.clone().contents().into_diagnostic()?;
+        let source = self.input.clone().contents().map_err(|error| {
+            coded(
+                DiagnosticCode::TapeUnreadable,
+                format!("failed to read {}: {error}", self.input.filename()),
+            )
+        })?;
         let tape_path = self
             .input
             .is_file()

@@ -271,3 +271,20 @@ fn a_slow_reader_gets_all_of_a_long_paste() {
     .unwrap();
     Runner::new().run(&tape).unwrap();
 }
+
+#[test]
+fn typing_after_the_shell_exits_says_the_program_is_gone() {
+    let (error, bundle) = fail(
+        "typing-after-exit",
+        r#"
+Set Shell "bash"
+Type "exit"
+Enter
+AssertExit 0
+Type "more"
+Wait
+"#,
+    );
+    assert!(error.contains("the program has exited"), "{error}");
+    assert_eq!(report(&bundle)["code"], "shell-exited");
+}

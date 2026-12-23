@@ -1237,7 +1237,7 @@ starts, so its bundle has only the reports and `diff.txt`.
   earlier do not have it.
 - `command`: the failed command's `number` (counted after `Source` expansion), `location` (`line 6`,
   or `setup.tape line 2, sourced at demo.tape line 1`), and `text`.
-- `code`: the error's code, such as `wait-timeout`, or `null` if it has none. Look it up in
+- `code`: the error's code, such as `wait-timeout`. Look it up in
   [Errors and warnings](../diagnostics/). Reports from 0.4.3 and earlier do not have it.
 - `error`: the error message.
 - `elapsed_ms`: how long the failed command ran, or `null` if the shell had not started.
@@ -1269,8 +1269,8 @@ When the compressed frames of every run in the process pass a memory budget, the
 moves its oldest ones to a temporary file and prints one warning:
 
 ```text
-warning: demo.tape: line 12: recorded frames passed 700 MB of memory; keeping older frames in a
-temporary file in /tmp/ (BETAMAX_FRAME_MEMORY sets the limit)
+warning[frames-spilled]: demo.tape: line 12: recorded frames passed 700 MB of memory; keeping older
+frames in a temporary file in /tmp/ (BETAMAX_FRAME_MEMORY sets the limit)
 ```
 
 The file is removed from its directory as soon as it is created, so nothing is left behind however

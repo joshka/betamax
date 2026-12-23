@@ -11,7 +11,7 @@ use super::{
     Frame, FrameSource, MediaProgress, MediaProgressKind, MediaProgressReporter, NoMediaProgress,
     OutputFile, BYTES_PER_PIXEL,
 };
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 mod delta;
 
@@ -75,8 +75,10 @@ pub(crate) fn write_gif_from(
     };
     let first = source.frame(first_index)?;
 
-    let width = u16::try_from(first.width).map_err(|_| miette!("GIF width is too large"))?;
-    let height = u16::try_from(first.height).map_err(|_| miette!("GIF height is too large"))?;
+    let width = u16::try_from(first.width)
+        .map_err(|_| Error::new(DiagnosticCode::OutputTooLarge, "GIF width is too large"))?;
+    let height = u16::try_from(first.height)
+        .map_err(|_| Error::new(DiagnosticCode::OutputTooLarge, "GIF height is too large"))?;
     let mut output = OutputFile::create(path)?;
     let mut counts = HashMap::new();
     let mut any_transparent = false;

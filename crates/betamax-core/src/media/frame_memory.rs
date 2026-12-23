@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use miette::miette;
 
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Variable that sets the memory budget for compressed frames, shared by every run in a process.
 pub(crate) const MEMORY_VARIABLE: &str = "BETAMAX_FRAME_MEMORY";
@@ -328,7 +328,10 @@ impl FrameMemory {
             .lock()
             .expect("frame memory lock poisoned");
         match &state.failure {
-            Some(failure) => Err(miette!("{failure}").into()),
+            Some(failure) => Err(Error::new(
+                DiagnosticCode::FrameStorageFailed,
+                failure.clone(),
+            )),
             None => Ok(()),
         }
     }

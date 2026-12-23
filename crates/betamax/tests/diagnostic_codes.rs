@@ -79,3 +79,36 @@ fn tape_errors_print_the_code_and_its_docs_link() {
         assert!(stderr.starts_with(&expected), "{stderr}");
     }
 }
+
+#[test]
+fn cli_and_output_errors_print_a_code() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("diagnostic-codes-cli");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("exists.tape"), "Set Width 900\n").unwrap();
+    fs::write(dir.join("extension.tape"), "Output demo.mov\n").unwrap();
+    for (args, code) in [
+        (&["run", "-q", "missing.tape"][..], "tape-unreadable"),
+        (&["run", "-q", "extension.tape"], "unsupported-output"),
+        (&["run", "--publish", "exists.tape"], "publish-unsupported"),
+        (&["validate", "missing.tape"], "tape-unreadable"),
+        (&["validate", "missing-*.tape"], "no-tapes-matched"),
+        (&["validate", "[.tape"], "no-tapes-matched"),
+        (&["new", "exists"], "tape-exists"),
+        (&["new", "missing/demo"], "output-write-failed"),
+        (&["new", ".."], "invalid-tape-name"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_betamax"))
+            .args(args)
+            .current_dir(&dir)
+            .env("FORCE_HYPERLINK", "0")
+            .env("NO_COLOR", "1")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(!output.status.success(), "{args:?}: {stderr}");
+        assert!(
+            stderr.starts_with(&format!("Error: {code} (https://")),
+            "{args:?}: {stderr}"
+        );
+    }
+}

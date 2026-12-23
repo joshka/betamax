@@ -3,10 +3,9 @@
 use cosmic_text::Color;
 use libghostty_vt::render::CursorVisualStyle;
 use libghostty_vt::style::RgbColor;
-use miette::miette;
 
 use crate::media::{Frame, PixelFormat};
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 /// Number of bytes in one packed RGBA pixel.
 const BYTES_PER_PIXEL: usize = 4;
@@ -47,7 +46,7 @@ impl PixelTarget {
                     .and_then(|height| width.checked_mul(height))
             })
             .and_then(|pixels| pixels.checked_mul(BYTES_PER_PIXEL))
-            .ok_or_else(|| miette!("frame is too large"))?;
+            .ok_or_else(|| Error::new(DiagnosticCode::OutputTooLarge, "frame is too large"))?;
         Ok(Self {
             width,
             height,

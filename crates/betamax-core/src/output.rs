@@ -5,10 +5,8 @@
 
 use std::path::{Path, PathBuf};
 
-use miette::miette;
-
 use crate::tape::{Command, Tape};
-use crate::Result;
+use crate::{DiagnosticCode, Error, Result};
 
 #[derive(Debug, Default)]
 pub(crate) struct Outputs {
@@ -96,40 +94,47 @@ pub(crate) fn classify_outputs(tape: &Tape) -> Result<Outputs> {
                 Some("webm") => outputs.webms.push(path.clone()),
                 Some("mp4") => outputs.mp4s.push(path.clone()),
                 Some(ext) => {
-                    return Err(miette!(
-                        "unsupported output extension `.{ext}`: {}",
-                        path.display()
-                    )
-                    .into());
+                    return Err(Error::new(
+                        DiagnosticCode::UnsupportedOutput,
+                        format!("unsupported output extension `.{ext}`: {}", path.display()),
+                    ));
                 }
                 None => outputs.frame_dirs.push(path.clone()),
             },
             Command::Screenshot { path, .. } => match extension(path).as_deref() {
                 Some("png" | "webp") => outputs.needs_capture = true,
                 Some(ext) => {
-                    return Err(miette!(
-                        "Screenshot only supports .png and .webp, got `.{ext}`: {}",
-                        path.display()
-                    )
-                    .into());
+                    return Err(Error::new(
+                        DiagnosticCode::UnsupportedOutput,
+                        format!(
+                            "Screenshot only supports .png and .webp, got `.{ext}`: {}",
+                            path.display()
+                        ),
+                    ));
                 }
                 None => {
-                    return Err(
-                        miette!("screenshot path has no extension: {}", path.display()).into(),
-                    );
+                    return Err(Error::new(
+                        DiagnosticCode::UnsupportedOutput,
+                        format!("screenshot path has no extension: {}", path.display()),
+                    ));
                 }
             },
             Command::State(path) => match extension(path).as_deref() {
                 Some("json") => outputs.needs_capture = true,
                 Some(ext) => {
-                    return Err(miette!(
-                        "State only supports .json in the first cut, got `.{ext}`: {}",
-                        path.display()
-                    )
-                    .into());
+                    return Err(Error::new(
+                        DiagnosticCode::UnsupportedOutput,
+                        format!(
+                            "State only supports .json, got `.{ext}`: {}",
+                            path.display()
+                        ),
+                    ));
                 }
                 None => {
-                    return Err(miette!("state path has no extension: {}", path.display()).into());
+                    return Err(Error::new(
+                        DiagnosticCode::UnsupportedOutput,
+                        format!("state path has no extension: {}", path.display()),
+                    ));
                 }
             },
             Command::Wait { .. }

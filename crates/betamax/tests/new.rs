@@ -88,14 +88,18 @@ fn keeps_an_existing_tape() {
     exit status: 1
     --- stdout
     --- stderr
-    Error:   × demo.tape already exists; use --force to overwrite it
+    Error: tape-exists (https://www.joshka.net/betamax/reference/diagnostics/#tape-exists)
+
+      × demo.tape already exists; use --force to overwrite it
     ");
     // The check applies to the name with `.tape` added.
     insta::assert_snapshot!(betamax(&dir, &["new", "demo"]), @"
     exit status: 1
     --- stdout
     --- stderr
-    Error:   × demo.tape already exists; use --force to overwrite it
+    Error: tape-exists (https://www.joshka.net/betamax/reference/diagnostics/#tape-exists)
+
+      × demo.tape already exists; use --force to overwrite it
     ");
 
     assert_eq!(files(&dir), ["demo.tape"]);
