@@ -30,6 +30,10 @@ check that branch protection requires. It depends on every job that must pass, a
 any of them failed, was cancelled, or was skipped. To make a new job block merges, add it to
 `required`'s `needs:`. You don't need to change any repo settings.
 
+For now, the macOS jobs run on every PR but aren't in `needs:`, because GitHub is short of macOS
+runners. A PR, including a release PR, can merge while they are waiting or failing, so check their
+results when a change could behave differently on macOS.
+
 The `lockfile` job runs `gh actions-lock --verify`. It fails when the lockfile doesn't match the
 workflows, or when a locked commit no longer checks out upstream.
 
