@@ -569,6 +569,17 @@ defaults first, then tape `Env` values, so a tape can intentionally override var
 header. The shell is spawned before runtime execution, so an `Env` after runtime commands still
 applies from shell start, with a warning.
 
+### Shell environment
+
+The spawned shell inherits the environment Betamax runs in, with these defaults applied before the
+tape's `Env` values:
+
+- `TERM` is `xterm-256color`, `COLORTERM` is `truecolor`, and `NO_COLOR` is removed.
+- `LANG` is `C.UTF-8` if `LC_ALL`, `LC_CTYPE`, and `LANG` are all unset or empty, as they can be over
+  SSH, in containers, or under a coding agent. Without a locale, programs assume ASCII and can drop
+  or misdraw characters such as `é` and `✓`. A locale you have set is never changed. To record a
+  program without one, use `Env LANG ""`.
+
 ### `Type[@duration] <text>`
 
 Types text into the PTY one Unicode scalar at a time. `Type@25ms "hello"` overrides the default

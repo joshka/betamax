@@ -61,6 +61,7 @@
 compile_error!("betamax-core is not supported on Windows because libghostty-vt-sys does not support Windows builds.");
 
 mod assertion;
+mod environment;
 mod error;
 pub mod ghostty;
 mod key;
