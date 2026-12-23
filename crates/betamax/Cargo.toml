@@ -34,6 +34,7 @@ interpolator.workspace = true
 libghostty-vt.workspace = true
 miette = { workspace = true, features = ["fancy"] }
 serde_json.workspace = true
+shell-words.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

@@ -160,6 +160,7 @@ dependencies = [
  "libghostty-vt",
  "miette",
  "serde_json",
+ "shell-words",
  "tracing",
  "tracing-subscriber",
  "vergen",

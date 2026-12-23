@@ -81,7 +81,9 @@ fn contents(path: &Path) -> Result<String> {
         .file_stem()
         .ok_or_else(|| miette!("{} has no file name", path.display()))?
         .to_string_lossy();
-    iformat!(template, name).into_diagnostic()
+    // Unquoted, a space would end the path and a quote mark would start a string.
+    let output = shell_words::quote(&format!("{name}.gif")).into_owned();
+    iformat!(template, output).into_diagnostic()
 }
 
 #[cfg(test)]
