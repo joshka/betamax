@@ -19,7 +19,7 @@ const ANSI_BLUE: &str = "\x1b[34m";
 
 #[derive(Debug, clap::Parser)]
 #[command(after_help = format!(
-    "Environment:\n  BETAMAX_FRAME_MEMORY  Memory for recorded frames before older ones go to disk\n                        [default: 1GB or a tenth of physical memory]\n  BETAMAX_FRAME_DISK    Disk a run may use for recorded frames [default: 4GB]\n\nDocs: {}",
+    "Environment:\n  BETAMAX_FRAME_MEMORY  Memory for recorded frames before older ones go to disk\n                        [default: 1GB or a tenth of physical memory]\n  BETAMAX_FRAME_DISK    Disk a run may use for recorded frames [default: 4GB]\n  BETAMAX_ENCODE        Decorate frames `during` or `after` the tape\n                        [default: during with 4 or more CPUs]\n\nDocs: {}",
     crate::CLI_DOCS
 ))]
 pub struct Run {
