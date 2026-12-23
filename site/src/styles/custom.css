@@ -1,3 +1,15 @@
+/* Keep the old page on screen until the new one is ready. Without this, Firefox
+   shows an empty page in between. The swap is instant, with no animation. */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation: none;
+}
+
 :root {
   --sl-color-white: #f8f0dd;
   --sl-color-gray-1: #ead8b8;
@@ -80,21 +92,21 @@
   font-weight: 700;
 }
 
-:root body:not(:has(.betamax-hero)) .social-icons a {
+:root:is([data-has-sidebar], [data-has-hero]) body .social-icons a {
   display: flex;
   align-items: center;
   color: var(--sl-color-text-accent);
 }
 
-:root
-  body:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  body
   .social-icons
   a:hover {
   color: light-dark(#6d220d, #ffd6a4);
 }
 
-:root
-  body:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  body
   .social-icons
   svg {
   width: 1.1rem;
@@ -864,7 +876,7 @@ main:has(.betamax-hero) .meta:has(a[href*="edit"]) {
    ============================================================ */
 
 /* The lockup has a version with dark letters for light backgrounds. */
-:root[data-theme="light"] body:not(:has(.betamax-hero)) .site-title {
+:root[data-theme="light"]:is([data-has-sidebar], [data-has-hero]) body .site-title {
   background-image: url("/betamax/assets/betamax-logo-lockup-light.png");
 }
 
@@ -876,8 +888,12 @@ main:has(.betamax-hero) .meta:has(a[href*="edit"]) {
 }
 
 /* Interior pages use a darker, half-as-brown version of the palette above.
-   The homepage keeps the full-strength one. */
-:root:not([data-theme="light"]):not(:has(.betamax-hero)) {
+   The homepage keeps the full-strength one.
+
+   Starlight marks these pages on <html>. Don't select them by the missing
+   homepage hero: while the homepage loads, it has no hero yet, so it would
+   show docs styles first and then change. */
+:root:not([data-theme="light"]):is([data-has-sidebar], [data-has-hero]) {
   --sl-color-white: #f2ede2;
   --sl-color-gray-1: #e0d6c3;
   --sl-color-gray-2: #c0b096;
@@ -893,8 +909,8 @@ main:has(.betamax-hero) .meta:has(a[href*="edit"]) {
   --sl-color-hairline: #4e4844;
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   :is(h2, h3) {
   color: light-dark(#241a14, #ece2cf);
 }
@@ -925,18 +941,20 @@ main:has(.betamax-hero) .meta:has(a[href*="edit"]) {
     ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
 }
 
-body:not(:has(.betamax-hero)) {
+:is([data-has-sidebar], [data-has-hero]) body {
   --sl-nav-height: 4rem;
 }
 
 @media (min-width: 72rem) {
-  body:not(:has(.betamax-hero)) {
+  :is([data-has-sidebar], [data-has-hero]) body {
     --sl-sidebar-width: 20.375rem;
     --sl-content-inline-start: 20.375rem;
   }
 }
 
 :root {
+  /* Browsers show scrollbars briefly on every page load, so keep them quiet. */
+  scrollbar-color: light-dark(#ddd3c4, #393431) transparent;
   --ec-brdRad: 6px;
   --ec-brdCol: var(--bm-manual-rule);
   --ec-codeBg: light-dark(#fdf9f2, #0e0d0d);
@@ -950,6 +968,15 @@ body:not(:has(.betamax-hero)) {
   --ec-frm-trmTtbFg: var(--bm-manual-muted);
   --ec-frm-trmTtbBrdBtmCol: var(--bm-manual-rule-soft);
   --ec-frm-trmTtbDotsFg: light-dark(#cbbda8, #5f534b);
+  /* The same three dots as the default SVG, which appears a frame late. */
+  --ec-frm-trmIcon:
+    radial-gradient(circle at 0.28rem 50%, #000 0.26rem, transparent 0.29rem),
+    radial-gradient(circle at 50% 50%, #000 0.26rem, transparent 0.29rem),
+    radial-gradient(
+      circle at calc(100% - 0.28rem) 50%,
+      #000 0.26rem,
+      transparent 0.29rem
+    );
   --ec-frm-inlBtnFg: var(--bm-manual-text);
   --ec-frm-inlBtnBrd: var(--bm-manual-rule);
 }
@@ -965,7 +992,7 @@ body::before {
   mix-blend-mode: screen;
 }
 
-:root body:not(:has(.betamax-hero)) .page {
+:root:is([data-has-sidebar], [data-has-hero]) body .page {
   background:
     radial-gradient(
       circle at 15% 9%,
@@ -980,20 +1007,20 @@ body::before {
     linear-gradient(180deg, light-dark(#fdf9f2, #12100f) 0%, light-dark(#fdf9f2, #141211) 36%, var(--bm-manual-bg) 100%);
 }
 
-:root body:not(:has(.betamax-hero)) .page > .header {
+:root:is([data-has-sidebar], [data-has-hero]) body .page > .header {
   border-bottom: 1px solid light-dark(var(--sl-color-hairline), #1d1b1b);
   background: light-dark(var(--sl-color-bg-nav), #1e1c1c);
   box-shadow: inset 0 -1px light-dark(transparent, rgba(0, 0, 0, 0.35));
 }
 
-:root
-  body:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  body
   .header
   > .header {
   padding-block: 0;
 }
 
-:root body:not(:has(.betamax-hero)) .site-title {
+:root:is([data-has-sidebar], [data-has-hero]) body .site-title {
   display: block;
   flex: none;
   width: 7.2rem;
@@ -1007,14 +1034,14 @@ body::before {
   text-shadow: 0 0 1rem rgba(224, 90, 36, 0.048);
 }
 
-:root
-  body:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  body
   .site-title::before {
   content: none;
 }
 
-:root
-  body:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  body
   .header
   site-search
   button {
@@ -1030,8 +1057,8 @@ body::before {
     0 0.6rem 1.4rem light-dark(rgba(92, 52, 24, 0.063), rgba(0, 0, 0, 0.18));
 }
 
-:root
-  body:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  body
   .header
   site-search
   button
@@ -1039,8 +1066,8 @@ body::before {
   color: light-dark(rgba(36, 26, 20, 0.64), rgba(192, 176, 150, 0.64));
 }
 
-:root
-  body:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  body
   .header
   site-search
   kbd {
@@ -1089,7 +1116,7 @@ body::before {
   background: transparent;
 }
 
-:root .sidebar-pane a:hover {
+:root .sidebar-pane a:not([aria-current="page"]):hover {
   color: light-dark(#6d220d, #f6edda);
   background: rgba(224, 90, 36, 0.024);
 }
@@ -1125,8 +1152,8 @@ body::before {
     linear-gradient(180deg, light-dark(rgba(253, 249, 242, 0.82), rgba(16, 15, 15, 0.82)), light-dark(rgba(253, 249, 242, 0.72), rgba(13, 12, 12, 0.72)));
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   > .content-panel:first-child {
   border-bottom: 0;
   background:
@@ -1134,8 +1161,8 @@ body::before {
     var(--bm-manual-bg);
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   > .content-panel:first-child
   .sl-container {
   padding-block: clamp(0.8rem, 1.1vw, 1rem) 0.5rem;
@@ -1152,7 +1179,7 @@ body::before {
   text-transform: uppercase;
 }
 
-:root main:not(:has(.betamax-hero)) h1 {
+:root:is([data-has-sidebar], [data-has-hero]) main h1 {
   display: block;
   width: fit-content;
   max-width: 72rem;
@@ -1168,12 +1195,12 @@ body::before {
     0 0.4rem 1rem light-dark(rgba(92, 52, 24, 0.175), rgba(0, 0, 0, 0.5));
 }
 
-:root main:not(:has(.betamax-hero)) h1::after {
+:root:is([data-has-sidebar], [data-has-hero]) main h1::after {
   content: none;
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   > .content-panel:first-child
   .sl-container::after {
   content: "";
@@ -1195,8 +1222,8 @@ body::before {
     0 0.55rem 1.2rem rgba(224, 90, 36, 0.024);
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   > .content-panel
   + .content-panel {
   background:
@@ -1205,8 +1232,8 @@ body::before {
   border-top: 0;
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .sl-markdown-content {
   color: var(--bm-manual-text);
   font-family: var(--bm-mono);
@@ -1214,16 +1241,16 @@ body::before {
   line-height: 1.68;
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .sl-markdown-content
   > p:first-child {
   color: light-dark(#3a3029, #e7ddc9);
   font-size: 1.06rem;
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .sl-markdown-content
   a {
   color: light-dark(#9e3314, #f2a05f);
@@ -1231,16 +1258,16 @@ body::before {
   text-underline-offset: 0.2em;
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .sl-markdown-content
   a:hover {
   color: light-dark(#6d220d, #efd6b9);
   text-decoration-color: currentColor;
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .sl-markdown-content
   > .sl-heading-wrapper.level-h2 {
   position: relative;
@@ -1250,8 +1277,8 @@ body::before {
   line-height: 1.12;
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .sl-markdown-content
   > .sl-heading-wrapper.level-h2::before {
   content: "";
@@ -1270,8 +1297,8 @@ body::before {
   );
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .sl-markdown-content
   > .sl-heading-wrapper.level-h3 {
   padding-inline-start: 0.9rem;
@@ -1279,15 +1306,15 @@ body::before {
   color: light-dark(#241a14, #e7ddc9);
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .sl-markdown-content
   li::marker {
   color: var(--bm-manual-label);
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .sl-markdown-content
   :not(pre)
   > code {
@@ -1298,12 +1325,12 @@ body::before {
   background: light-dark(rgba(233, 225, 212, 0.76), rgba(47, 43, 41, 0.76));
 }
 
-:root main:not(:has(.betamax-hero)) .expressive-code {
+:root:is([data-has-sidebar], [data-has-hero]) main .expressive-code {
   margin-block: 1.2rem 1.5rem;
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .expressive-code
   .frame {
   border-radius: 6px;
@@ -1312,8 +1339,8 @@ body::before {
     inset 0 1px light-dark(rgba(255, 255, 255, 0.5), rgba(242, 225, 204, 0.024));
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .expressive-code
   .frame.is-terminal
   .header {
@@ -1329,8 +1356,8 @@ body::before {
   text-transform: uppercase;
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .expressive-code
   .frame.is-terminal
   .header
@@ -1338,8 +1365,8 @@ body::before {
   content: "Command";
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .expressive-code
   .frame.is-terminal:has(pre[data-language="sh"])
   .header
@@ -1347,8 +1374,8 @@ body::before {
   content: "Shell";
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .expressive-code
   .frame.is-terminal:has(pre[data-language="text"])
   .header
@@ -1356,22 +1383,22 @@ body::before {
   content: "Tape";
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .expressive-code
   pre {
   border-color: var(--bm-manual-rule);
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .expressive-code
   pre
   > code {
   font-size: 0.9rem;
 }
 
-:root main:not(:has(.betamax-hero)) table {
+:root:is([data-has-sidebar], [data-has-hero]) main table {
   overflow: hidden;
   width: 100%;
   border: 1px solid var(--bm-manual-rule);
@@ -1381,13 +1408,13 @@ body::before {
 }
 
 @media (min-width: 50rem) {
-  main:not(:has(.betamax-hero)) table {
+  :is([data-has-sidebar], [data-has-hero]) main table {
     display: table;
     width: 100%;
   }
 }
 
-:root main:not(:has(.betamax-hero)) table th {
+:root:is([data-has-sidebar], [data-has-hero]) main table th {
   color: light-dark(#241a14, #e6d5ba);
   font-family: var(--bm-mono);
   font-size: 0.8rem;
@@ -1397,23 +1424,23 @@ body::before {
   background: light-dark(#f4eee4, #181615);
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   table
   :is(th, td) {
   border-color: var(--bm-manual-rule-soft);
   padding: 0.78rem 0.9rem;
 }
 
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   table
   tr:nth-child(even)
   td {
   background: rgba(214, 167, 102, 0.007);
 }
 
-:root main:not(:has(.betamax-hero)) blockquote {
+:root:is([data-has-sidebar], [data-has-hero]) main blockquote {
   border-inline-start: 3px solid var(--bm-manual-rule);
   border-radius: 0 6px 6px 0;
   color: var(--bm-manual-text);
@@ -1421,13 +1448,13 @@ body::before {
 }
 
 /* Keep the command or file name that starts a table row on one line. */
-main:not(:has(.betamax-hero)) table td:first-child code {
+:is([data-has-sidebar], [data-has-hero]) main table td:first-child code {
   white-space: nowrap;
 }
 
 /* A code name used as a heading is already monospaced, so it needs no box. */
-:root
-  main:not(:has(.betamax-hero))
+:root:is([data-has-sidebar], [data-has-hero])
+  main
   .sl-markdown-content
   .sl-heading-wrapper
   :is(h2, h3, h4)
@@ -2021,14 +2048,14 @@ main:not(:has(.betamax-hero)) table td:first-child code {
     grid-column: 1 / -1;
   }
 
-  :root
-    main:not(:has(.betamax-hero))
+  :root:is([data-has-sidebar], [data-has-hero])
+    main
     > .content-panel:first-child
     .sl-container {
     padding-block-start: 0;
   }
 
-  :root main:not(:has(.betamax-hero)) h1 {
+  :root:is([data-has-sidebar], [data-has-hero]) main h1 {
     font-size: clamp(2.25rem, 12vw, 3.25rem);
   }
 }
