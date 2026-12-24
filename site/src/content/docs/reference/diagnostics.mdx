@@ -26,7 +26,7 @@ get it from `Error::code` and `TapeWarningKind::code`.
 
 A warning never changes whether a tape succeeds. `betamax run --quiet` hides warnings, and
 `betamax validate --strict` fails when it finds one. `validate` does not run the tape, so it cannot
-find `mouse-reporting-off`.
+find `frames-spilled`, `gif-colors-lost`, or `mouse-reporting-off`.
 
 ### `late-env`
 
@@ -62,6 +62,21 @@ The run still succeeds and the outputs are the same; reading frames back from di
 
 **Fix:** none is needed. To keep more frames in memory, raise `BETAMAX_FRAME_MEMORY`; the tape
 reference explains [recording memory](../tape-reference/#recording-memory).
+
+### `gif-colors-lost`
+
+> demo.gif needs more than GIF's 256 colors: up to 25% of a frame is visibly off; add
+> `Set GifDither On` to smooth it, or use WebP to keep every color
+
+A GIF holds at most 256 colors for the whole recording. This one has many more, so Betamax used the
+nearest available color, and in at least one frame 10% or more of the pixels look different. The run
+still succeeds and the GIF is written. A tape that writes several GIFs gets one warning.
+
+**Usual causes:** a color gradient or an image that fills much of the screen.
+
+**Fix:** [`Set GifDither On`](../../authoring/outputs/#gif-encoding) smooths the bands, makes the
+file larger, and turns this warning off. To keep every color, write a
+[WebP](../../authoring/outputs/#webp-encoding) instead, such as `Output demo.webp`.
 
 ### `late-setting`
 

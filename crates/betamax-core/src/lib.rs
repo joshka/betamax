@@ -67,6 +67,7 @@ mod error;
 pub mod ghostty;
 mod key;
 pub mod media;
+mod oklab;
 mod output;
 pub mod runner;
 mod shell;

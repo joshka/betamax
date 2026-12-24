@@ -100,6 +100,10 @@ window colors stay solid. A recording whose colors all fit is written the same e
 files are larger: about 10% for a demo with one gradient screen, and 2 to 3 times for a gradient
 that fills the screen and moves. WebP keeps every color, so prefer it where GIF is not required.
 
+Without dithering, `betamax run` prints a
+[`gif-colors-lost`](../../reference/diagnostics/#gif-colors-lost) warning when a GIF's colors are
+visibly off in 10% or more of a frame.
+
 ## WebP encoding
 
 Use `Output demo.webp` for an infinitely looping lossless animation. Use `Screenshot ready.webp`

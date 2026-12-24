@@ -13,9 +13,11 @@ use super::{
 };
 use crate::{DiagnosticCode, Error, Result};
 
+mod color_loss;
 mod delta;
 mod dither;
 
+use color_loss::ColorLoss;
 use delta::{DeltaFrame, FrameDelta};
 use dither::DitherPalette;
 
@@ -61,7 +63,8 @@ pub fn write_gif_with_progress(
     frames: &[(Frame, Duration)],
     progress: &mut impl MediaProgressReporter,
 ) -> Result<()> {
-    write_gif_from(path, frames, GifColors::Nearest, progress)
+    write_gif_from(path, frames, GifColors::Nearest, progress)?;
+    Ok(())
 }
 
 /// How a GIF shows colors that do not fit its palette. Recordings that fit are always exact.
@@ -78,12 +81,15 @@ pub(crate) enum GifColors {
 
 /// Write an animated GIF from any [`FrameSource`], reading each frame twice: once for the palette
 /// and once to encode it.
+///
+/// Returns the percent of the worst frame's pixels that are visibly off because the recording has
+/// too many colors, or `None` when that is too little to notice or the colors are dithered.
 pub(crate) fn write_gif_from(
     path: &Path,
     source: &(impl FrameSource + ?Sized),
     colors: GifColors,
     progress: &mut impl MediaProgressReporter,
-) -> Result<()> {
+) -> Result<Option<u8>> {
     let frames = drop_short_frames(source);
     let Some(&(first_index, _)) = frames.first() else {
         return Err(miette!("cannot write GIF with no frames").into());
@@ -124,6 +130,7 @@ pub(crate) fn write_gif_from(
         _ => ColorMapper::Nearest(GifPalette::new(counts, reserve_transparent)),
     };
     let transparent = reserve_transparent.then_some(GIF_TRANSPARENT_INDEX);
+    let mut loss = (!fits && matches!(palette, ColorMapper::Nearest(_))).then(ColorLoss::default);
 
     let mut encoder =
         GifEncoder::new(&mut output, width, height, palette.rgb()).into_diagnostic()?;
@@ -149,7 +156,11 @@ pub(crate) fn write_gif_from(
     for (position, &(index, delay)) in frames.iter().enumerate() {
         let mut rgba = source.frame(index)?.rgba()?;
         gif_binary_alpha(&mut rgba);
-        if let Some(finished) = delta.push(palette.indices(&rgba, usize::from(width)), delay) {
+        let indices = palette.indices(&rgba, usize::from(width));
+        if let Some(loss) = &mut loss {
+            loss.add_frame(&rgba, &indices, palette.rgb());
+        }
+        if let Some(finished) = delta.push(indices, delay) {
             write(finished)?;
         }
         progress.report(MediaProgress {
@@ -162,7 +173,8 @@ pub(crate) fn write_gif_from(
         write(last)?;
     }
     encoder.into_inner().into_diagnostic()?;
-    output.commit()
+    output.commit()?;
+    Ok(loss.and_then(|loss| loss.reported_percent()))
 }
 
 /// Drop frames that would show for less than 20 ms, giving their time to the next frame.
@@ -775,6 +787,27 @@ mod tests {
         let many = [(rgba_frame(32, 32, gradient), hold)];
         let [nearest, dithered] = nearest_and_dithered("betamax-dither-many.gif", &many)?;
         assert!(nearest != dithered);
+        Ok(())
+    }
+
+    #[test]
+    fn color_loss_is_reported_only_without_dithering() -> Result<()> {
+        // Every pixel is a different color, far more than the palette holds.
+        let cube: Vec<u8> = (0..4096_u16)
+            .flat_map(|n| [n >> 8, n >> 4 & 15, n & 15, 15].map(|c| (c * 17) as u8))
+            .collect();
+        let hold = Duration::from_millis(100);
+        let many = [(rgba_frame(64, 64, cube), hold)];
+        let few = [(block_frame(5, 6, [200, 80, 80, 255]), hold)];
+        let path = temp_path("betamax-color-loss.gif");
+        let write = |frames: &[(Frame, Duration)], colors| {
+            write_gif_from(&path, frames, colors, &mut NoMediaProgress)
+        };
+        let dithered = GifColors::Dithered { flat: Vec::new() };
+        assert!(write(&many, GifColors::Nearest)?.is_some_and(|percent| percent > 50));
+        assert_eq!(write(&many, dithered)?, None);
+        assert_eq!(write(&few, GifColors::Nearest)?, None);
+        fs::remove_file(&path).into_diagnostic()?;
         Ok(())
     }
 
