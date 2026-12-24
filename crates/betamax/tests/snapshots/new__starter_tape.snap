@@ -45,6 +45,7 @@ expression: tape
 #   Set Framerate <number>          Set the framerate of the recording
 #   Set PlaybackSpeed <float>       Set the playback speed of the recording
 #   Set WebpQuality <0-100>         Make WebP output lossy and smaller. Default is Lossless
+#   Set GifDither <mode>            On smooths gradients in GIFs, in larger files. Default is Off
 #   Set MarginFill <string>         Set the margin color, gradient, image path, or `transparent`.
 #   Set Margin <number|string>      Set the outer margin, or "<top> <right> <bottom> <left>"
 #   Set BorderRadius <number>       Set terminal border radius, in pixels.
