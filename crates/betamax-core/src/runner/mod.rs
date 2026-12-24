@@ -885,6 +885,7 @@ where
         };
         let framerate = settings.output_framerate();
         let webp_compression = settings.webp_compression;
+        let gif_colors = settings.gif_colors();
         media_writers::run_groups(groups, self.media_progress.as_mut(), |output, progress| {
             match output {
                 MediaOutput::Gif(path) => {
@@ -893,7 +894,8 @@ where
                         ANSI_YELLOW,
                         format_args!("combining frames into gif {}", path.display()),
                     );
-                    write_gif_from(path, &gif_frames, progress).map_err(write_failed)?;
+                    write_gif_from(path, &gif_frames, gif_colors.clone(), progress)
+                        .map_err(write_failed)?;
                 }
                 MediaOutput::Webp(path) => {
                     say(

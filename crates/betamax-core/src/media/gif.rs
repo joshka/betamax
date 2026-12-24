@@ -14,8 +14,10 @@ use super::{
 use crate::{DiagnosticCode, Error, Result};
 
 mod delta;
+mod dither;
 
 use delta::{DeltaFrame, FrameDelta};
+use dither::DitherPalette;
 
 /// Entries in a GIF color table.
 const GIF_PALETTE_SIZE: usize = 256;
@@ -59,7 +61,19 @@ pub fn write_gif_with_progress(
     frames: &[(Frame, Duration)],
     progress: &mut impl MediaProgressReporter,
 ) -> Result<()> {
-    write_gif_from(path, frames, progress)
+    write_gif_from(path, frames, GifColors::Nearest, progress)
+}
+
+/// How a GIF shows colors that do not fit its palette. Recordings that fit are always exact.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum GifColors {
+    /// Use the nearest palette entry. Smallest files, but gradients show bands.
+    Nearest,
+    /// Mix palette entries in a fixed pattern. Smoother gradients and larger files.
+    Dithered {
+        /// Colors to keep exact when they occur, such as window buttons and theme colors.
+        flat: Vec<[u8; 3]>,
+    },
 }
 
 /// Write an animated GIF from any [`FrameSource`], reading each frame twice: once for the palette
@@ -67,6 +81,7 @@ pub fn write_gif_with_progress(
 pub(crate) fn write_gif_from(
     path: &Path,
     source: &(impl FrameSource + ?Sized),
+    colors: GifColors,
     progress: &mut impl MediaProgressReporter,
 ) -> Result<()> {
     let frames = drop_short_frames(source);
@@ -101,7 +116,13 @@ pub(crate) fn write_gif_from(
     // unless that slot is the only thing standing between 256 colors and exact entries.
     let reserve_transparent =
         any_transparent || (frames.len() > 1 && counts.len() != GIF_PALETTE_SIZE);
-    let mut palette = GifPalette::new(counts, reserve_transparent);
+    let fits = counts.len() <= GIF_PALETTE_SIZE - usize::from(reserve_transparent);
+    let mut palette = match colors {
+        GifColors::Dithered { flat } if !fits => {
+            ColorMapper::Dithered(DitherPalette::new(&counts, &flat, reserve_transparent))
+        }
+        _ => ColorMapper::Nearest(GifPalette::new(counts, reserve_transparent)),
+    };
     let transparent = reserve_transparent.then_some(GIF_TRANSPARENT_INDEX);
 
     let mut encoder =
@@ -128,7 +149,7 @@ pub(crate) fn write_gif_from(
     for (position, &(index, delay)) in frames.iter().enumerate() {
         let mut rgba = source.frame(index)?.rgba()?;
         gif_binary_alpha(&mut rgba);
-        if let Some(finished) = delta.push(palette.indices(&rgba), delay) {
+        if let Some(finished) = delta.push(palette.indices(&rgba, usize::from(width)), delay) {
             write(finished)?;
         }
         progress.report(MediaProgress {
@@ -172,6 +193,30 @@ fn drop_short_frames(frames: &(impl FrameSource + ?Sized)) -> Vec<(usize, Durati
 fn gif_units(elapsed: Duration) -> u128 {
     let unit = GIF_DELAY_UNIT_MS * 1_000_000;
     (elapsed.as_nanos() + unit / 2) / unit
+}
+
+/// Palette and pixel mapping chosen for one GIF.
+enum ColorMapper {
+    Nearest(GifPalette),
+    Dithered(DitherPalette),
+}
+
+impl ColorMapper {
+    /// Flat RGB palette for the GIF's global color table.
+    fn rgb(&self) -> &[u8] {
+        match self {
+            Self::Nearest(palette) => palette.rgb(),
+            Self::Dithered(palette) => palette.rgb(),
+        }
+    }
+
+    /// Map one frame's pixels, in rows of `width`, to palette indices.
+    fn indices(&mut self, rgba: &[u8], width: usize) -> Vec<u8> {
+        match self {
+            Self::Nearest(palette) => palette.indices(rgba),
+            Self::Dithered(palette) => palette.indices(rgba, width),
+        }
+    }
 }
 
 /// One palette shared by every frame of a GIF.
@@ -696,6 +741,40 @@ mod tests {
             .iter()
             .all(|((left, ..), _)| *left > 0));
         fs::remove_file(&path).into_diagnostic()?;
+        Ok(())
+    }
+
+    /// Write `frames` with nearest colors and with dithering, returning both files' bytes.
+    fn nearest_and_dithered(name: &str, frames: &[(Frame, Duration)]) -> Result<[Vec<u8>; 2]> {
+        let path = temp_path(name);
+        let write = |colors| -> Result<Vec<u8>> {
+            write_gif_from(&path, frames, colors, &mut NoMediaProgress)?;
+            Ok(fs::read(&path).into_diagnostic()?)
+        };
+        let files = [
+            write(GifColors::Nearest)?,
+            write(GifColors::Dithered { flat: Vec::new() })?,
+        ];
+        fs::remove_file(&path).into_diagnostic()?;
+        Ok(files)
+    }
+
+    #[test]
+    fn dithering_leaves_recordings_that_fit_the_palette_alone() -> Result<()> {
+        let hold = Duration::from_millis(100);
+        let few = [
+            (block_frame(5, 6, [200, 80, 80, 255]), hold),
+            (block_frame(9, 6, [200, 80, 80, 255]), hold),
+        ];
+        let [nearest, dithered] = nearest_and_dithered("betamax-dither-few.gif", &few)?;
+        assert!(nearest == dithered);
+
+        let gradient: Vec<u8> = (0..32_u8)
+            .flat_map(|y| (0..32_u8).flat_map(move |x| [x * 8, y * 8, 90, 255]))
+            .collect();
+        let many = [(rgba_frame(32, 32, gradient), hold)];
+        let [nearest, dithered] = nearest_and_dithered("betamax-dither-many.gif", &many)?;
+        assert!(nearest != dithered);
         Ok(())
     }
 

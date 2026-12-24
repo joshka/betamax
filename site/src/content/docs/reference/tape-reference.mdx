@@ -114,6 +114,7 @@ alternatives.
 | `LoopOffset`              | percentage or duration                                 | `0`              | Percent of frames, like VHS; or `2s`.       |
 | `CursorBlink`             | bool                                                   | `true`           | Simulates a half-second blink cadence.      |
 | `WebpQuality`             | number from 0 to 100, or `Lossless`                    | `Lossless`       | Lossy animated WebP; see [WebP][webp].      |
+| `GifDither`               | `On` or `Off`                                          | `Off`            | Smoother GIF gradients; see [GIF][gif].     |
 | KeyboardOverlay           | `Off`, `Keys`, `Input`, or `All`                       | `Off`            | Shows recent input chips in media.          |
 | KeyboardOverlayLocation   | `CaptionRow`, `TopLeft`, `TopRight`, etc.              | `CaptionRow`     | Places keyboard overlay chips.              |
 | `MousePointer`            | `Ring`, `Disc`, or `Off`                               | `Ring`           | Shows the [mouse pointer](#mouse-pointer).  |
@@ -531,7 +532,8 @@ Adds a primary output. The runner classifies it by extension after parsing and b
 shell; unsupported extensions fail before shell startup.
 
 - `.gif`: animated GIF. After the first frame, each frame stores only the region that changed, and
-  unchanged frames extend the previous frame's hold.
+  unchanged frames extend the previous frame's hold. `Set GifDither On` smooths gradients; see
+  [GIF encoding](../../authoring/outputs/#gif-encoding).
 - `.webp`: animated WebP with millisecond frame holds. Lossless by default; after the first frame,
   each frame stores only the region that changed. `Set WebpQuality 85` makes it lossy and several
   times smaller for recordings with images; see
@@ -1374,4 +1376,5 @@ export MANPAGER='less -R --use-color -Dd+b -Du+g'
 [Text outputs]: #text-outputs
 [shell-env]: #shell-environment
 [video-encoding]: ../../authoring/outputs/#video-encoding
+[gif]: ../../authoring/outputs/#gif-encoding
 [webp]: ../../authoring/outputs/#webp-encoding

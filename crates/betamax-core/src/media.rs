@@ -39,8 +39,8 @@ pub use webp::{
     write_webp_animation_with_progress, WebpCompression,
 };
 
-pub(crate) use self::gif::write_gif_from;
 pub use self::gif::{write_gif, write_gif_with_progress};
+pub(crate) use self::gif::{write_gif_from, GifColors};
 
 /// Number of bytes in one RGBA or BGRA pixel.
 const BYTES_PER_PIXEL: usize = 4;

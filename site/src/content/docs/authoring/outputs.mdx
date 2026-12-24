@@ -86,6 +86,20 @@ show for less than 20 ms, the GIF drops it and shows the next state for the comb
 total duration still follows the capture, within 10 ms. WebP, video, and frame directories keep
 every captured state.
 
+A GIF holds at most 256 colors, shared by all its frames. Recordings with more use the nearest
+color, so gradients turn into flat bands. `Set GifDither On` smooths them by mixing nearby colors in
+a fine 2×2 pattern:
+
+```tape
+Output demo.gif
+Set GifDither On
+```
+
+The pattern is fixed in place, so parts of the screen that do not change do not flicker. Theme and
+window colors stay solid. A recording whose colors all fit is written the same either way. Dithered
+files are larger: about 10% for a demo with one gradient screen, and 2 to 3 times for a gradient
+that fills the screen and moves. WebP keeps every color, so prefer it where GIF is not required.
+
 ## WebP encoding
 
 Use `Output demo.webp` for an infinitely looping lossless animation. Use `Screenshot ready.webp`

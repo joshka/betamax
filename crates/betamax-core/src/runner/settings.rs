@@ -18,7 +18,7 @@ use super::presentation::Presentation;
 use super::preset::Preset;
 use crate::environment::InheritedEnvironment;
 use crate::ghostty::TerminalTheme;
-use crate::media::WebpCompression;
+use crate::media::{GifColors, WebpCompression};
 use crate::shell::DEFAULT_SHELL;
 use crate::tape::{Command, Tape, Value, WaitPattern};
 use crate::wait::regex_source;
@@ -76,6 +76,8 @@ pub(super) struct Settings {
     pub(super) cursor_blink: bool,
     /// Animated WebP compression from `Set WebpQuality`; lossless unless a quality is set.
     pub(super) webp_compression: WebpCompression,
+    /// Whether GIFs dither colors that do not fit their palette, from `Set GifDither`.
+    pub(super) gif_dither: bool,
     /// Default wait pattern used when a wait command does not provide one.
     pub(super) wait_pattern: WaitPattern,
     /// Default timeout for wait commands.
@@ -196,6 +198,7 @@ impl Settings {
             presentation: Presentation::new(theme)?,
             cursor_blink: true,
             webp_compression: WebpCompression::Lossless,
+            gif_dither: false,
             wait_pattern: WaitPattern::Regex(DEFAULT_WAIT_PATTERN.to_string()),
             wait_timeout: DEFAULT_WAIT_TIMEOUT,
             inherited_environment: InheritedEnvironment::default(),
@@ -365,6 +368,18 @@ impl Settings {
                     quality: quality.round() as u8,
                 };
             }
+            ("GifDither", Value::String(mode)) if mode.eq_ignore_ascii_case("on") => {
+                self.gif_dither = true;
+            }
+            ("GifDither", Value::String(mode)) if mode.eq_ignore_ascii_case("off") => {
+                self.gif_dither = false;
+            }
+            ("GifDither", Value::String(mode)) => {
+                return Err(Error::new(
+                    DiagnosticCode::InvalidSetting,
+                    format!("Set GifDither expects On or Off, got `{mode}`"),
+                ));
+            }
             ("Shadow", Value::Bool(shadow)) => self.presentation.style.shadow.enabled = *shadow,
             ("ShadowBlur", Value::Number(blur)) => {
                 self.presentation.style.shadow.set_blur(*blur)?
@@ -454,6 +469,17 @@ impl Settings {
             .saturating_sub(self.presentation.text.padding.saturating_mul(2));
         self.columns = fit_cells(inner_width, self.presentation.text.cell_width());
         self.rows = fit_cells(inner_height, self.presentation.text.cell_height());
+    }
+
+    /// How GIF outputs show colors that do not fit their palette.
+    pub(super) fn gif_colors(&self) -> GifColors {
+        if self.gif_dither {
+            GifColors::Dithered {
+                flat: self.presentation.flat_colors(),
+            }
+        } else {
+            GifColors::Nearest
+        }
     }
 
     /// Delay stored on each output frame after playback-speed adjustment.
@@ -582,6 +608,7 @@ const KNOWN_SETTINGS: &[&str] = &[
     "ShadowOpacity",
     "CursorBlink",
     "WebpQuality",
+    "GifDither",
     "KeyboardOverlay",
     "KeyboardOverlayLocation",
     "MousePointer",
@@ -628,6 +655,7 @@ fn setting_expected_type(key: &str) -> &'static str {
         "KeyboardOverlayLocation" => "CaptionRow, TopLeft, TopRight, BottomLeft, or BottomRight",
         "LoopOffset" => "percentage or duration",
         "Margin" => "number or string of 1 to 4 pixel values",
+        "GifDither" => "On or Off",
         "WebpQuality" => "number from 0 to 100, or Lossless",
         "WaitTimeout" => "duration or number of seconds",
         _ => "known value",
@@ -781,6 +809,40 @@ Set Theme "Aardvark Blue""#,
         }
         assert!(grid_error("Set WebpQuality 101").contains("0 to 100"));
         assert!(grid_error("Set WebpQuality Lossy").contains("number from 0 to 100, or Lossless"));
+    }
+
+    #[test]
+    fn gif_dither_is_off_unless_turned_on() {
+        for (source, expected) in [
+            ("", false),
+            ("Set GifDither On", true),
+            ("Set GifDither on", true),
+            ("Set GifDither On\nSet GifDither Off", false),
+        ] {
+            assert_eq!(grid(source).gif_dither, expected, "{source}");
+        }
+        assert_eq!(grid("").gif_colors(), GifColors::Nearest);
+        let error = grid_error("Set GifDither maybe");
+        assert!(error.contains("expects On or Off, got `maybe`"), "{error}");
+        assert!(grid_error("Set GifDither 1").contains("expects On or Off"));
+    }
+
+    #[test]
+    fn dithered_gifs_keep_theme_and_window_colors_exact() {
+        let GifColors::Dithered { flat } =
+            grid("Set GifDither On\nSet Theme \"Aardvark Blue\"\nSet WindowBar Colorful\nSet WindowBarColor \"#123456\"").gif_colors()
+        else {
+            panic!("dithering is on");
+        };
+        for color in [
+            [0x10, 0x20, 0x40], // background
+            [0xdd, 0xdd, 0xdd], // foreground
+            [0xf0, 0x5b, 0x50], // bright red
+            [0x12, 0x34, 0x56], // window bar
+            [0xff, 0x5f, 0x57], // close button
+        ] {
+            assert!(flat.contains(&color), "{color:x?}");
+        }
     }
 
     #[test]

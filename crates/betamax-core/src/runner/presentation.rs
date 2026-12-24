@@ -269,6 +269,20 @@ impl Presentation {
         }
     }
 
+    /// Solid colors from the window and the theme, which dithering would speckle.
+    ///
+    /// Window colors come first because they cover too few pixels for an encoder to find by count.
+    pub(super) fn flat_colors(&self) -> Vec<[u8; 3]> {
+        let theme = &self.theme;
+        let mut colors = self.style.flat_colors(theme);
+        colors.extend([theme.background, theme.foreground, theme.cursor]);
+        colors.extend(theme.palette);
+        colors
+            .into_iter()
+            .map(|color| [color.r, color.g, color.b])
+            .collect()
+    }
+
     /// Width of the terminal canvas before margin and window-bar decoration.
     pub(super) fn margin_has_alpha(&self) -> bool {
         self.margin_has_alpha

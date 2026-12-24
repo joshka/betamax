@@ -1,5 +1,7 @@
 //! Window chrome configuration, dimensions, button styling, and painting.
 
+use libghostty_vt::style::RgbColor;
+
 use super::border::Border;
 use super::canvas::{rgb, Canvas, PixelRect};
 use super::insets::Insets;
@@ -26,6 +28,13 @@ const WINDOW_BUTTON_GAP_RADIUS_MULTIPLIER: u32 = 3;
 
 /// Clear space between title ink and the button cluster, in button radii.
 const WINDOW_TITLE_BUTTON_GAP_RADII: u32 = 2;
+
+/// Fill colors of the close, minimize, and zoom buttons.
+const WINDOW_BUTTON_COLORS: [RgbColor; 3] = [
+    rgb(0xff, 0x5f, 0x57),
+    rgb(0xff, 0xbd, 0x2e),
+    rgb(0x28, 0xc8, 0x40),
+];
 
 /// VHS-style frame decoration around the raw terminal capture.
 ///
@@ -104,7 +113,7 @@ impl WindowStyle {
         &self,
         width: u32,
         height: u32,
-        fallback: libghostty_vt::style::RgbColor,
+        fallback: RgbColor,
     ) -> Result<Canvas> {
         let margin = self.effective_margin();
         let bar_height = self.window_bar_height();
@@ -167,11 +176,19 @@ impl WindowStyle {
         Ok(())
     }
 
+    /// Solid colors the window bar and margin paint, for encoders that keep some colors exact.
+    pub(super) fn flat_colors(&self, theme: &TerminalTheme) -> Vec<RgbColor> {
+        let mut colors = Vec::new();
+        if self.window_bar_height() > 0 {
+            colors.extend(WINDOW_BUTTON_COLORS);
+            colors.push(self.bar_color(theme.background));
+        }
+        colors.extend(self.margin_fill.as_deref().and_then(parse_hex_color));
+        colors
+    }
+
     /// Resolve explicit and theme-derived bar colors consistently for bar and title pixels.
-    pub(super) fn bar_color(
-        &self,
-        fallback: libghostty_vt::style::RgbColor,
-    ) -> libghostty_vt::style::RgbColor {
+    pub(super) fn bar_color(&self, fallback: RgbColor) -> RgbColor {
         let color = self
             .window_bar_color_override
             .as_deref()
@@ -214,12 +231,7 @@ impl WindowStyle {
             &self.window_bar,
         );
         let cy = buttons.cy;
-        let colors = [
-            rgb(0xff, 0x5f, 0x57),
-            rgb(0xff, 0xbd, 0x2e),
-            rgb(0x28, 0xc8, 0x40),
-        ];
-        for (index, color) in colors.into_iter().enumerate() {
+        for (index, color) in WINDOW_BUTTON_COLORS.into_iter().enumerate() {
             output.fill_circle(
                 buttons.first_x + buttons.step * index as u32,
                 cy,
