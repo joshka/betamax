@@ -137,8 +137,20 @@ impl RasterRenderer {
             .previous
             .take()
             .filter(|(drawn_with, _)| reusable && *drawn_with == colors);
+        // Glyphs taller than their row can reach past the next one.
+        let reach = (self.request.text.font_size / self.cell_height as f32)
+            .ceil()
+            .max(1.0) as usize;
         let (mut target, repaint) = match previous {
-            Some((_, target)) => (target, Some(rows_to_repaint(&mut self.rows, &snapshot)?)),
+            Some((_, mut target)) => {
+                let cleared = grow(&dirty_rows(&mut self.rows, &snapshot)?, reach);
+                let writable = pixel_rows(&cleared, &self.request, self.cell_height);
+                target.set_writable_rows(Some(writable));
+                target.clear(colors.background);
+                // Rows next to the cleared ones hang ink into them, so draw those rows too. The
+                // target keeps everything outside the cleared rows as it was.
+                (target, Some(grow(&cleared, reach)))
+            }
             None => {
                 let mut target =
                     PixelTarget::new(self.request.canvas.width, self.request.canvas.height)?;
@@ -167,16 +179,6 @@ impl RasterRenderer {
                 {
                     y = y.saturating_add(1);
                     continue;
-                }
-                if repaint.is_some() {
-                    // Clear the whole band, padding included, so nothing from the old row remains.
-                    target.fill_rect(
-                        0,
-                        self.request.text.padding + u32::from(y) * self.cell_height,
-                        self.request.canvas.width,
-                        self.cell_height,
-                        colors.background,
-                    );
                 }
                 let mut cell_iter = self
                     .cells
@@ -259,6 +261,7 @@ impl RasterRenderer {
         snapshot
             .set_dirty(Dirty::Clean)
             .map_err(vt_error("failed to clear libghostty-vt dirty state"))?;
+        target.set_writable_rows(None);
         self.previous = Some((colors.clone(), target.clone()));
 
         if cursor_visible
@@ -852,10 +855,8 @@ impl CellRenderer {
     }
 }
 
-/// Which rows to repaint when starting from the previous frame: each row libghostty-vt marks
-/// dirty, plus its neighbors, because glyphs and sprites may overhang into the rows above
-/// and below.
-fn rows_to_repaint(
+/// Which rows libghostty-vt marks as changed since the last frame.
+fn dirty_rows(
     rows: &mut RowIterator<'static>,
     snapshot: &Snapshot<'static, '_>,
 ) -> Result<Vec<bool>> {
@@ -869,9 +870,30 @@ fn rows_to_repaint(
                 .map_err(vt_error("failed to read libghostty-vt row dirty state"))?,
         );
     }
-    Ok((0..dirty.len())
-        .map(|row| dirty[row.saturating_sub(1)..(row + 2).min(dirty.len())].contains(&true))
-        .collect())
+    Ok(dirty)
+}
+
+/// The marked rows plus `reach` rows on each side of them.
+fn grow(rows: &[bool], reach: usize) -> Vec<bool> {
+    (0..rows.len())
+        .map(|row| {
+            rows[row.saturating_sub(reach)..(row + reach + 1).min(rows.len())].contains(&true)
+        })
+        .collect()
+}
+
+/// Which pixel rows belong to the marked grid rows.
+///
+/// The first and last grid rows include the padding above and below the grid, where their glyphs
+/// can overhang.
+fn pixel_rows(rows: &[bool], request: &CaptureRequest, cell_height: u32) -> Vec<bool> {
+    let last = rows.len().saturating_sub(1);
+    (0..request.canvas.height)
+        .map(|y| {
+            let row = y.saturating_sub(request.text.padding) / cell_height;
+            rows.get((row as usize).min(last)).copied().unwrap_or(false)
+        })
+        .collect()
 }
 
 fn vt_error(context: &'static str) -> impl Fn(libghostty_vt::Error) -> miette::Report {

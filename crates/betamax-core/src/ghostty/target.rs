@@ -33,6 +33,8 @@ pub(super) struct PixelTarget {
     height: u32,
     /// Tightly packed RGBA8 pixels.
     pixels: Vec<u8>,
+    /// When set, the pixel rows that drawing may change; the others keep their pixels.
+    writable_rows: Option<Vec<bool>>,
 }
 
 impl PixelTarget {
@@ -51,14 +53,18 @@ impl PixelTarget {
             width,
             height,
             pixels: vec![0; len],
+            writable_rows: None,
         })
     }
 
-    /// Fill the entire target with an opaque color.
+    /// Limit drawing to the pixel rows marked `true`, or lift the limit with `None`.
+    pub(super) fn set_writable_rows(&mut self, rows: Option<Vec<bool>>) {
+        self.writable_rows = rows;
+    }
+
+    /// Fill the entire target, or its writable rows, with an opaque color.
     pub(super) fn clear(&mut self, color: RgbColor) {
-        for pixel in self.pixels.as_chunks_mut::<BYTES_PER_PIXEL>().0 {
-            pixel.copy_from_slice(&[color.r, color.g, color.b, OPAQUE_ALPHA]);
-        }
+        self.fill_rect(0, 0, self.width, self.height, color);
     }
 
     /// Fill a rectangle after clipping it to the target bounds.
@@ -67,8 +73,12 @@ impl PixelTarget {
             return;
         };
         for yy in y0..y1 {
-            for xx in x0..x1 {
-                self.set_pixel(xx, yy, color.r, color.g, color.b, OPAQUE_ALPHA);
+            if !self.is_writable(yy) {
+                continue;
+            }
+            let (start, end) = (self.pixel_offset(x0, yy), self.pixel_offset(x1, yy));
+            for pixel in self.pixels[start..end].as_chunks_mut::<BYTES_PER_PIXEL>().0 {
+                *pixel = [color.r, color.g, color.b, OPAQUE_ALPHA];
             }
         }
     }
@@ -84,6 +94,9 @@ impl PixelTarget {
             return;
         };
         for yy in y0..y1 {
+            if !self.is_writable(yy) {
+                continue;
+            }
             for xx in x0..x1 {
                 self.blend_pixel(xx, yy, r, g, b, a);
             }
@@ -106,6 +119,9 @@ impl PixelTarget {
             return;
         };
         for yy in y0..y1 {
+            if !self.is_writable(yy) {
+                continue;
+            }
             for xx in x0..x1 {
                 let offset = (yy as i32 - y) as usize * width as usize + (xx as i32 - x) as usize;
                 let coverage = (u16::from(alpha[offset]) * u16::from(opacity) / 255) as u8;
@@ -130,6 +146,9 @@ impl PixelTarget {
             return;
         };
         for yy in y0..y1 {
+            if !self.is_writable(yy) {
+                continue;
+            }
             for xx in x0..x1 {
                 let offset =
                     4 * ((yy as i32 - y) as usize * width as usize + (xx as i32 - x) as usize);
@@ -213,6 +232,13 @@ impl PixelTarget {
             format: PixelFormat::Rgba8,
             pixels: self.pixels,
         }
+    }
+
+    /// Whether drawing may change this pixel row.
+    fn is_writable(&self, y: u32) -> bool {
+        self.writable_rows
+            .as_ref()
+            .is_none_or(|rows| rows.get(y as usize).copied().unwrap_or(true))
     }
 
     /// Return a clipped rectangle as `(x0, y0, x1, y1)`.

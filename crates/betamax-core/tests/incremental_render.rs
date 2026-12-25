@@ -8,8 +8,7 @@ use betamax_core::ghostty::{
 const COLUMNS: u16 = 40;
 const ROWS: u16 = 12;
 
-fn session() -> GhosttySession {
-    let text = TextSettings::default();
+fn session(text: TextSettings) -> GhosttySession {
     let canvas = PixelSize::new(
         u32::from(COLUMNS) * text.cell_width() + 2 * text.padding,
         u32::from(ROWS) * text.cell_height() + 2 * text.padding,
@@ -39,12 +38,36 @@ fn incremental_frames_match_full_renders() {
         b"\x1b]11;#fafafc\x1b\\\x1b[7;1H\x1b[48;2;250;250;252mnew background\x1b[0m",
         b"\x1b[?25l\x1b[8;8Hhidden cursor",
     ];
-    let mut incremental = session();
+    assert_incremental_matches_full(&TextSettings::default(), steps);
+}
+
+/// Changing one row clears the ink its neighbors' neighbors hang into the repainted band, and must
+/// not draw the band's own ink twice where it hangs out. Dense rows of tall glyphs, descenders, and
+/// underscores leave ink at every row edge, including in the padding above and below the grid.
+#[test]
+fn changing_one_row_keeps_ink_at_every_row_edge() {
+    let mut steps = vec![(1..=ROWS)
+        .map(|row| format!("\x1b[{row};1HgjpqyÅ|_{{}}É@/\\╱╲"))
+        .collect::<String>()];
+    steps.extend((1..=ROWS).map(|row| format!("\x1b[{row};1Hchanged ÅÉgjpqy_|")));
+    let steps: Vec<_> = steps.iter().map(String::as_bytes).collect();
+    let default = TextSettings::default();
+    assert_incremental_matches_full(&default, &steps);
+    // Glyphs taller than their rows reach past the next row.
+    let tight = TextSettings {
+        line_height: default.line_height / 2.0,
+        ..default
+    };
+    assert_incremental_matches_full(&tight, &steps);
+}
+
+fn assert_incremental_matches_full(text: &TextSettings, steps: &[&[u8]]) {
+    let mut incremental = session(text.clone());
     let mut so_far = Vec::new();
     for (index, step) in steps.iter().enumerate() {
         incremental.write_vt(step);
         so_far.extend_from_slice(step);
-        let mut full = session();
+        let mut full = session(text.clone());
         full.write_vt(&so_far);
         let (actual, expected) = (
             incremental.capture_frame().unwrap(),
