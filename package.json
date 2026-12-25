@@ -18,8 +18,7 @@
   "pnpm": {
     "overrides": {
       "esbuild": "0.28.2",
-      "yaml": "2.9.1",
-      "@emnapi/runtime": "1.11.3"
+      "yaml": "2.9.1"
     },
     "onlyBuiltDependencies": [
       "esbuild",
