@@ -26,7 +26,7 @@ fn main() -> Result<()> {
         .from_env_lossy();
     // libghostty-vt logs routine internals, such as page resizing, at INFO.
     let env_filter = if std::env::var_os(EnvFilter::DEFAULT_ENV).is_none() {
-        EnvFilter::new("info,libghostty_vt=warn")
+        EnvFilter::new("info,qwertty_term_vt=warn")
     } else {
         env_filter
     };

@@ -10,7 +10,7 @@ resolver = "2"
 [workspace.package]
 version = "0.5.0"
 edition = "2021"
-rust-version = "1.93"
+rust-version = "1.96"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/joshka/betamax"
 homepage = "https://www.joshka.net/betamax/"
@@ -36,7 +36,7 @@ interpolator = "0.5"
 indicatif = "0.18.4"
 indoc = "2"
 insta = { version = "1.49.0", features = ["json"] }
-libghostty-vt = { version = "0.2.1", features = ["tracing"] }
+libghostty-vt = { package = "qwertty-term-vt-compat", version = "=0.5.0-alpha.1", features = ["tracing"] }
 lz4_flex = { version = "0.14", default-features = false, features = ["alloc", "safe-encode", "safe-decode"] }
 miette = "7"
 nix = { version = "0.32", default-features = false, features = ["term"] }
@@ -68,8 +68,3 @@ opt-level = 3
 
 [profile.dev.package.betamax-core]
 opt-level = 3
-
-# libghostty-rs has not released its 1.1 API. This revision builds Ghostty vt-1.1.0.
-[patch.crates-io]
-libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "2ebb50de3415da4fe3c473f3a10951347a268c87" }
-libghostty-vt-sys = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "2ebb50de3415da4fe3c473f3a10951347a268c87" }
