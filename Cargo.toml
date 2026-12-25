@@ -40,7 +40,7 @@ libghostty-vt = { package = "qwertty-term-vt-compat", version = "=0.5.0-alpha.1"
 lz4_flex = { version = "0.14", default-features = false, features = ["alloc", "safe-encode", "safe-decode"] }
 miette = "7"
 nix = { version = "0.32", default-features = false, features = ["term"] }
-png = "0.18"
+png = "0.18.1"
 portable-pty = "0.9"
 qwertty-term-sprite = "0.4.0"
 regex = "1.12.2"

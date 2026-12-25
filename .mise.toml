@@ -59,7 +59,17 @@ run = "rumdl check ."
 run = "cargo outdated --workspace --root-deps-only"
 
 [tasks.minimal-versions]
-run = "cargo minimal-versions --direct --workspace check"
+description = "Check that the lowest direct dependency versions the manifests allow still build"
+# Start from Cargo.lock, because the release age rule in .cargo/config.toml exempts only locked versions.
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+lock=$(mktemp)
+cp Cargo.lock "$lock"
+trap 'cp "$lock" Cargo.lock; rm "$lock"' EXIT
+cargo +nightly update -Z direct-minimal-versions
+cargo check --workspace --locked
+'''
 
 [tasks.dependency-policy]
 run = "cargo deny check advisories licenses bans sources"

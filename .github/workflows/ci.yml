@@ -472,7 +472,7 @@ jobs:
             command: mise run feature-check
             allow-failure: false
           - name: minimal versions
-            tools: cargo-minimal-versions,cargo-hack
+            tools: ""
             command: mise run minimal-versions
             allow-failure: false
           - name: unused dependencies
@@ -508,6 +508,7 @@ jobs:
           cache-targets: true
 
       - name: Install cargo maintenance tools
+        if: ${{ matrix.tools != '' }}
         uses: taiki-e/install-action@v2.91.3
         with:
           tool: ${{ matrix.tools }}

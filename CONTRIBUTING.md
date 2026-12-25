@@ -92,7 +92,7 @@ mise run minimal-versions
 If those checks require missing Cargo subcommands, install them with Cargo:
 
 ```sh
-cargo install cargo-deny cargo-outdated cargo-minimal-versions cargo-hack --locked
+cargo install cargo-deny cargo-outdated cargo-hack --locked
 ```
 
 ## Tape behavior
