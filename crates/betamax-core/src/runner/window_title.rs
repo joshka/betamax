@@ -56,7 +56,7 @@ impl WindowTitle {
         bounds: PixelRect,
         text_settings: &TextSettings,
         theme: &TerminalTheme,
-        bar: libghostty_vt::style::RgbColor,
+        bar: libghostty_vt::color::Rgb,
         title: Option<&str>,
     ) -> Result<()> {
         let text = title.unwrap_or(&self.text);
@@ -89,7 +89,7 @@ impl WindowTitle {
         bounds: PixelRect,
         text_settings: &TextSettings,
         theme: &TerminalTheme,
-        bar: libghostty_vt::style::RgbColor,
+        bar: libghostty_vt::color::Rgb,
         title: &str,
     ) -> Result<Option<Frame>> {
         if bounds.height == 0 || bounds.width == 0 || title.is_empty() {
@@ -131,9 +131,9 @@ impl WindowTitle {
 /// If even the full theme foreground cannot reach that contrast, use black or white instead.
 /// This runs only while preparing the cached title; explicit colors bypass it entirely.
 fn automatic_title_color(
-    foreground: libghostty_vt::style::RgbColor,
-    bar: libghostty_vt::style::RgbColor,
-) -> libghostty_vt::style::RgbColor {
+    foreground: libghostty_vt::color::Rgb,
+    bar: libghostty_vt::color::Rgb,
+) -> libghostty_vt::color::Rgb {
     let bar_luminance = relative_luminance(bar);
     let contrast = |color| {
         let luminance = relative_luminance(color);

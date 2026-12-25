@@ -1,6 +1,6 @@
 //! Window chrome configuration, dimensions, button styling, and painting.
 
-use libghostty_vt::style::RgbColor;
+use libghostty_vt::color::Rgb as RgbColor;
 
 use super::border::Border;
 use super::canvas::{rgb, Canvas, PixelRect};

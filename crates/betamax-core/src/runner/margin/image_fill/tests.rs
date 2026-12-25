@@ -11,7 +11,7 @@ use crate::tape::Tape;
 const RED: Rgba<u8> = Rgba([255, 0, 0, 255]);
 const BLUE: Rgba<u8> = Rgba([0, 0, 255, 255]);
 const CLEAR: Rgba<u8> = Rgba([0, 0, 0, 0]);
-const THEME: libghostty_vt::style::RgbColor = rgb(1, 2, 3);
+const THEME: libghostty_vt::color::Rgb = rgb(1, 2, 3);
 
 /// A fresh scratch directory per test, so parallel tests never share files.
 fn scratch_dir() -> PathBuf {

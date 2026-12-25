@@ -12,13 +12,13 @@ pub(super) mod placeholder;
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::OnceLock;
 
 use image::imageops::{self, FilterType};
 use image::RgbaImage;
 use libghostty_vt::alloc::{Allocator, Bytes};
-use libghostty_vt::kitty::graphics::{
-    self, DecodePng, DecodedImage, Image, ImageFormat, Layer, PlacementIterator,
-};
+use libghostty_vt::kitty::graphics::{Image, ImageFormat, Layer, PlacementIterator};
+use libghostty_vt::sys::{DecodePng, DecodedImage, PNG_DECODER};
 use libghostty_vt::Terminal;
 
 use self::placeholder::PlaceholderCell;
@@ -33,11 +33,17 @@ pub(super) const STORAGE_LIMIT_BYTES: u64 = 320 * 1024 * 1024;
 
 /// Install the PNG decoder libghostty-vt uses for kitty `f=100` transmissions.
 ///
-/// The decoder is thread-local in libghostty-vt, so this must run on the thread that writes VT
-/// bytes into the terminal.
-pub(super) fn install_png_decoder() -> Result<()> {
-    graphics::set_png_decoder(Some(Box::new(ImagePngDecoder)))
-        .map_err(|error| miette::miette!("failed to install kitty PNG decoder: {error}").into())
+/// The decoder is process-global, and libghostty-vt accepts it only before its first call of any
+/// kind. The first session open installs it before creating its terminal; later opens reuse that
+/// outcome. If something else reached libghostty-vt first, PNG images are rejected and this logs
+/// why rather than failing the recording.
+pub(super) fn install_png_decoder() {
+    static INSTALLED: OnceLock<()> = OnceLock::new();
+    INSTALLED.get_or_init(|| {
+        if let Err(error) = PNG_DECODER.install(&ImagePngDecoder) {
+            tracing::warn!(%error, "kitty PNG images are unsupported: decoder install failed");
+        }
+    });
 }
 
 /// Decodes PNG payloads with the `image` crate into RGBA8.
@@ -45,7 +51,7 @@ struct ImagePngDecoder;
 
 impl DecodePng for ImagePngDecoder {
     fn decode_png<'alloc>(
-        &mut self,
+        &self,
         alloc: &'alloc Allocator<'_>,
         data: &[u8],
     ) -> Option<DecodedImage<'alloc>> {
@@ -53,7 +59,7 @@ impl DecodePng for ImagePngDecoder {
             .inspect_err(|error| tracing::debug!(%error, "kitty PNG decode failed"))
             .ok()?
             .to_rgba8();
-        let mut bytes = Bytes::new_with_alloc(alloc, decoded.as_raw().len()).ok()?;
+        let mut bytes = Bytes::new_zeroed_in(alloc, decoded.as_raw().len()).ok()?;
         bytes.copy_from_slice(decoded.as_raw());
         Some(DecodedImage {
             width: decoded.width(),
@@ -162,7 +168,7 @@ impl ImageCompositor {
     ///
     /// Images are not cells, so row dirty flags do not cover them; frames redraw in full once
     /// any image exists.
-    pub(super) fn in_use(terminal: &Terminal<'static, 'static>) -> Result<bool> {
+    pub(super) fn in_use(terminal: &Terminal<'_>) -> Result<bool> {
         let storage = terminal
             .kitty_graphics()
             .map_err(vt_error("failed to read kitty graphics storage"))?;
@@ -174,7 +180,7 @@ impl ImageCompositor {
 
     pub(super) fn prepare(
         &mut self,
-        terminal: &Terminal<'static, 'static>,
+        terminal: &Terminal<'_>,
         geometry: GridGeometry,
         placeholders: &[PlaceholderCell],
     ) -> Result<PlacementLayers> {
@@ -197,7 +203,7 @@ impl ImageCompositor {
             .update(&storage)
             .map_err(vt_error("failed to iterate kitty placements"))?;
         placements
-            .set_layer(Layer::All)
+            .set_layer(Layer::all())
             .map_err(vt_error("failed to set kitty placement layer"))?;
         while let Some(placement) = placements.next() {
             let image_id = placement
@@ -230,9 +236,12 @@ impl ImageCompositor {
             }
 
             let info = placement
-                .placement_render_info(&image, terminal)
+                .render_info(&image, terminal)
                 .map_err(vt_error("failed to read kitty placement geometry"))?;
-            if !info.viewport_visible || info.pixel_width == 0 || info.pixel_height == 0 {
+            let Some(viewport) = info.viewport else {
+                continue;
+            };
+            if info.pixel_size.width == 0 || info.pixel_size.height == 0 {
                 continue;
             }
             let x_offset = placement.x_offset().unwrap_or(0);
@@ -241,21 +250,21 @@ impl ImageCompositor {
                 image_id,
                 generation,
                 source: (
-                    info.source_x,
-                    info.source_y,
-                    info.source_width,
-                    info.source_height,
+                    info.source_rect.x,
+                    info.source_rect.y,
+                    info.source_rect.width,
+                    info.source_rect.height,
                 ),
-                width: info.pixel_width,
-                height: info.pixel_height,
+                width: info.pixel_size.width,
+                height: info.pixel_size.height,
             };
             self.ensure_scaled(&mut layers, key, &image)?;
             let direct = DirectPlacement {
                 x: i64::from(geometry.padding)
-                    + i64::from(info.viewport_col) * i64::from(geometry.cell_width)
+                    + i64::from(viewport.col) * i64::from(geometry.cell_width)
                     + i64::from(x_offset),
                 y: i64::from(geometry.padding)
-                    + i64::from(info.viewport_row) * i64::from(geometry.cell_height)
+                    + i64::from(viewport.row) * i64::from(geometry.cell_height)
                     + i64::from(y_offset),
                 key,
             };
@@ -478,6 +487,9 @@ fn image_rgba(image: &Image<'_>) -> Result<Option<RgbaImage>> {
     let data = image
         .data()
         .map_err(vt_error("failed to read kitty image data"))?;
+    let Some(data) = data else {
+        return Ok(None);
+    };
     let pixels = width as usize * height as usize;
     let rgba: Option<Vec<u8>> = match format {
         ImageFormat::Rgba => (data.len() >= pixels * 4).then(|| data[..pixels * 4].to_vec()),

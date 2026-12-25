@@ -111,11 +111,7 @@ impl Canvas {
     }
 
     /// Allocate a solid-color RGBA frame, checking for integer overflow.
-    pub(super) fn new(
-        width: u32,
-        height: u32,
-        color: libghostty_vt::style::RgbColor,
-    ) -> Result<Self> {
+    pub(super) fn new(width: u32, height: u32, color: libghostty_vt::color::Rgb) -> Result<Self> {
         let mut frame = Self {
             width,
             height,
@@ -126,7 +122,7 @@ impl Canvas {
     }
 
     /// Replace one in-bounds pixel with an opaque RGB color.
-    pub(super) fn set_pixel(&mut self, x: u32, y: u32, color: libghostty_vt::style::RgbColor) {
+    pub(super) fn set_pixel(&mut self, x: u32, y: u32, color: libghostty_vt::color::Rgb) {
         let offset = self.offset(x, y);
         self.pixels[offset..offset + BYTES_PER_PIXEL].copy_from_slice(&[
             color.r,
@@ -141,7 +137,7 @@ impl Canvas {
         &mut self,
         x: u32,
         y: u32,
-        color: libghostty_vt::style::RgbColor,
+        color: libghostty_vt::color::Rgb,
         alpha: u8,
     ) {
         let offset = self.offset(x, y);
@@ -154,7 +150,7 @@ impl Canvas {
     }
 
     /// Replace every pixel with one straight-alpha color.
-    pub(super) fn fill_alpha(&mut self, color: libghostty_vt::style::RgbColor, alpha: u8) {
+    pub(super) fn fill_alpha(&mut self, color: libghostty_vt::color::Rgb, alpha: u8) {
         for y in 0..self.height {
             for x in 0..self.width {
                 self.set_pixel_alpha(x, y, color, alpha);
@@ -185,7 +181,7 @@ impl Canvas {
         y: u32,
         width: u32,
         height: u32,
-        color: libghostty_vt::style::RgbColor,
+        color: libghostty_vt::color::Rgb,
     ) {
         let Some((x0, y0, x1, y1)) = self.clipped_rect(x as i32, y as i32, width, height) else {
             return;
@@ -212,7 +208,7 @@ impl Canvas {
         y: u32,
         width: u32,
         height: u32,
-        color: libghostty_vt::style::RgbColor,
+        color: libghostty_vt::color::Rgb,
         alpha: u8,
     ) {
         let Some((x0, y0, x1, y1)) = self.clipped_rect(x as i32, y as i32, width, height) else {
@@ -232,7 +228,7 @@ impl Canvas {
     pub(super) fn fill_rounded_rect_alpha(
         &mut self,
         rect: PixelRect,
-        color: libghostty_vt::style::RgbColor,
+        color: libghostty_vt::color::Rgb,
         alpha: u8,
         radius: u32,
     ) {
@@ -348,7 +344,7 @@ impl Canvas {
         cx: u32,
         cy: u32,
         radius: u32,
-        color: libghostty_vt::style::RgbColor,
+        color: libghostty_vt::color::Rgb,
     ) -> Result<()> {
         if radius == 0 {
             return Ok(());
@@ -469,7 +465,7 @@ impl Canvas {
         &mut self,
         x: u32,
         y: u32,
-        color: libghostty_vt::style::RgbColor,
+        color: libghostty_vt::color::Rgb,
         color_weight: f64,
         backdrop: &Canvas,
         backdrop_weight: f64,
@@ -596,8 +592,8 @@ const ALPHA_DENOMINATOR: u16 = 255;
 const ROUNDED_RECT_AA_SAMPLES: u32 = 4;
 
 /// Construct an RGB color.
-pub(super) const fn rgb(r: u8, g: u8, b: u8) -> libghostty_vt::style::RgbColor {
-    libghostty_vt::style::RgbColor { r, g, b }
+pub(super) const fn rgb(r: u8, g: u8, b: u8) -> libghostty_vt::color::Rgb {
+    libghostty_vt::color::Rgb { r, g, b }
 }
 
 /// Byte length of a tightly packed RGBA8 buffer, checking for integer overflow.

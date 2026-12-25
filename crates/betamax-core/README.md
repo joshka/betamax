@@ -40,9 +40,8 @@ For a snapshot test that drives a terminal program and checks its state with
 and the
 [compiled example](https://github.com/joshka/betamax/blob/main/crates/betamax-core/tests/insta_snapshot.rs).
 
-Betamax currently supports macOS and Linux. Windows is not supported because the upstream
-`libghostty-vt-sys` native build does not support Windows. MP4 and WebM output require `ffmpeg` on
-`PATH`.
+Betamax currently supports macOS and Linux. Windows is not supported because Betamax uses
+Unix terminal and file APIs. MP4 and WebM output require `ffmpeg` on `PATH`.
 
 See the [Betamax documentation site](https://www.joshka.net/betamax/) for command behavior,
 settings, defaults, testing workflows, and examples. See

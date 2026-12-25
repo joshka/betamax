@@ -70,7 +70,7 @@ impl SpriteRenderer {
 
 #[cfg(test)]
 mod tests {
-    use libghostty_vt::style::RgbColor;
+    use libghostty_vt::color::Rgb as RgbColor;
 
     use super::*;
 

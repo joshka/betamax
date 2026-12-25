@@ -1,8 +1,8 @@
 //! Tightly packed RGBA target used by the software terminal renderer.
 
 use cosmic_text::Color;
-use libghostty_vt::render::CursorVisualStyle;
-use libghostty_vt::style::RgbColor;
+use libghostty_vt::color::Rgb as RgbColor;
+use libghostty_vt::terminal::CursorStyle as CursorVisualStyle;
 
 use crate::media::{Frame, PixelFormat};
 use crate::{DiagnosticCode, Error, Result};

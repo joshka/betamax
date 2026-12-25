@@ -202,7 +202,7 @@ fn color_id(color: StyleColor) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use libghostty_vt::style::{PaletteIndex, RgbColor};
+    use libghostty_vt::color::{PaletteIndex, Rgb as RgbColor};
 
     use super::*;
 

@@ -3,7 +3,7 @@
 //! OKLCH separates perceived lightness, chroma, and hue, so a surface can be darkened or made more
 //! colorful while keeping the theme background's own hue.
 
-use libghostty_vt::style::RgbColor;
+use libghostty_vt::color::Rgb as RgbColor;
 
 use super::canvas::rgb;
 use crate::oklab;

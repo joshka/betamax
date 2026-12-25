@@ -19,7 +19,7 @@ pub(super) enum MarginFill {
 /// A straight-alpha fill color. `transparent` is fully clear black.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct FillColor {
-    pub(super) color: libghostty_vt::style::RgbColor,
+    pub(super) color: libghostty_vt::color::Rgb,
     pub(super) alpha: u8,
 }
 
@@ -29,7 +29,7 @@ impl FillColor {
         alpha: 0,
     };
 
-    pub(super) const fn opaque(color: libghostty_vt::style::RgbColor) -> Self {
+    pub(super) const fn opaque(color: libghostty_vt::color::Rgb) -> Self {
         Self {
             color,
             alpha: u8::MAX,
@@ -196,11 +196,11 @@ fn dither_color(start: FillColor, end: FillColor, fraction: f64, dither: f64) ->
 
 /// Blend one opaque stop pair in sRGB and apply the fixed ordered dither.
 fn dither_opaque(
-    start: libghostty_vt::style::RgbColor,
-    end: libghostty_vt::style::RgbColor,
+    start: libghostty_vt::color::Rgb,
+    end: libghostty_vt::color::Rgb,
     fraction: f64,
     dither: f64,
-) -> libghostty_vt::style::RgbColor {
+) -> libghostty_vt::color::Rgb {
     let interpolate = |a, b| {
         (f64::from(a) + (f64::from(b) - f64::from(a)) * fraction + dither)
             .round()
@@ -306,7 +306,7 @@ pub(super) fn margin_backdrop(
     width: u32,
     height: u32,
     value: Option<&str>,
-    fallback: libghostty_vt::style::RgbColor,
+    fallback: libghostty_vt::color::Rgb,
     tape_dir: Option<&Path>,
 ) -> Result<Canvas> {
     if let Some(image) = value.map(MarginImage::parse).transpose()?.flatten() {
@@ -360,7 +360,7 @@ fn parse_fill_color(value: &str) -> Option<FillColor> {
 ///
 /// Decoration colors are parsed leniently. Invalid values return `None` so callers can fall back
 /// to the active theme background rather than failing old tapes that used unsupported color text.
-pub(super) fn parse_hex_color(value: &str) -> Option<libghostty_vt::style::RgbColor> {
+pub(super) fn parse_hex_color(value: &str) -> Option<libghostty_vt::color::Rgb> {
     let value = value.trim().strip_prefix('#')?;
     if value.len() != 6 || !value.is_ascii() {
         return None;

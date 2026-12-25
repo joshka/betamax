@@ -87,7 +87,7 @@ impl Preset {
         }
         let bg = presentation.theme.background;
         let fg = presentation.theme.foreground;
-        let brightness = |color: libghostty_vt::style::RgbColor| {
+        let brightness = |color: libghostty_vt::color::Rgb| {
             u32::from(color.r) * 2126 + u32::from(color.g) * 7152 + u32::from(color.b) * 722
         };
         let dark = brightness(bg) < brightness(fg);
@@ -119,7 +119,7 @@ impl Preset {
 /// A backdrop gradient in the background's own hue, darker than the window so the window stands
 /// out. Both stops add a little chroma, capped so warm light themes stay subtle; neutral
 /// backgrounds stay neutral.
-fn framed_gradient(bg: libghostty_vt::style::RgbColor, dark: bool) -> String {
+fn framed_gradient(bg: libghostty_vt::color::Rgb, dark: bool) -> String {
     let base = Oklch::from_rgb(bg);
     let bottom_lightness = if dark {
         base.lightness * 0.70

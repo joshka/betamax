@@ -78,7 +78,7 @@ impl CaptionRenderer {
         caption: &str,
         layout: CaptionLayout,
         text_settings: &TextSettings,
-        color: libghostty_vt::style::RgbColor,
+        color: libghostty_vt::color::Rgb,
     ) {
         self.draw_line(
             target,
@@ -101,7 +101,7 @@ impl CaptionRenderer {
         caption: &str,
         mut layout: CaptionLayout,
         text_settings: &TextSettings,
-        color: libghostty_vt::style::RgbColor,
+        color: libghostty_vt::color::Rgb,
         style: LineStyle<'_>,
     ) {
         let family = fonts::resolve_family(&self.font_system, text_settings.font_family.as_deref());

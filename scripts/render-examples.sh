@@ -5,8 +5,7 @@ set -euo pipefail
 # target/betamax-examples. The tracked examples/output paths match the tape files, while
 # target/betamax-examples gives README asset upload a stable generated-artifact directory.
 #
-# Prefer `mise run render-examples` so Cargo uses the repository toolchain, including the Zig
-# 0.15.2 version required by libghostty-vt-sys.
+# Prefer `mise run render-examples` so Cargo uses the repository toolchain.
 cd "$(dirname "$0")/.."
 
 mkdir -p examples/output

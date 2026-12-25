@@ -1,8 +1,7 @@
 name: CI
 
 # CI calls mise tasks instead of spelling out long command lines in YAML. That keeps local and CI
-# behavior aligned, and it ensures Cargo sees the Zig 0.15.2 version required by
-# libghostty-vt-sys.
+# behavior aligned.
 on:
   pull_request:
   push:
@@ -15,8 +14,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # Cached native artifacts must run on every runner of the target architecture.
-  LIBGHOSTTY_VT_SYS_CPU: baseline
 
 permissions: {}
 
@@ -61,7 +58,7 @@ jobs:
         with:
           prefix-key: v2-rust-baseline
           key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mise.toml') }}
-          env-vars: CARGO CC CFLAGS CXX CMAKE RUST LIBGHOSTTY
+          env-vars: CARGO CC CFLAGS CXX CMAKE RUST
           cache-targets: true
 
       - name: Test renderer PR comments
@@ -128,7 +125,7 @@ jobs:
         with:
           prefix-key: v2-rust-baseline
           key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mise.toml') }}
-          env-vars: CARGO CC CFLAGS CXX CMAKE RUST LIBGHOSTTY
+          env-vars: CARGO CC CFLAGS CXX CMAKE RUST
           cache-targets: true
 
       - name: Test renderer gallery reporting
@@ -327,7 +324,7 @@ jobs:
         with:
           prefix-key: v2-rust-baseline
           key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mise.toml') }}
-          env-vars: CARGO CC CFLAGS CXX CMAKE RUST LIBGHOSTTY
+          env-vars: CARGO CC CFLAGS CXX CMAKE RUST
           cache-targets: true
 
       - name: Package crates
@@ -475,7 +472,7 @@ jobs:
             command: mise run feature-check
             allow-failure: false
           - name: minimal versions
-            tools: cargo-minimal-versions,cargo-hack
+            tools: ""
             command: mise run minimal-versions
             allow-failure: false
           - name: unused dependencies
@@ -507,10 +504,11 @@ jobs:
         with:
           prefix-key: v2-rust-baseline
           key: ${{ matrix.name }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mise.toml') }}
-          env-vars: CARGO CC CFLAGS CXX CMAKE RUST LIBGHOSTTY
+          env-vars: CARGO CC CFLAGS CXX CMAKE RUST
           cache-targets: true
 
       - name: Install cargo maintenance tools
+        if: ${{ matrix.tools != '' }}
         uses: taiki-e/install-action@v2.91.3
         with:
           tool: ${{ matrix.tools }}

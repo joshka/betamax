@@ -159,8 +159,8 @@ dependencies = [
  "indicatif",
  "insta",
  "interpolator",
- "libghostty-vt",
  "miette",
+ "qwertty-term-vt-compat",
  "serde_json",
  "shell-words",
  "supports-hyperlinks",
@@ -183,13 +183,13 @@ dependencies = [
  "image-webp",
  "indoc",
  "insta",
- "libghostty-vt",
  "lz4_flex",
  "miette",
  "nix 0.32.0",
  "png 0.18.1",
  "portable-pty",
  "qwertty-term-sprite",
+ "qwertty-term-vt-compat",
  "regex",
  "serde",
  "serde_json",
@@ -878,24 +878,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
 
 [[package]]
-name = "libghostty-vt"
-version = "0.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16c7287a8dc35c3436224b39358af81ab9ea54bafa0f7ea2e068bd2a47bdcb2d"
-dependencies = [
- "bitflags 2.11.1",
- "int-enum",
- "libghostty-vt-sys",
- "tracing",
-]
-
-[[package]]
-name = "libghostty-vt-sys"
-version = "0.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df233d9b287cded4bbebba3463c6df7a8bdb516c0341ed984e870ef5594c2e6f"
-
-[[package]]
 name = "libm"
 version = "0.2.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1250,12 +1232,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "qwertty-term-input"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b201e1c402be0ea0d27655234d353846527bae8d9cf742c917147faa32e4943"
+
+[[package]]
 name = "qwertty-term-sprite"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "349c3f631a4c616066601fe36f95c3158330b72ae3556d9543bce0c51de809e6"
 dependencies = [
  "tiny-skia 0.11.4",
+]
+
+[[package]]
+name = "qwertty-term-vt"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1a8b11bd6b2fc9af5f67c769a8a1e43ca64f68d6839145476e9a7802ff607eed"
+dependencies = [
+ "base64",
+ "flate2",
+ "getrandom",
+ "libc",
+ "png 0.18.1",
+ "qwertty-term-input",
+]
+
+[[package]]
+name = "qwertty-term-vt-compat"
+version = "0.5.0-alpha.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d5a3e359e569a54a82487178c49074ada23fe31dc5544394346e6d17c04386f"
+dependencies = [
+ "bitflags 2.11.1",
+ "int-enum",
+ "qwertty-term-input",
+ "qwertty-term-vt",
+ "tracing",
 ]
 
 [[package]]

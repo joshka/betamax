@@ -11,20 +11,12 @@ mise run check
 
 ## Toolchain requirements
 
-Betamax is a Rust workspace, but the terminal engine depends on Ghostty's native VT library through
-two Rust crates:
+Betamax builds with Rust alone. Its terminal engine is [qwertty-term][qwertty-term], a Rust port of
+Ghostty's VT library. `betamax-core` uses it through `qwertty-term-vt-compat`, which has the same API
+as the `libghostty-vt` crate and is imported under that name.
 
-- `libghostty-vt` is the safe Rust wrapper that `betamax-core` uses directly.
-- `libghostty-vt-sys` is the low-level FFI crate. Its default build fetches a pinned Ghostty source
-  commit and runs Zig to build `libghostty-vt`.
-
-The CLI crate does not depend on `libghostty-vt-sys` directly. Older Betamax releases needed that
-direct dependency only so the CLI build script could add an rpath for the dynamically linked native
-library. `libghostty-vt-sys` now links the native VT library statically by default, so the normal
-dependency chain is `betamax` -> `betamax-core` -> `libghostty-vt` -> `libghostty-vt-sys`.
-
-The repository pins Zig 0.15.2 in [.mise.toml](../.mise.toml), so run development, packaging, and
-source-install commands through mise:
+Run development and packaging commands through mise, which also installs the Markdown and docs site
+tools:
 
 ```sh
 mise install
@@ -32,17 +24,7 @@ mise run test
 mise run build-release -- aarch64-apple-darwin
 ```
 
-mise is not the only possible way to provide that Zig version. [Nix][nix], a manually managed
-[Zig][zig] 0.15.2, or another reproducible toolchain wrapper can also work if Cargo finds Zig
-0.15.2 when `libghostty-vt-sys` builds. Upstream Ghostty now supports Zig 0.16, but the published
-Rust bindings still pin the older source. Betamax must wait for a `libghostty-rs` release containing
-the update before changing its Zig pin.
-
-## Build troubleshooting
-
-The docs site's [Development page][site-development] covers building from source, including
-[Cargo finding the wrong Zig][site-wrong-zig] and [building on macOS Tahoe][site-tahoe] with an
-older SDK through `mise.local.toml.example` and `tools/macos-sdk/xcrun`.
+The docs site's [Development page][site-development] covers building from source.
 
 ## Formatting
 
@@ -122,8 +104,7 @@ mise run install-smoke
 version to already be available from crates.io, because Cargo rewrites the workspace path
 dependency into a registry dependency when packaging the CLI crate.
 
-Run source installs through `mise` so Cargo finds the Zig version pinned in
-[.mise.toml](../.mise.toml):
+Install the CLI from the checkout with:
 
 ```sh
 mise run install-local
@@ -163,12 +144,13 @@ GitHub Release assets named `betamax-<version>-<target>.tgz` on release tags nam
 model. Those archive names must stay aligned with
 [`release-plz.yml`](../.github/workflows/release-plz.yml).
 
-`libghostty-vt-sys` links the native VT library statically by default. The cargo-binstall archive
-therefore only needs the `betamax` executable and does not need a companion shared library payload.
+The terminal engine is compiled into the binary. The cargo-binstall archive therefore only needs
+the `betamax` executable and does not need a companion shared library payload.
 
 Linux archives need glibc 2.34 or newer: Ubuntu 22.04+, Debian 12+, RHEL 9+ and Amazon Linux 2023.
 The release jobs run on current Ubuntu runners but link with [cargo-zigbuild][cargo-zigbuild]
-against glibc 2.34 stubs, so the floor does not follow the runner image.
+against glibc 2.34 stubs, so the floor does not follow the runner image. cargo-zigbuild uses
+[Zig][zig] as the linker, so those jobs install it; nothing else needs Zig.
 [`scripts/check-glibc-floor.sh`](../scripts/check-glibc-floor.sh) fails the release job if the
 binary references a newer glibc symbol version.
 
@@ -225,8 +207,7 @@ Configure a trusted publisher for each published crate:
 - environment: `release`
 
 `release-plz-release` publishes crate versions that exist on `main` but
-are not yet on crates.io, then creates GitHub releases and tags. It installs the repo's mise tools
-because package verification builds `libghostty-vt-sys`, which requires Zig 0.15.2.
+are not yet on crates.io, then creates GitHub releases and tags.
 `release-plz-pr` opens or updates the release PR that prepares the next version and changelog
 entry. It checks out current `main` after acquiring its serialized job slot, so queued pushes do
 not regenerate the PR from an older workflow revision. Configure `RELEASE_PLZ_TOKEN` with a
@@ -244,7 +225,7 @@ current `main`; a stale release must wait for release-plz's next refresh. After 
 PR, the duplicate push-triggered CI and CodeQL jobs are skipped to leave runners available for
 publishing. Ordinary merges, pull requests, and scheduled CodeQL scans retain their checks.
 
-CI caches dependency build artifacts with an explicit baseline Ghostty CPU model. Cache keys
+CI caches dependency build artifacts. Cache keys
 include runner platform, architecture, Rust toolchains, Cargo manifests/lockfile, mise tooling, and
 native-build environment settings. Release builds use separate target-specific keys. The fresh
 installation smoke test still installs into an empty prefix, but reuses Cargo's dependency cache
@@ -263,9 +244,8 @@ names or flags also needs a formula change.
 
 ## Platform and tooling notes
 
-`libghostty-vt-sys` is a native dependency and currently determines Betamax's platform support.
-Betamax supports macOS and Linux. Windows is not supported because the upstream `libghostty-vt`
-build does not support Windows.
+Betamax supports macOS and Linux. Windows is not supported because `betamax-core` uses Unix terminal
+and file APIs.
 
 Betamax writes GIF, PNG, screenshots, and state JSON in process. MP4 and WebM require
 [ffmpeg][ffmpeg] on `PATH`. Video output fails at runtime if ffmpeg is missing.
@@ -286,8 +266,8 @@ limits, refreshing the hero recording, and uploading example media.
 [ffmpeg]: https://ffmpeg.org/
 [homebrew-tap]: https://github.com/joshka/homebrew-tap
 [mise]: https://mise.jdx.dev/
-[nix]: https://nixos.org/
 [pnpm]: https://pnpm.io/
+[qwertty-term]: https://github.com/joshka/qwertty-term
 [release-plz]: https://release-plz.dev/
 [release-plz-outputs]: https://release-plz.dev/docs/github/output
 [release-plz-token]: https://release-plz.dev/docs/github/token#how-to-trigger-further-workflow-runs
@@ -297,5 +277,3 @@ limits, refreshing the hero recording, and uploading example media.
 [typescript]: https://www.typescriptlang.org/
 [zig]: https://ziglang.org/
 [site-development]: https://www.joshka.net/betamax/reference/development/
-[site-tahoe]: https://www.joshka.net/betamax/reference/development/#building-on-macos-tahoe
-[site-wrong-zig]: https://www.joshka.net/betamax/reference/development/#cargo-finds-zig-016

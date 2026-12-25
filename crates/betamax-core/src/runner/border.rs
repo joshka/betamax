@@ -11,7 +11,7 @@ pub(super) struct Border {
     /// Inset width in integer pixels; zero disables the outline.
     pub(super) width: u32,
     /// Explicit color override; None derives neutral contrast from the final theme background.
-    pub(super) color: Option<libghostty_vt::style::RgbColor>,
+    pub(super) color: Option<libghostty_vt::color::Rgb>,
     /// Strength independent of rounded-edge coverage, clamped to 0–1.
     pub(super) opacity: f64,
 }
@@ -76,7 +76,7 @@ impl Border {
         output: &mut Canvas,
         outline: &WindowOutline,
         backdrop: &Canvas,
-        background: libghostty_vt::style::RgbColor,
+        background: libghostty_vt::color::Rgb,
     ) {
         let color = self
             .color
@@ -97,9 +97,7 @@ impl Border {
 }
 
 /// Choose neutral contrast using linear-sRGB relative luminance and the WCAG contrast crossover.
-fn contrasting_border_color(
-    color: libghostty_vt::style::RgbColor,
-) -> libghostty_vt::style::RgbColor {
+fn contrasting_border_color(color: libghostty_vt::color::Rgb) -> libghostty_vt::color::Rgb {
     let linear = |channel: u8| {
         let value = f64::from(channel) / 255.0;
         if value <= 0.04045 {

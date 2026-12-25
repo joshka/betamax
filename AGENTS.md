@@ -21,15 +21,7 @@ Install repository tools with:
 mise install
 ```
 
-Use [mise](https://mise.jdx.dev/) tasks for repository commands. This is not only convenience:
-Betamax builds the published `libghostty-vt-sys` native dependency, whose pinned Ghostty revision
-requires Zig 0.15.2. Upstream Ghostty supports Zig 0.16; adoption awaits a `libghostty-rs` release.
-The repository pins Zig 0.15.2 in `.mise.toml`; a shell that finds newer
-Zig releases such as 0.16 can fail during native dependency builds. Other reproducible toolchain
-approaches such as [Nix](https://nixos.org/) may work, but mise is the documented path in this
-checkout.
-
-Use mise for local and CI-aligned tasks:
+Use [mise](https://mise.jdx.dev/) tasks for repository commands, so local runs match CI:
 
 ```sh
 mise run check          # formatting, tests, docs, markdown lint, tape validation

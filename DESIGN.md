@@ -465,7 +465,7 @@ Recommended structure:
 2. Numbered workflow sections: Install, Repository Software, Create A Tape, Validate Tapes, List
    Themes, Repository Examples.
 3. For each step, put prose on the left and the command block on the right.
-4. Use notes for ffmpeg, Zig/mise, and validation behavior only where needed.
+4. Use notes for ffmpeg, mise, and validation behavior only where needed.
 5. Do not include a right TOC unless the page becomes substantially longer.
 
 ### Tape Files

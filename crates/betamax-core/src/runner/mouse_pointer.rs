@@ -9,7 +9,7 @@ mod draw;
 use std::time::Duration;
 
 pub(super) use draw::draw_pointer;
-use libghostty_vt::style::RgbColor;
+use libghostty_vt::color::Rgb as RgbColor;
 
 use super::canvas::rgb;
 use super::margin::parse_hex_color;

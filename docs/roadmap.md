@@ -33,8 +33,7 @@ raster rendering, terminal-state compaction, frame decoration, and GIF encoding.
 
 ## libghostty 1.0
 
-Betamax uses `libghostty-vt` 0.2, which builds a Ghostty revision from before libghostty 1.0. When
-the Rust bindings publish a release based on 1.0 (it needs Zig 0.17), move to it and adopt:
+Betamax's terminal engine now has the libghostty 1.0 API. Adopt:
 
 - **Exact synchronized-update boundaries** (`on_render_hold`). Betamax checks mode 2026 after each
   PTY read, so when one read ends an update and starts the next, the frame in between is never

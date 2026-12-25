@@ -3,13 +3,16 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use libghostty_vt::style::PaletteIndex;
-use libghostty_vt::terminal::{
-    ColorScheme, ConformanceLevel, DeviceAttributeFeature, DeviceAttributes, DeviceType, Mode,
-    PrimaryDeviceAttributes, ScrollViewport, SecondaryDeviceAttributes, SizeReportSize,
-    TertiaryDeviceAttributes,
+use libghostty_vt::color::PaletteIndex;
+use libghostty_vt::effect::{
+    ConformanceLevel, DeviceAttributeFeature, DeviceAttributes, DeviceType, OnColorScheme,
+    OnDeviceAttributes, OnPtyWrite, OnSize, OnTitleChanged, PrimaryDeviceAttributes,
+    SecondaryDeviceAttributes, TertiaryDeviceAttributes,
 };
-use libghostty_vt::{Terminal, TerminalOptions};
+use libghostty_vt::mode::Mode;
+use libghostty_vt::report::{ColorScheme, SizeReportSize};
+use libghostty_vt::terminal::ScrollViewport;
+use libghostty_vt::Terminal;
 
 use super::color::relative_luminance;
 use super::graphics;
@@ -133,7 +136,7 @@ impl FrameCapture for GhosttyFrameCapture {
 /// over feeding terminal bytes.
 pub struct GhosttySession {
     /// libghostty-vt terminal model receiving PTY bytes.
-    terminal: Terminal<'static, 'static>,
+    terminal: Terminal<'static>,
     pending_pty_reply: Rc<Cell<Vec<u8>>>,
     /// Software renderer and reusable render iterators.
     renderer: Rc<RefCell<RasterRenderer>>,
@@ -176,12 +179,13 @@ impl GhosttySession {
         let _enter = span.enter();
 
         tracing::debug!("creating libghostty-vt terminal");
-        let mut terminal = Terminal::new(TerminalOptions {
-            cols: request.grid.columns.max(1),
-            rows: request.grid.rows.max(1),
-            max_scrollback: MAX_SCROLLBACK_ROWS,
-        })
-        .map_err(vt_error("failed to create libghostty-vt terminal"))?;
+        // Process-global hooks must be installed before the first libghostty-vt call.
+        graphics::install_png_decoder();
+        let mut terminal = Terminal::new(request.grid.columns.max(1), request.grid.rows.max(1))
+            .map_err(vt_error("failed to create libghostty-vt terminal"))?;
+        terminal
+            .set_scrollback_max_lines(Some(MAX_SCROLLBACK_ROWS))
+            .map_err(vt_error("failed to set libghostty-vt scrollback limit"))?;
         tracing::trace!("created libghostty-vt terminal");
         tracing::debug!("sizing libghostty-vt terminal");
         terminal
@@ -195,45 +199,47 @@ impl GhosttySession {
         tracing::trace!("sized libghostty-vt terminal");
 
         let pending_pty_reply = Rc::new(Cell::new(Vec::new()));
-        let reply_for_callback = Rc::clone(&pending_pty_reply);
-        tracing::debug!("installing libghostty-vt write_pty callback");
         terminal
-            .on_pty_write(move |_terminal, bytes| {
-                tracing::trace!(
-                    bytes = bytes.len(),
-                    sample = %ByteSample(bytes),
-                    "received libghostty-vt pty reply",
-                );
-                let mut buf = reply_for_callback.take();
-                buf.extend_from_slice(bytes);
-                reply_for_callback.set(buf);
-            })
-            .map_err(vt_error(
-                "failed to install libghostty-vt write_pty callback",
-            ))?;
-        tracing::trace!("installed libghostty-vt write_pty callback");
-        install_capability_replies(&mut terminal, cell_width, cell_height)?;
+            .set_kitty_image_storage_limit(Some(graphics::STORAGE_LIMIT_BYTES))
+            .map_err(vt_error("failed to enable kitty graphics"))?;
         install_theme_colors(&mut terminal, &request.theme)?;
+        let color_scheme = color_scheme(&request.theme);
+        let grid = TerminalGrid::new(request.grid.columns.max(1), request.grid.rows.max(1));
+        let initial = (grid, request.canvas);
+        let renderer = Rc::new(RefCell::new(RasterRenderer::new(
+            request,
+            cell_width,
+            cell_height,
+        )));
+        let title_capture = Rc::<TitleCapture>::default();
+        tracing::debug!("installing libghostty-vt callbacks");
+        terminal
+            .register_effects(SessionEffects {
+                pending_pty_reply: Rc::clone(&pending_pty_reply),
+                cell_size: (cell_width, cell_height),
+                color_scheme,
+                renderer: Rc::clone(&renderer),
+                title_capture: Rc::clone(&title_capture),
+            })
+            .and_then(|effects| {
+                effects
+                    .with_on_pty_write()?
+                    .with_on_size()?
+                    .with_on_device_attributes()?
+                    .with_on_color_scheme()?
+                    .with_on_title_changed()?;
+                Ok(())
+            })
+            .map_err(vt_error("failed to install libghostty-vt callbacks"))?;
+        tracing::trace!("installed libghostty-vt callbacks");
 
-        let initial = (
-            TerminalGrid::new(request.grid.columns.max(1), request.grid.rows.max(1)),
-            request.canvas,
-        );
         Ok(Self {
             terminal,
             initial,
             pending_pty_reply,
-            mouse: MouseInput::new(
-                TerminalGrid::new(request.grid.columns.max(1), request.grid.rows.max(1)),
-                cell_width,
-                cell_height,
-            )?,
-            renderer: Rc::new(RefCell::new(RasterRenderer::new(
-                request,
-                cell_width,
-                cell_height,
-            ))),
-            title_capture: Rc::default(),
+            mouse: MouseInput::new(grid, cell_width, cell_height)?,
+            renderer,
+            title_capture,
             cell_size: (cell_width, cell_height),
             inline_images: InlineImages::new(Extent {
                 width: cell_width,
@@ -256,8 +262,8 @@ impl TerminalSession for GhosttySession {
     }
 
     fn enable_title_capture(&mut self) -> Result<()> {
-        self.title_capture
-            .install(&mut self.terminal, Rc::clone(&self.renderer))
+        self.title_capture.enable();
+        Ok(())
     }
 
     fn set_title_capture_cursor(&mut self, cursor: Option<bool>) {
@@ -282,7 +288,7 @@ impl TerminalSession for GhosttySession {
         Ok(frame)
     }
 
-    fn frame_background(&self) -> Option<libghostty_vt::style::RgbColor> {
+    fn frame_background(&self) -> Option<libghostty_vt::color::Rgb> {
         self.renderer.borrow().background()
     }
 
@@ -303,7 +309,7 @@ impl TerminalSession for GhosttySession {
         self.terminal
             .resize(grid.columns, grid.rows, self.cell_size.0, self.cell_size.1)
             .map_err(vt_error("failed to resize libghostty-vt terminal"))?;
-        self.mouse.resize(grid);
+        self.mouse.resize(grid)?;
         self.renderer.borrow_mut().set_canvas(self.canvas_for(grid));
         Ok(())
     }
@@ -313,12 +319,16 @@ impl TerminalSession for GhosttySession {
     }
 
     fn scroll_viewport(&mut self, rows: isize) -> Result<()> {
-        self.terminal.scroll_viewport(ScrollViewport::Delta(rows));
+        self.terminal
+            .scroll_viewport(ScrollViewport::Delta(rows))
+            .map_err(vt_error("failed to scroll libghostty-vt viewport"))?;
         Ok(())
     }
 
     fn scroll_viewport_to_bottom(&mut self) {
-        self.terminal.scroll_viewport(ScrollViewport::Bottom);
+        if let Err(error) = self.terminal.scroll_viewport(ScrollViewport::Bottom) {
+            tracing::debug!(%error, "failed to scroll libghostty-vt viewport to bottom");
+        }
     }
 
     fn screen_text(&mut self) -> Result<String> {
@@ -453,59 +463,77 @@ const PRIMARY_DEVICE_ATTRIBUTES: PrimaryDeviceAttributes = PrimaryDeviceAttribut
     ],
 );
 
-/// Answer the capability queries image-capable programs send before choosing a protocol.
+/// Everything a session does when libghostty-vt reports or asks for something.
 ///
 /// Kitty graphics queries (`a=q`) are answered by libghostty-vt once image storage is enabled.
 /// This adds the XTWINOPS size reports (`CSI 14 t`, `CSI 16 t`, `CSI 18 t`), which need the cell
-/// pixel size only Betamax knows, and the device attributes above.
-fn install_capability_replies(
-    terminal: &mut Terminal<'static, 'static>,
-    cell_width: u32,
-    cell_height: u32,
-) -> Result<()> {
-    graphics::install_png_decoder()?;
-    terminal
-        .set_kitty_image_storage_limit(graphics::STORAGE_LIMIT_BYTES)
-        .map_err(vt_error("failed to enable kitty graphics"))?;
-    terminal
-        .on_size(move |terminal| {
-            Some(SizeReportSize {
-                rows: terminal.rows().ok()?,
-                columns: terminal.cols().ok()?,
-                cell_width,
-                cell_height,
-            })
+/// pixel size only Betamax knows, the device attributes above, and the theme's colour scheme.
+struct SessionEffects {
+    pending_pty_reply: Rc<Cell<Vec<u8>>>,
+    cell_size: (u32, u32),
+    color_scheme: ColorScheme,
+    renderer: Rc<RefCell<RasterRenderer>>,
+    title_capture: Rc<TitleCapture>,
+}
+
+impl OnPtyWrite for SessionEffects {
+    fn on_pty_write<'t>(&mut self, _terminal: &'t Terminal<'_>, bytes: &'t [u8]) {
+        tracing::trace!(
+            bytes = bytes.len(),
+            sample = %ByteSample(bytes),
+            "received libghostty-vt pty reply",
+        );
+        let mut buf = self.pending_pty_reply.take();
+        buf.extend_from_slice(bytes);
+        self.pending_pty_reply.set(buf);
+    }
+}
+
+impl OnSize for SessionEffects {
+    fn on_size(&mut self, terminal: &Terminal<'_>) -> Option<SizeReportSize> {
+        Some(SizeReportSize {
+            rows: terminal.rows().ok()?,
+            columns: terminal.cols().ok()?,
+            cell_width: self.cell_size.0,
+            cell_height: self.cell_size.1,
         })
-        .map_err(vt_error("failed to install libghostty-vt size callback"))?;
-    terminal
-        .on_device_attributes(|_terminal| {
-            Some(DeviceAttributes {
-                primary: PRIMARY_DEVICE_ATTRIBUTES,
-                secondary: SecondaryDeviceAttributes {
-                    device_type: DeviceType::VT220,
-                    firmware_version: 0,
-                    rom_cartridge: 0,
-                },
-                tertiary: TertiaryDeviceAttributes { unit_id: 0 },
-            })
+    }
+}
+
+impl OnDeviceAttributes for SessionEffects {
+    fn on_device_attributes(&mut self, _terminal: &Terminal<'_>) -> Option<DeviceAttributes> {
+        Some(DeviceAttributes {
+            primary: PRIMARY_DEVICE_ATTRIBUTES,
+            secondary: SecondaryDeviceAttributes {
+                device_type: DeviceType::VT220,
+                firmware_version: 0,
+                rom_cartridge: 0,
+            },
+            tertiary: TertiaryDeviceAttributes { unit_id: 0 },
         })
-        .map_err(vt_error(
-            "failed to install libghostty-vt device attributes callback",
-        ))?;
-    Ok(())
+    }
+}
+
+impl OnColorScheme for SessionEffects {
+    fn on_color_scheme(&mut self, _terminal: &Terminal<'_>) -> Option<ColorScheme> {
+        Some(self.color_scheme)
+    }
+}
+
+impl OnTitleChanged for SessionEffects {
+    fn on_title_changed(&mut self, terminal: &Terminal<'_>) {
+        self.title_capture.changed(terminal, &self.renderer);
+    }
 }
 
 /// Give libghostty-vt the theme's colours so frames use them and it answers OSC 4, 10, 11, and 12
-/// queries, and the light/dark query (`CSI ? 996 n`).
+/// queries.
 ///
 /// These are defaults: a program can override each one, and resetting it restores the theme's.
 ///
 /// Programs such as jOtter query the foreground and background to match their output to the
 /// terminal; without defaults set, libghostty-vt has nothing to report and stays silent.
-fn install_theme_colors(
-    terminal: &mut Terminal<'static, 'static>,
-    theme: &TerminalTheme,
-) -> Result<()> {
+fn install_theme_colors(terminal: &mut Terminal<'_>, theme: &TerminalTheme) -> Result<()> {
     let mut palette = terminal
         .default_color_palette()
         .map_err(vt_error("failed to read libghostty-vt palette"))?;
@@ -518,12 +546,6 @@ fn install_theme_colors(
         .and_then(|terminal| terminal.set_default_cursor_color(Some(theme.cursor)))
         .and_then(|terminal| terminal.set_default_color_palette(Some(palette)))
         .map_err(vt_error("failed to set libghostty-vt theme colors"))?;
-    let scheme = color_scheme(theme);
-    terminal
-        .on_color_scheme(move |_terminal| Some(scheme))
-        .map_err(vt_error(
-            "failed to install libghostty-vt color scheme callback",
-        ))?;
     Ok(())
 }
 

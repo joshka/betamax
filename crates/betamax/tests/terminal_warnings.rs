@@ -36,7 +36,7 @@ Wait+Screen "done-ok"
 #[test]
 fn unsupported_mode_is_logged_only_on_request() {
     assert_eq!(stderr("mode", r"\033[?1034h", None), "");
-    let logged = stderr("mode-logged", r"\033[?1034h", Some("libghostty_vt=info"));
+    let logged = stderr("mode-logged", r"\033[?1034h", Some("qwertty_term_vt=info"));
     assert!(logged.contains("unimplemented mode: 1034"), "{logged}");
 }
 
