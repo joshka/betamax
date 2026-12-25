@@ -26,7 +26,7 @@ fn session() -> GhosttySession {
 
 /// Each step is rendered incrementally by one session and from scratch by a fresh session that
 /// replays everything so far. Steps cover sprites that overhang neighboring rows, styled and
-/// wide text, erasing, scrolling, cursor moves, and palette changes.
+/// wide text, erasing, scrolling, cursor moves, and color changes.
 #[test]
 fn incremental_frames_match_full_renders() {
     let steps: &[&[u8]] = &[
@@ -36,6 +36,7 @@ fn incremental_frames_match_full_renders() {
         "\x1b[4;2H\x1b[2m╲╱\x1b[0m".as_bytes(),
         b"\x1b[12;1H\r\nscrolled\r\nagain",
         b"\x1b]4;1;rgb:ff/80/00\x07\x1b[6;1H\x1b[31mrecolored",
+        b"\x1b]11;#fafafc\x1b\\\x1b[7;1H\x1b[48;2;250;250;252mnew background\x1b[0m",
         b"\x1b[?25l\x1b[8;8Hhidden cursor",
     ];
     let mut incremental = session();

@@ -6,7 +6,7 @@ use cosmic_text::{
     Attrs, Buffer, CacheKey, Color, Family, FontSystem, Metrics, Shaping, Style as TextStyle,
     SwashCache, SwashContent, Weight,
 };
-use libghostty_vt::render::{CellIterator, Colors, Dirty, RowIterator, Snapshot};
+use libghostty_vt::render::{CellIteration, CellIterator, Colors, Dirty, RowIterator, Snapshot};
 use libghostty_vt::screen::CellWide;
 use libghostty_vt::style::{RgbColor, Style, Underline};
 use libghostty_vt::terminal::ScrollViewport;
@@ -17,7 +17,6 @@ use super::engine::{CaptureRequest, PixelSize};
 use super::fonts;
 use super::graphics::placeholder::{PlaceholderCell, PlaceholderRow};
 use super::graphics::{GridGeometry, ImageCompositor};
-use super::render_theme::{style_colors, RenderTheme};
 use super::sprites::SpriteRenderer;
 use super::state::{
     compact_row, default_style, full_state_style, pending_rows_text, state_style, trim_empty_rows,
@@ -92,8 +91,8 @@ impl RasterRenderer {
     /// Render the visible terminal viewport to an RGBA frame.
     ///
     /// libghostty-vt provides rows, cells, styles, resolved colors, and cursor metadata. This
-    /// method maps colors into the selected theme, paints all cell backgrounds, draws supported
-    /// sprites or cosmic-text glyphs, and overlays the cursor when requested.
+    /// method paints all cell backgrounds, draws supported sprites or cosmic-text glyphs, and
+    /// overlays the cursor when requested.
     ///
     /// The result is the raw terminal canvas only. Runner-level decoration such as margins,
     /// rounded corners, and synthetic window bars is applied after this method returns.
@@ -122,12 +121,6 @@ impl RasterRenderer {
             .colors()
             .map_err(vt_error("failed to read libghostty-vt colors"))?;
         tracing::trace!("read libghostty-vt colors");
-        let theme = RenderTheme::new(
-            &self.request.theme,
-            colors.background,
-            colors.foreground,
-            colors.palette,
-        );
         // Reuse the last frame unless something beyond rows changed: the palette or default
         // colors, the grid or viewport (a full dirty state), or images.
         let reusable = snapshot
@@ -144,7 +137,7 @@ impl RasterRenderer {
             None => {
                 let mut target =
                     PixelTarget::new(self.request.canvas.width, self.request.canvas.height)?;
-                target.clear(theme.background);
+                target.clear(colors.background);
                 (target, None)
             }
         };
@@ -177,7 +170,7 @@ impl RasterRenderer {
                         self.request.text.padding + u32::from(y) * self.cell_height,
                         self.request.canvas.width,
                         self.cell_height,
-                        theme.background,
+                        colors.background,
                     );
                 }
                 let mut cell_iter = self
@@ -189,22 +182,11 @@ impl RasterRenderer {
                     let style = cell
                         .style()
                         .map_err(vt_error("failed to read libghostty-vt cell style"))?;
-                    let background = cell
-                        .bg_color()
-                        .map_err(vt_error("failed to read libghostty-vt background"))?
-                        .unwrap_or(colors.background);
-                    let foreground = cell
-                        .fg_color()
-                        .map_err(vt_error("failed to read libghostty-vt foreground"))?
-                        .unwrap_or(colors.foreground);
+                    let (foreground, background) = cell_colors(cell, style, &colors)?;
                     let graphemes = cell
                         .graphemes()
                         .map_err(vt_error("failed to read libghostty-vt graphemes"))?;
 
-                    let (foreground, background) =
-                        style_colors(style, foreground, background, colors.background);
-                    let foreground = theme.map_color(foreground);
-                    let background = theme.map_color(background);
                     let x_px = self.request.text.padding + u32::from(x) * self.cell_width;
                     let y_px = self.request.text.padding + u32::from(y) * self.cell_height;
                     target.fill_rect(x_px, y_px, self.cell_width, self.cell_height, background);
@@ -287,8 +269,7 @@ impl RasterRenderer {
                 let color = snapshot
                     .cursor_color()
                     .map_err(vt_error("failed to read libghostty-vt cursor color"))?
-                    .map(|color| theme.map_color(color))
-                    .unwrap_or(theme.cursor);
+                    .unwrap_or(self.request.theme.cursor);
                 let style = snapshot
                     .cursor_visual_style()
                     .map_err(vt_error("failed to read libghostty-vt cursor style"))?;
@@ -494,13 +475,7 @@ impl RasterRenderer {
         let colors = snapshot
             .colors()
             .map_err(vt_error("failed to read libghostty-vt colors"))?;
-        let theme = RenderTheme::new(
-            &self.request.theme,
-            colors.background,
-            colors.foreground,
-            colors.palette,
-        );
-        let default = default_style(&theme);
+        let default = default_style(colors.foreground, colors.background);
         let mut styles = StyleTable::new(default.clone());
         let viewport = styles.intern_pending_rows(viewport);
         let scrollback = styles.intern_pending_rows(scrollback);
@@ -568,12 +543,6 @@ impl RasterRenderer {
         let colors = snapshot
             .colors()
             .map_err(vt_error("failed to read libghostty-vt colors"))?;
-        let theme = RenderTheme::new(
-            &self.request.theme,
-            colors.background,
-            colors.foreground,
-            colors.palette,
-        );
         let mut rows = Vec::new();
         let mut row_iter = self
             .rows
@@ -590,21 +559,10 @@ impl RasterRenderer {
                 let style = cell
                     .style()
                     .map_err(vt_error("failed to read libghostty-vt cell style"))?;
-                let background = cell
-                    .bg_color()
-                    .map_err(vt_error("failed to read libghostty-vt background"))?
-                    .unwrap_or(colors.background);
-                let foreground = cell
-                    .fg_color()
-                    .map_err(vt_error("failed to read libghostty-vt foreground"))?
-                    .unwrap_or(colors.foreground);
+                let (foreground, background) = cell_colors(cell, style, &colors)?;
                 let graphemes = cell
                     .graphemes()
                     .map_err(vt_error("failed to read libghostty-vt graphemes"))?;
-                let (foreground, background) =
-                    style_colors(style, foreground, background, colors.background);
-                let foreground = theme.map_color(foreground);
-                let background = theme.map_color(background);
                 let cell_text = if graphemes.is_empty() {
                     " ".to_string()
                 } else {
@@ -624,6 +582,31 @@ impl RasterRenderer {
         );
         Ok(rows)
     }
+}
+
+/// Return a cell's foreground and background after inverse video.
+///
+/// libghostty-vt starts from the theme's colors (see `install_theme_colors` in the engine) and
+/// applies the ones a program sets, so its colors are drawn as they are. A cell with no color of
+/// its own takes the current default, which a program can change with OSC 10 and OSC 11.
+fn cell_colors(
+    cell: &CellIteration<'_, '_>,
+    style: Style,
+    colors: &Colors,
+) -> Result<(RgbColor, RgbColor)> {
+    let foreground = cell
+        .fg_color()
+        .map_err(vt_error("failed to read libghostty-vt foreground"))?
+        .unwrap_or(colors.foreground);
+    let background = cell
+        .bg_color()
+        .map_err(vt_error("failed to read libghostty-vt background"))?
+        .unwrap_or(colors.background);
+    Ok(if style.inverse {
+        (background, foreground)
+    } else {
+        (foreground, background)
+    })
 }
 
 /// Cell foreground rasterizer used by [`RasterRenderer`].

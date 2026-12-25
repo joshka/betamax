@@ -6,7 +6,6 @@ use libghostty_vt::style::{RgbColor, Style, Underline};
 use serde::{Deserialize, Serialize};
 
 use super::color::hex_color;
-use super::render_theme::RenderTheme;
 
 /// JSON-serializable terminal snapshot.
 ///
@@ -385,10 +384,10 @@ pub(super) fn trim_empty_rows(mut rows: Vec<Vec<PendingStateSpan>>) -> Vec<Vec<P
 ///
 /// The default style is expanded in JSON even when every row uses it. That makes state files
 /// self-describing and gives snapshot tests a stable baseline for interpreting plain string spans.
-pub(super) fn default_style(theme: &RenderTheme) -> FullStateStyle {
+pub(super) fn default_style(foreground: RgbColor, background: RgbColor) -> FullStateStyle {
     FullStateStyle {
-        fg: hex_color(theme.foreground),
-        bg: hex_color(theme.background),
+        fg: hex_color(foreground),
+        bg: hex_color(background),
         bold: false,
         italic: false,
         faint: false,
