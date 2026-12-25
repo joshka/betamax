@@ -60,6 +60,7 @@ fn tape_errors_print_the_code_and_its_docs_link() {
     fs::write(dir.join("inner.tape"), "Typ \"hi\"\n").unwrap();
     for (name, source, code) in [
         ("sourced", "Source inner.tape", "unknown-command"),
+        ("version", "Betamax 999.0\nBogus", "betamax-too-old"),
         ("setting", "Set Width wide\nEnter", "invalid-setting"),
         ("theme", "Set Theme '{bad'\nEnter", "invalid-theme"),
     ] {

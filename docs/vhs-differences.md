@@ -113,6 +113,7 @@ state remain future fidelity work.
 
 Betamax also provides:
 
+- a `Betamax <version>` line that names the oldest version that can run a tape;
 - strict JSON state snapshots for viewport, scrollback, and styles;
 - inline images drawn by programs with kitty graphics, sixel, or iTerm2 sequences;
 - scrollback-inclusive state capture;

@@ -96,6 +96,8 @@ diagnostic_codes! {
     WrongExitStatus => "wrong-exit-status",
     /// `AssertExit` ran out of time before the program exited.
     ProgramStillRunning => "program-still-running",
+    /// The tape's `Betamax <version>` line names a newer version than this one.
+    BetamaxTooOld => "betamax-too-old",
     /// A line starts with something that is not a tape command.
     UnknownCommand => "unknown-command",
     /// A line has unbalanced quotes or is missing an argument.
