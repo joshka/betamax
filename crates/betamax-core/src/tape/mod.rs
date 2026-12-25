@@ -35,6 +35,7 @@ mod diagnostics;
 mod model;
 mod parser;
 mod tokens;
+mod version;
 
 #[doc(inline)]
 pub use diagnostics::{LateSettingEffect, TapeWarning, TapeWarningKind};

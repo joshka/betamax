@@ -7,6 +7,7 @@
   "aliases": ["betamax", "vhs"],
   "patterns": [
     { "include": "#comment" },
+    { "include": "#version" },
     { "include": "#set" },
     { "include": "#env" },
     { "include": "#wait" },
@@ -25,6 +26,13 @@
       "comment": "Only whole-line comments: `#` later in a line is ordinary text.",
       "name": "comment.line.number-sign.tape",
       "match": "^\\s*#.*$"
+    },
+    "version": {
+      "match": "^\\s*(Betamax)\\s+(\\d+\\.\\d+(?:\\.\\d+)?)(?=\\s|$)",
+      "captures": {
+        "1": { "name": "keyword.control.command.tape" },
+        "2": { "name": "constant.numeric.version.tape" }
+      }
     },
     "set": {
       "comment": "MarginFill accepts a solid color or quoted Betamax `linear(...)` syntax; both use the existing string rules.",

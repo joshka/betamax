@@ -36,6 +36,7 @@ line 2: betamax 0.5.0 has no command `MouseTeleport`
 - A word with quotes or backslash escapes is always text, never a command: `"Enter"` is the text
   `Enter`. Quoted text where a command should start is an error.
 - Startup commands belong before runtime commands.
+- A [`Betamax <version>`](#betamax-version) line, if there is one, comes before every other command.
 
 Startup commands are `Output`, `Require`, `Set`, and `Env`. Runtime commands include typing, keys,
 waits, sleeps, captions, screenshots, state checkpoints, `Hide`, `Show`, `Copy`, and `Paste`.
@@ -526,6 +527,28 @@ assignments do not change that state. Custom capture backends must implement tit
 support the opt-in; an unsupported backend returns an error instead of silently losing events.
 
 ## Command reference
+
+### `Betamax <version>`
+
+Marks the file as a Betamax tape and names the oldest version that can run it. It is optional.
+
+```tape
+Betamax 0.6
+Output demo.gif
+```
+
+`Betamax 0.6` accepts 0.6.0 and everything later, including 1.0. Use `Betamax 0.6.2` to require a
+patch release. An older Betamax stops at this line with
+[`betamax-too-old`](../diagnostics/#betamax-too-old), before it starts the shell or writes a file.
+
+The line only sets a minimum. It does not bring back the behavior of an older version; see
+[Upgrade notes](../upgrade-notes/) for what changed.
+
+It must be the first command in the file, on its own line. Comments and blank lines can come before
+it. A tape loaded with `Source` can have its own line, which is checked too.
+
+Betamax 0.5 and earlier, and VHS, reject the line as an unknown command. Leave it out of tapes that
+need to run there.
 
 ### `Output <path>`
 
@@ -1345,7 +1368,8 @@ Betamax currently exposes these CLI commands:
 
 `betamax new` adds `.tape` when the path doesn't end in it, so `demo` and `demo.tape` both write
 `demo.tape`, and `v1.2` writes `v1.2.tape`. It fails without changing the file if the tape already
-exists, unless you pass `--force`.
+exists, unless you pass `--force`. The new tape starts with a
+[`Betamax` line](#betamax-version) for the version that wrote it.
 
 `betamax run --publish` is accepted so existing VHS scripts get a clear not-implemented error. See
 [Differences from VHS](../vhs-differences/#not-supported) for VHS commands Betamax omits. Theme

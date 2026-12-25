@@ -46,6 +46,20 @@ fn files(dir: &Path) -> Vec<String> {
     names
 }
 
+/// Read `demo.tape` with its Betamax version masked, so a release does not change the snapshot.
+fn starter_tape(dir: &Path) -> String {
+    let line = concat!(
+        "\nBetamax ",
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        ".",
+        env!("CARGO_PKG_VERSION_MINOR"),
+        "\n"
+    );
+    let tape = fs::read_to_string(dir.join("demo.tape")).unwrap();
+    assert!(tape.contains(line), "{tape}");
+    tape.replacen(line, "\nBetamax [version]\n", 1)
+}
+
 #[test]
 fn writes_the_starter_tape() {
     let dir = work_dir("writes");
@@ -57,7 +71,7 @@ fn writes_the_starter_tape() {
     ");
     assert_eq!(files(&dir), ["demo.tape"]);
 
-    let tape = fs::read_to_string(dir.join("demo.tape")).unwrap();
+    let tape = starter_tape(&dir);
     insta::assert_snapshot!("starter_tape", tape);
     // Insta ignores trailing newlines.
     assert!(tape.ends_with("Sleep 5s\n"));
@@ -75,7 +89,7 @@ fn adds_a_missing_extension() {
     assert_eq!(files(&dir), ["demo.tape"]);
 
     // The same tape as `betamax new demo.tape`.
-    let tape = fs::read_to_string(dir.join("demo.tape")).unwrap();
+    let tape = starter_tape(&dir);
     insta::assert_snapshot!("starter_tape", tape);
 }
 
@@ -119,7 +133,7 @@ fn force_replaces_an_existing_tape() {
     wrote demo.tape
     --- stderr
     ");
-    let tape = fs::read_to_string(dir.join("demo.tape")).unwrap();
+    let tape = starter_tape(&dir);
     insta::assert_snapshot!("starter_tape", tape);
 }
 

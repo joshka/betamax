@@ -107,7 +107,12 @@ fn contents(path: &Path) -> Result<String> {
         .to_string_lossy();
     // Unquoted, a space would end the path and a quote mark would start a string.
     let output = shell_words::quote(&format!("{name}.gif")).into_owned();
-    iformat!(template, output).into_diagnostic()
+    let version = concat!(
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        ".",
+        env!("CARGO_PKG_VERSION_MINOR")
+    );
+    iformat!(template, output, version).into_diagnostic()
 }
 
 #[cfg(test)]

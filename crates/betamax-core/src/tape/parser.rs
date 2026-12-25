@@ -6,8 +6,8 @@ use regex::Regex;
 use super::diagnostics::{regex_flags_advice, LateSettingEffect, TapeWarning, TapeWarningKind};
 use super::tokens::{self, Token};
 use super::{
-    Assertion, Command, Key, KeyCode, KeyModifiers, MouseButton, MouseEvent, ScrollDirection, Tape,
-    Value, ViewportDirection, WaitPattern, WaitTarget,
+    version, Assertion, Command, Key, KeyCode, KeyModifiers, MouseButton, MouseEvent,
+    ScrollDirection, Tape, Value, ViewportDirection, WaitPattern, WaitTarget,
 };
 use crate::{DiagnosticCode, Error, Result};
 
@@ -142,10 +142,16 @@ fn parse_lines(
     parsed: &mut Parsed,
     mut context: Option<&mut SourceContext<'_>>,
 ) -> Result<()> {
+    let mut first_command_line = true;
     for (line_index, line) in source.lines().enumerate() {
         let line_number = line_index + 1;
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if std::mem::take(&mut first_command_line)
+            && version::check_first_line(line_number, trimmed)?
+        {
             continue;
         }
 
@@ -406,6 +412,7 @@ fn parse_tokens(
         }
 
         match name {
+            version::COMMAND => return Err(version::misplaced(line_number)),
             "Output" => {
                 let path = required_token(line_number, tokens, cursor, "Output path")?;
                 commands.push(Command::Output(PathBuf::from(path)));
@@ -2428,6 +2435,27 @@ Wait+Screen ready WindowTitle final"#,
             error.contains("(sourced at ") && error.contains("main.tape line 3)"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn checks_the_version_of_each_sourced_tape() {
+        let parse = |name: &str, setup: &str| {
+            let main = "Betamax 0.1\nSource setup.tape";
+            let dir = tape_dir(name, &[("main.tape", main), ("setup.tape", setup)]);
+            parse_dir(&dir, &mut Vec::new())
+        };
+        let tape = parse("version", "# setup\nBetamax 0.1\nEnter").unwrap();
+        assert_eq!(tape.commands.len(), 1);
+
+        let error = parse("version-new", "Betamax 999.0\nEnter").unwrap_err();
+        assert_eq!(error.code(), Some(DiagnosticCode::BetamaxTooOld));
+        assert!(miette::Diagnostic::help(&error).is_some());
+        let error = error.to_string();
+        assert!(error.contains("setup.tape line 1: this tape"), "{error}");
+        assert!(error.contains("main.tape line 2)"), "{error}");
+
+        let error = parse("version-late", "Enter\nBetamax 0.1").unwrap_err();
+        assert_eq!(error.code(), Some(DiagnosticCode::InvalidSyntax));
     }
 
     #[test]

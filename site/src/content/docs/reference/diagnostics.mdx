@@ -158,6 +158,15 @@ Betamax finds these before it starts the shell. `betamax validate` finds them wi
 tape, except for problems with a `MarginFill`, window decoration that covers the terminal,
 and transparent margins in an MP4. Those show up only with `betamax run`.
 
+### `betamax-too-old`
+
+> line 1: this tape needs betamax 999.0 or later, but this is betamax 0.6.0
+
+The tape's `Betamax` line names a newer version than the one you ran.
+
+**Fix:** [upgrade Betamax](../../quick-start/#install). If the tape doesn't use anything new, lower the
+version in its [`Betamax` line](../tape-reference/#betamax-version) instead.
+
 ### `conflicting-settings`
 
 > line 2: cannot set both Width and Columns; Columns sizes the output to fit the grid
@@ -210,8 +219,11 @@ every setting with its values and default.
 > line 1: failed to tokenize tape line: missing closing quote
 >
 > line 1: missing duration
+>
+> line 4: `Betamax <version>` must be the tape's first command, on its own line
 
-Betamax could not split the line into a command and its arguments, or an argument is missing.
+Betamax could not split the line into a command and its arguments, an argument is missing, or a
+`Betamax` line is in the wrong place.
 
 **Usual cause:** a quote has no partner, often an apostrophe inside single quotes.
 

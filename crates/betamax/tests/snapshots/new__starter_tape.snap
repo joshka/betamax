@@ -2,11 +2,17 @@
 source: crates/betamax/tests/new.rs
 expression: tape
 ---
+# Recorded with Betamax: https://www.joshka.net/betamax/
+Betamax [version]
+
 # Betamax tape reference:
 # https://www.joshka.net/betamax/reference/tape-reference/
 #
 # This file includes a compact command summary. The canonical reference documents each command's
 # behavior, each setting's default value, and the current VHS differences.
+#
+# Betamax (put this first, on its own line):
+#   Betamax <version>               Require this version of Betamax or later (e.g. Betamax 0.6)
 #
 # Output:
 #   Output <path>.webp              Create a lossless animated WebP output

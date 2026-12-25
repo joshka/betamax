@@ -138,6 +138,13 @@ makes rendered pixels identical to VHS. See [Presets](../tape-reference/#presets
 
 ## Betamax additions
 
+### Say which version a tape needs
+
+A tape that starts with `Betamax 0.6` tells readers and tools that it is a Betamax tape. An older
+Betamax asks for an upgrade instead of failing partway down on a command it doesn't know. VHS rejects
+the line, so leave it out of tapes that run in both. See
+[`Betamax <version>`](../tape-reference/#betamax-version).
+
 ### Test the terminal, not just record it
 
 A VHS tape produces media; checking that a program behaved correctly means looking at the GIF.
