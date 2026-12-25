@@ -13,7 +13,7 @@ Sources checked:
 
 | Area              | VHS                                | Betamax                                      |
 | ----------------- | ---------------------------------- | -------------------------------------------- |
-| Terminal engine   | Browser terminal through xterm.js  | `libghostty-vt` in process                   |
+| Terminal engine   | Browser terminal through xterm.js  | qwertty-term in process                      |
 | Rendering         | Browser and ffmpeg filter pipeline | Rust raster renderer                         |
 | Process model     | Browser/server-oriented pipeline   | No `ttyd`, browser server, or xterm.js layer |
 | State snapshots   | Not a primary feature              | JSON viewport, scrollback, and styled spans  |
@@ -37,8 +37,8 @@ resolved values and override rules.
 
 Betamax's core difference is architectural. VHS drives a browser terminal and composes output
 through a browser/ffmpeg-oriented pipeline. Betamax runs a PTY directly, feeds terminal bytes into
-`libghostty-vt`, rasterizes terminal frames with `cosmic-text` and `swash`, and writes GIF/PNG
-outputs in Rust.
+[qwertty-term][qwertty-term], rasterizes terminal frames with `cosmic-text` and `swash`, and writes
+GIF/PNG outputs in Rust.
 
 Betamax uses `ffmpeg` to encode MP4 and WebM. Terminal parsing and rendering run in process.
 
@@ -105,7 +105,7 @@ Betamax uses its own renderer, so output can differ from Ghostty and VHS. Known 
 - limited cursor/text composition compared with full terminal renderers;
 - possible differences in wide glyphs, combining marks, emoji, and fallback fonts.
 
-Key input has a similar caveat. Betamax routes key events through `libghostty-vt::key::Encoder` with
+Key input has a similar caveat. Betamax routes key events through qwertty-term's key encoder, with
 fallbacks for common control sequences, but broader named-key coverage and live terminal-mode input
 state remain future fidelity work.
 
@@ -123,3 +123,4 @@ Betamax also provides:
 [presets]: https://www.joshka.net/betamax/reference/tape-reference/#presets
 [startup-order]: https://www.joshka.net/betamax/reference/tape-reference/#startup-commands-after-runtime-commands
 [tape-reference]: https://www.joshka.net/betamax/reference/tape-reference/
+[qwertty-term]: https://github.com/joshka/qwertty-term

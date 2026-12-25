@@ -186,7 +186,7 @@ dependencies = [
  "lz4_flex",
  "miette",
  "nix 0.32.0",
- "png 0.18.1",
+ "png",
  "portable-pty",
  "qwertty-term-sprite",
  "qwertty-term-vt-compat",
@@ -194,7 +194,7 @@ dependencies = [
  "serde",
  "serde_json",
  "shell-words",
- "tiny-skia 0.12.0",
+ "tiny-skia",
  "tracing",
  "webp-animation",
 ]
@@ -759,7 +759,7 @@ dependencies = [
  "image-webp",
  "moxcms",
  "num-traits",
- "png 0.18.1",
+ "png",
  "zune-core",
  "zune-jpeg",
 ]
@@ -1122,19 +1122,6 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "png"
-version = "0.17.16"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "82151a2fc869e011c153adc57cf2789ccb8d9906ce52c0b39a6b5697749d7526"
-dependencies = [
- "bitflags 1.3.2",
- "crc32fast",
- "fdeflate",
- "flate2",
- "miniz_oxide",
-]
-
-[[package]]
-name = "png"
 version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61"
@@ -1239,11 +1226,11 @@ checksum = "3b201e1c402be0ea0d27655234d353846527bae8d9cf742c917147faa32e4943"
 
 [[package]]
 name = "qwertty-term-sprite"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "349c3f631a4c616066601fe36f95c3158330b72ae3556d9543bce0c51de809e6"
+checksum = "56c820a9a6c04293c16f6825018e875293c9faff9c61e37c1c4113132df232fa"
 dependencies = [
- "tiny-skia 0.11.4",
+ "tiny-skia",
 ]
 
 [[package]]
@@ -1256,7 +1243,7 @@ dependencies = [
  "flate2",
  "getrandom",
  "libc",
- "png 0.18.1",
+ "png",
  "qwertty-term-input",
 ]
 
@@ -1708,21 +1695,6 @@ dependencies = [
 
 [[package]]
 name = "tiny-skia"
-version = "0.11.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83d13394d44dae3207b52a326c0c85a8bf87f1541f23b0d143811088497b09ab"
-dependencies = [
- "arrayref",
- "arrayvec",
- "bytemuck",
- "cfg-if",
- "log",
- "png 0.17.16",
- "tiny-skia-path 0.11.4",
-]
-
-[[package]]
-name = "tiny-skia"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47ffee5eaaf5527f630fb0e356b90ebdec84d5d18d937c5e440350f88c5a91ea"
@@ -1732,18 +1704,8 @@ dependencies = [
  "bytemuck",
  "cfg-if",
  "log",
- "tiny-skia-path 0.12.0",
-]
-
-[[package]]
-name = "tiny-skia-path"
-version = "0.11.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9c9e7fc0c2e86a30b117d0462aa261b72b7a99b7ebd7deb3a14ceda95c5bdc93"
-dependencies = [
- "arrayref",
- "bytemuck",
- "strict-num",
+ "png",
+ "tiny-skia-path",
 ]
 
 [[package]]

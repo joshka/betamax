@@ -6,10 +6,10 @@
 
 //! Core library for Betamax terminal capture.
 //!
-//! `betamax-core` is the reusable engine behind the `betamax` command-line
-//! application. It parses VHS-style tape source, executes commands in a PTY,
-//! feeds terminal output into `libghostty-vt`, renders terminal frames, writes
-//! media artifacts, and can return structured terminal state for snapshot tests.
+//! `betamax-core` is the reusable engine behind the `betamax` command-line application. It parses
+//! VHS-style tape source, executes commands in a PTY, feeds terminal output into
+//! [qwertty-term](https://github.com/joshka/qwertty-term), renders terminal frames, writes media
+//! artifacts, and can return structured terminal state for snapshot tests.
 //!
 //! Most applications should start with [`Tape`] and [`Runner`]:
 //!
@@ -44,8 +44,8 @@
 //! - [`tape`] contains the parser and in-memory command model. Use it when you need to inspect or
 //!   construct tape commands before execution.
 //! - [`runner`] executes a parsed tape and writes requested outputs.
-//! - [`ghostty`] exposes the lower-level libghostty-vt session, theme, frame capture, and
-//!   terminal-state types used by the runner.
+//! - [`ghostty`] exposes the lower-level terminal session, theme, frame capture, and terminal-state
+//!   types used by the runner.
 //! - [`media`] contains raw frame types and format writers. These are public for embedders that
 //!   want to render or encode frames directly, but the higher level [`Runner`] API is the stable
 //!   path for most users.
@@ -55,7 +55,7 @@
 //! The crate is pre-`1.0`. The tape parser and runner are intended to become the
 //! primary stable API. Lower-level rendering and media modules are public because
 //! they are useful for tests and tools, but their exact shape may still change as
-//! libghostty exposes more rendering functionality.
+//! the terminal engine exposes more rendering functionality.
 
 #[cfg(windows)]
 compile_error!(

@@ -55,7 +55,7 @@ impl SpriteRenderer {
                 .expect("supported sprite codepoint")
         });
 
-        // Verified against 0.4.0's Canvas::into_glyph, rather than Glyph's ambiguous baseline docs:
+        // Verified against 0.5.0's Canvas::into_glyph, rather than Glyph's ambiguous baseline docs:
         // region_height = cell_height + 2*padding_y - clip_top - clip_bottom
         // offset_y = region_height + clip_bottom - padding_y
         // Therefore cell_height - offset_y = clip_top - padding_y (bitmap top relative to cell).

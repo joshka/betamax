@@ -100,8 +100,8 @@ Set LoopOffset 10%
 Set CursorBlink false
 ```
 
-## Current theme boundary
+## When programs change colors
 
-Betamax applies the selected theme in its Rust renderer. The
-[`libghostty-vt`](../../reference/vhs-differences/) terminal parser is not initialized with the
-selected palette. Betamax uses the loaded theme when rendering media and serializing state styles.
+The terminal starts with the selected theme's colors. A program can change them while it runs, and
+recordings and state JSON show its colors until it resets them. The window frame keeps the theme's
+colors.

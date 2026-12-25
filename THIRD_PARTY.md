@@ -256,8 +256,8 @@ License:
 
 ## tiny-skia
 
-`betamax-core` renders with `tiny-skia` 0.12, and the `qwertty-term-sprite` rasterizer uses
-`tiny-skia` 0.11. Both, with `tiny-skia-path`, are compiled into the `betamax` binary.
+`betamax-core` and the `qwertty-term-sprite` rasterizer render with `tiny-skia` 0.12. It and
+`tiny-skia-path` are compiled into the `betamax` binary.
 
 Upstream project:
 

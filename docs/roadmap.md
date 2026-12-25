@@ -11,8 +11,8 @@ terminal state and rendered images, then fix differences from expected output. S
 
 ## Terminal modes and key encoding
 
-Pass live terminal mode state to `libghostty-vt::key::Encoder`. Identify which modes the bindings
-expose and test applications that switch cursor-key, application-keypad, or modifier behavior.
+Pass live terminal mode state to `libghostty_vt::key::Encoder`. Identify which modes the engine
+exposes and test applications that switch cursor-key, application-keypad, or modifier behavior.
 
 ## In-memory outputs
 
@@ -31,9 +31,9 @@ would let tests exercise timing and failures without real shells or media files.
 Add benchmarks once renderer behavior and the state format settle. Candidate measurements include
 raster rendering, terminal-state compaction, frame decoration, and GIF encoding.
 
-## libghostty 1.0
+## Terminal engine features
 
-Betamax's terminal engine now has the libghostty 1.0 API. Adopt:
+The terminal engine offers more than Betamax uses. Adopt:
 
 - **Exact synchronized-update boundaries** (`on_render_hold`). Betamax checks mode 2026 after each
   PTY read, so when one read ends an update and starts the next, the frame in between is never
@@ -52,8 +52,6 @@ Betamax's terminal engine now has the libghostty 1.0 API. Adopt:
   escape sequences Ghostty ignored, so a report can say a program sent something the terminal does
   not support.
 
-A trial build against the 1.0 bindings matched current output on every repeatable example tape.
-
 ## Video encoding
 
 Keep MP4 and WebM encoding in optional `ffmpeg` unless users need native encoding. Native support
@@ -62,6 +60,6 @@ review, and platform tests.
 
 ## Upstream frame capture
 
-Watch for a supported libghostty API that renders frames for capture. The Rust bindings Betamax
-uses do not currently expose one. Keep rendering separate from the runner so Betamax can adopt
+Watch for a supported engine API that renders frames for capture. The one Betamax uses does not
+currently have one. Keep rendering separate from the runner so Betamax can adopt
 such an API if it becomes available.
