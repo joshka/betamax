@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use libghostty_vt::style::RgbColor;
 use miette::miette;
 
 use super::decorator::{Decorator, Job};
@@ -26,6 +27,8 @@ pub(super) struct CaptureState {
     pub(super) visible: bool,
     /// Resolved tape/app title; None uses the initial configured title.
     pub(super) window_title: Option<String>,
+    /// The terminal's default background in the last frame rendered, or `None` for the theme's.
+    pub(super) background: Option<RgbColor>,
     /// Captured frames and their output delays.
     ///
     /// The frame pixels represent the raw terminal render before final margin/window decoration.
@@ -89,6 +92,7 @@ impl CaptureState {
             caption: captured.caption.clone(),
             keyboard_overlay_labels: captured.keyboard_overlay_labels.clone(),
             window_title: captured.window_title.clone(),
+            background: captured.background,
             pointer: captured.pointer.clone(),
         }))
     }
@@ -99,6 +103,7 @@ impl Default for CaptureState {
         Self {
             visible: true,
             window_title: None,
+            background: None,
             frames: Vec::new(),
             packer: FramePacker::default(),
             decorator: None,
@@ -126,6 +131,8 @@ pub(super) struct CapturedFrame {
     pub(super) caption: Option<String>,
     /// Keyboard overlay labels visible when this frame was captured.
     pub(super) keyboard_overlay_labels: Vec<String>,
+    /// The terminal's default background in this frame.
+    pub(super) background: Option<RgbColor>,
     /// Mouse pointer visible when this frame was captured.
     pub(super) pointer: Option<PointerFrame>,
 }
@@ -157,14 +164,19 @@ impl KeptFrame {
 ///
 /// Cursor blink is owned by runner settings rather than the renderer so GIF/video output can keep a
 /// stable half-second cadence even if a future renderer exposes a different cursor policy.
+///
+/// The frame's background is kept in `capture` for the window around it.
 pub(super) fn capture_frame(
     terminal: &mut impl TerminalSession,
     settings: &Settings,
-    frame_index: usize,
+    capture: &mut CaptureState,
 ) -> Result<Frame> {
+    let frame_index = capture.frame_count();
     let cursor_visible = settings.cursor_visible(frame_index);
     tracing::trace!(frame_index, cursor_visible, "capturing runner frame",);
-    terminal.capture_frame_with_cursor(cursor_visible)
+    let frame = terminal.capture_frame_with_cursor(cursor_visible)?;
+    capture.background = terminal.frame_background();
+    Ok(frame)
 }
 
 /// Append one visible frame or extend the previous frame when pixels and metadata have not changed.
@@ -185,6 +197,7 @@ pub(super) fn append_visible_frame(capture: &mut CaptureState, frame: Frame, del
         (Some((last_frame, _)), Some(last_pixels)) => {
             frames_equal(last_pixels, &frame)
                 && last_frame.window_title == capture.window_title
+                && last_frame.background == capture.background
                 && last_frame.caption == caption
                 && last_frame.keyboard_overlay_labels == keyboard_overlay_labels
                 && last_frame.pointer == pointer
@@ -208,6 +221,7 @@ pub(super) fn append_visible_frame(capture: &mut CaptureState, frame: Frame, del
         frame: KeptFrame::Sent(0),
         title_transition: false,
         window_title: capture.window_title.clone(),
+        background: capture.background,
         caption,
         keyboard_overlay_labels,
         pointer,
@@ -252,7 +266,11 @@ pub(super) fn collect_title_changes(
     if !settings.presentation.style.window_title.follow_terminal {
         return Ok(());
     }
-    for change in terminal.take_title_changes()? {
+    let changes = terminal.take_title_changes()?;
+    if changes.iter().any(|change| change.frame.is_some()) {
+        capture.background = terminal.frame_background();
+    }
+    for change in changes {
         assign_title(capture, settings, change.title, change.frame);
     }
     Ok(())
@@ -310,6 +328,7 @@ pub(super) fn append_final_gif_frame(capture: &mut CaptureState, frame: Frame, d
             frame: KeptFrame::Sent(0),
             title_transition: false,
             window_title: capture.window_title.clone(),
+            background: capture.background,
             caption: capture.caption.clone(),
             keyboard_overlay_labels: capture.keyboard_overlay.labels(),
             pointer: capture.pointer.frame(),

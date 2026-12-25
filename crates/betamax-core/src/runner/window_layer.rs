@@ -4,6 +4,8 @@
 //! Everything drawn once per window size lives here: the shadowed margin, the shell fill, the bar,
 //! and the outline. Presentation decides which size a frame needs and draws the rest over it.
 
+use libghostty_vt::style::RgbColor;
+
 use super::canvas::{Canvas, PixelRect};
 use super::window::WindowStyle;
 use super::window_shape::WindowOutline;
@@ -19,6 +21,9 @@ pub(super) struct WindowLayer {
     pub(super) backdrop: Canvas,
     /// Backdrop with the shell fill, including decoration outside the terminal rectangle.
     pub(super) canvas: Canvas,
+    /// Window area below the bar, which surrounds the terminal by a few pixels when rounded
+    /// corners or a border need the room.
+    body: PixelRect,
     /// Bar fill and buttons.
     pub(super) bar_overlay: Canvas,
     /// Continuous window and inset-border coverage.
@@ -78,12 +83,17 @@ impl WindowLayer {
             shell.height,
             theme.background,
         );
+        let body_y = if bar_height > 0 {
+            bounds.y + bar_height
+        } else {
+            shell.y
+        };
         if bar_height > 0 {
             canvas.fill_rect(
                 shell.x,
                 shell.y,
                 shell.width,
-                bounds.y + bar_height - shell.y,
+                body_y - shell.y,
                 style.bar_color(theme.background),
             );
         }
@@ -96,8 +106,19 @@ impl WindowLayer {
             terminal,
             backdrop,
             canvas,
+            body: PixelRect {
+                y: body_y,
+                height: shell.y + shell.height - body_y,
+                ..shell
+            },
             bar_overlay,
             outline,
         })
+    }
+
+    /// Fill the window below the bar with a background the program set, before drawing the frame.
+    pub(super) fn fill_body(&self, output: &mut Canvas, background: RgbColor) {
+        let body = self.body;
+        output.fill_rect(body.x, body.y, body.width, body.height, background);
     }
 }

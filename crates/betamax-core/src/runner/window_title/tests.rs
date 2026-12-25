@@ -4,6 +4,7 @@ use cosmic_text::{Attrs, Family, Metrics};
 
 use super::*;
 use crate::runner::canvas::rgb;
+use crate::runner::presentation::WindowContent;
 use crate::runner::settings::Settings;
 use crate::tape::Tape;
 
@@ -279,6 +280,7 @@ fn window_title_pixels_are_reused_between_outputs() {
         keyboard_overlay_labels: Vec::new(),
         pointer: None,
         window_title: None,
+        background: None,
         title_transition: false,
     };
     let frames = settings
@@ -364,7 +366,16 @@ fn runtime_title_patches_are_distinct_reusable_and_bounded() {
     .into_frame();
     let draw = |title: &str| {
         presentation
-            .decorate_frame_with_title(&raw, None, &[], Some(title), None)
+            .decorate_frame_with_content(
+                &raw,
+                None,
+                &[],
+                WindowContent {
+                    title: Some(title),
+                    ..Default::default()
+                },
+                None,
+            )
             .unwrap()
     };
     let first = draw("First");

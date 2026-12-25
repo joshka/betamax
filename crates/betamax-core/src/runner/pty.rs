@@ -816,11 +816,8 @@ fn record_capture(
     let frame_delay =
         settings.playback_delay(captured_at.saturating_duration_since(last_capture_at));
     if changed || !extend_unchanged_frame(capture, frame_delay) {
-        append_visible_frame(
-            capture,
-            capture_frame(terminal, settings, capture.frame_count())?,
-            frame_delay,
-        );
+        let frame = capture_frame(terminal, settings, capture)?;
+        append_visible_frame(capture, frame, frame_delay);
     }
     capture.recorded_until = Some(captured_at);
     Ok(captured_at)

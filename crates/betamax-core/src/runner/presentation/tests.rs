@@ -583,3 +583,51 @@ fn window_follows_a_smaller_terminal_and_returns() {
     }
     assert_eq!(presentation.keyboard_overlay_anchor(small).right_x, right);
 }
+
+/// Rounded corners put the window's edge a few pixels outside the terminal, even without padding.
+#[test]
+fn program_background_reaches_the_window_edge() {
+    let light = super::super::canvas::rgb(250, 250, 252);
+    for bar in ["Colorful", "\"\""] {
+        let tape = Tape::parse(&format!(
+            "Set Preset Framed\nSet Width 320\nSet Height 200\nSet WindowBar {bar}"
+        ))
+        .unwrap();
+        let settings = Settings::from_tape(&tape).unwrap();
+        let presentation = &settings.presentation;
+        let raw = Canvas::new(
+            presentation.terminal_canvas_width(),
+            presentation.terminal_canvas_height(),
+            light,
+        )
+        .unwrap()
+        .into_frame();
+        let draw = |background| {
+            let content = WindowContent {
+                title: None,
+                background,
+            };
+            presentation
+                .decorate_frame_with_content(&raw, None, &[], content, None)
+                .unwrap()
+        };
+        let margin = presentation.style.effective_margin();
+        let left = margin.left - 1;
+        let middle = presentation.height / 2;
+        let theme = presentation.theme.background;
+        assert_eq!(
+            pixel(&draw(None), left, middle),
+            [theme.r, theme.g, theme.b, 255]
+        );
+        let frame = draw(Some(light));
+        assert_eq!(pixel(&frame, left, middle), [250, 250, 252, 255]);
+        let bottom = presentation.height - margin.bottom;
+        assert_eq!(
+            pixel(&frame, presentation.width / 2, bottom),
+            [250, 250, 252, 255]
+        );
+        // The bar keeps its own color, so only a window without one changes above the terminal.
+        let above = pixel(&frame, presentation.width / 2, margin.top - 1);
+        assert_eq!(above == [250, 250, 252, 255], bar == "\"\"", "bar {bar}");
+    }
+}

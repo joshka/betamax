@@ -77,6 +77,7 @@ use capture::{
 use failure::{failure_root, location, Failure, FailureBundle, WaitReport};
 use mouse_pointer::PointerSettings;
 #[doc(inline)]
+use presentation::WindowContent;
 use pty::{PtySession, ShellStatus};
 use requirements::validate_required_programs;
 use settings::Settings;
@@ -122,6 +123,14 @@ pub trait TerminalSession {
     ///
     /// Returns an error when the terminal backend cannot render a frame.
     fn capture_frame_with_cursor(&mut self, cursor_visible: bool) -> Result<Frame>;
+
+    /// Return the background around the cells of the last captured frame.
+    ///
+    /// The runner fills the few pixels between the frame and the window's edge with it, so a
+    /// background that a program sets reaches the edge. The default, `None`, uses the theme's.
+    fn frame_background(&self) -> Option<libghostty_vt::style::RgbColor> {
+        None
+    }
 
     /// Whether this backend can follow app titles when enabled by a presentation default.
     /// Backends implementing title events should return `true`.
@@ -794,7 +803,7 @@ where
         session.read_for_frame(&mut terminal, settings.capture_interval())?;
         collect_title_changes(&mut terminal, &settings, &mut capture)?;
         tracing::trace!("drained final PTY output");
-        let final_raw_frame = capture_frame(&mut terminal, &settings, capture.frame_count())?;
+        let final_raw_frame = capture_frame(&mut terminal, &settings, &mut capture)?;
         if writes_animated_media {
             append_final_gif_frame(
                 &mut capture,
@@ -804,11 +813,14 @@ where
             protect_title_holds(&mut capture, &settings);
             settings.apply_loop_offset(&mut capture.frames);
         }
-        let frame = settings.presentation.decorate_frame_with_title(
+        let frame = settings.presentation.decorate_frame_with_content(
             &final_raw_frame,
             capture.caption.as_deref(),
             &capture.keyboard_overlay.labels(),
-            capture.window_title.as_deref(),
+            WindowContent {
+                title: capture.window_title.as_deref(),
+                background: capture.background,
+            },
             None,
         )?;
         let media_frames = if writes_animated_media {
@@ -1196,7 +1208,7 @@ where
                 session.apply_queued(terminal)?;
                 collect_title_changes(terminal, settings, capture)?;
                 let frame = if capture.visible {
-                    Some(capture_frame(terminal, settings, capture.frame_count())?)
+                    Some(capture_frame(terminal, settings, capture)?)
                 } else {
                     None
                 };
@@ -1212,11 +1224,15 @@ where
                 session.read_for_frame(terminal, settings.capture_interval())?;
                 collect_title_changes(terminal, settings, capture)?;
                 let pointer = mouse.then(|| capture.pointer.screenshot());
-                let frame = settings.presentation.decorate_frame_with_title(
-                    &capture_frame(terminal, settings, capture.frame_count())?,
+                let raw = capture_frame(terminal, settings, capture)?;
+                let frame = settings.presentation.decorate_frame_with_content(
+                    &raw,
                     capture.caption.as_deref(),
                     &capture.keyboard_overlay.labels(),
-                    capture.window_title.as_deref(),
+                    WindowContent {
+                        title: capture.window_title.as_deref(),
+                        background: capture.background,
+                    },
                     pointer.as_ref(),
                 )?;
                 if path
@@ -1243,11 +1259,8 @@ where
                     collect_title_changes(terminal, settings, capture)?;
                 }
                 capture.visible = true;
-                append_visible_frame(
-                    capture,
-                    capture_frame(terminal, settings, capture.frame_count())?,
-                    settings.frame_delay(),
-                );
+                let frame = capture_frame(terminal, settings, capture)?;
+                append_visible_frame(capture, frame, settings.frame_delay());
                 capture.recorded_until = Some(Instant::now());
                 // Time before Show is not recorded, so paced commands after it start from now.
                 session.reset_pacing();
@@ -1987,6 +2000,7 @@ mod tests {
                 caption: caption.clone(),
                 keyboard_overlay_labels: labels.clone(),
                 window_title: Some("title".into()),
+                background: None,
                 pointer: None,
             });
             captured.push((
@@ -1994,6 +2008,7 @@ mod tests {
                     frame: KeptFrame::Raw(crate::media::PackedFrame::pack(frame)),
                     title_transition: false,
                     window_title: Some("title".into()),
+                    background: None,
                     caption,
                     keyboard_overlay_labels: labels,
                     pointer: None,
@@ -2041,6 +2056,7 @@ mod tests {
                     frame: KeptFrame::Raw(crate::media::PackedFrame::pack(&frame)),
                     title_transition: false,
                     window_title: None,
+                    background: None,
                     caption: None,
                     keyboard_overlay_labels: labels.iter().map(ToString::to_string).collect(),
                     pointer: None,
@@ -2277,6 +2293,7 @@ mod tests {
                 keyboard_overlay_labels: Vec::new(),
                 pointer: None,
                 window_title: None,
+                background: None,
                 title_transition: false,
             },
             Duration::from_millis(20),
