@@ -44,9 +44,10 @@ Rows are arrays of spans:
 - Empty rows are represented as `[]`.
 - Trailing empty rows are omitted because they are implied by `size`.
 
-The `default_style` object records the theme-derived foreground and background used by plain string
-spans. Non-default style objects omit fields that match `default_style`; for example a prompt
-colored with the default background only records its foreground color.
+The `default_style` object records the foreground and background used by plain string spans: the
+theme's, unless the program changed them with OSC 10 or OSC 11. Non-default style objects omit
+fields that match `default_style`; for example a prompt colored with the default background only
+records its foreground color.
 
 ## Style fields
 

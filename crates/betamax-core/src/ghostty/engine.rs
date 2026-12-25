@@ -53,7 +53,7 @@ pub struct CaptureRequest {
     pub grid: TerminalGrid,
     /// Text metrics and padding used by the software rasterizer.
     pub text: TextSettings,
-    /// Target terminal theme used to map libghostty-vt colors into output colors.
+    /// Target terminal theme whose colors libghostty-vt starts with; programs can change them.
     pub theme: TerminalTheme,
 }
 
@@ -491,8 +491,10 @@ fn install_capability_replies(
     Ok(())
 }
 
-/// Give libghostty-vt the theme's colours so it answers OSC 4, 10, 11, and 12 queries, and the
-/// light/dark query (`CSI ? 996 n`).
+/// Give libghostty-vt the theme's colours so frames use them and it answers OSC 4, 10, 11, and 12
+/// queries, and the light/dark query (`CSI ? 996 n`).
+///
+/// These are defaults: a program can override each one, and resetting it restores the theme's.
 ///
 /// Programs such as jOtter query the foreground and background to match their output to the
 /// terminal; without defaults set, libghostty-vt has nothing to report and stays silent.

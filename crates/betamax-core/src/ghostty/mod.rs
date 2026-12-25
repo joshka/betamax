@@ -32,7 +32,6 @@ pub(crate) mod fonts;
 mod graphics;
 mod inline_image;
 mod mouse;
-mod render_theme;
 mod renderer;
 mod sprites;
 mod state;

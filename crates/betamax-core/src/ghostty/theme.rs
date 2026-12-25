@@ -108,8 +108,8 @@ impl TextSettings {
 
 /// Terminal color theme used for rendering.
 ///
-/// Betamax maps libghostty-vt's resolved default colors and ANSI palette into this theme. Truecolor
-/// application output that does not match the terminal's default palette is preserved.
+/// The terminal starts with these colors. A program can change them with OSC 4, 10, 11, and 12, as
+/// in any terminal, and its truecolor output is drawn unchanged.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalTheme {
     /// User-facing theme name.
