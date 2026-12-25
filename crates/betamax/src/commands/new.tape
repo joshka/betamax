@@ -155,7 +155,9 @@
 #   Ctrl+, Alt+, and Shift+ prefixes work here too (e.g. Shift+MouseDown Left)
 #
 # Resize:
-#   Resize <columns> <rows>         Resize the running terminal. The output size stays the same
+#   Resize <columns> <rows> [duration: <time>]
+#                                   Resize the running terminal and its window, at once or over
+#                                   a duration. The output size stays the same
 #
 # Display:
 #   Caption <text>                  Show a caption below the terminal. "" clears it

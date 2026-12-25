@@ -262,7 +262,12 @@ fn window_title_pixels_are_reused_between_outputs() {
     let title = &settings.presentation.style.window_title;
     assert!(title.pixels.borrow().is_empty());
     let screenshot = title_frame(&settings);
-    let cached_pixels = title.pixels.borrow()[0].1.as_ref().unwrap().pixels.as_ptr();
+    let cached_pixels = title.pixels.borrow()[0]
+        .pixels
+        .as_ref()
+        .unwrap()
+        .pixels
+        .as_ptr();
     let width = settings.presentation.terminal_canvas_width();
     let height = settings.presentation.terminal_canvas_height();
     let raw = Canvas::new(width, height, rgb(1, 2, 3))
@@ -290,7 +295,12 @@ fn window_title_pixels_are_reused_between_outputs() {
     assert_eq!(frames[0].0.pixels, screenshot.pixels);
     assert_eq!(frames[1].0.pixels, screenshot.pixels);
     assert_eq!(
-        title.pixels.borrow()[0].1.as_ref().unwrap().pixels.as_ptr(),
+        title.pixels.borrow()[0]
+            .pixels
+            .as_ref()
+            .unwrap()
+            .pixels
+            .as_ptr(),
         cached_pixels
     );
 }

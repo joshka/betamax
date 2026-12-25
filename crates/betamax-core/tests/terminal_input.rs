@@ -70,12 +70,44 @@ fn resize_reaches_child_and_updates_live_grid() {
 }
 
 #[test]
-fn resize_keeps_canvas_and_clamps_pointer_with_held_button() {
+fn gradual_resize_reports_sizes_on_the_way() {
+    // The fixture prints every size it is told, and all of them fit on the screen.
+    let state = run_fixture(
+        "gradual-resize",
+        r#"
+        Resize 60 30
+        Wait+Screen@2s "resize 60 30"
+        Resize 50 30 duration: 400ms
+        Wait+Screen@2s "resize 50 30"
+    "#,
+    );
+    assert_eq!(state.size, [50, 30]);
+    let sizes: Vec<(u16, u16)> = state
+        .viewport_text
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("resize "))
+        .filter_map(|size| {
+            let (columns, rows) = size.split_once(' ')?;
+            Some((columns.parse().ok()?, rows.parse().ok()?))
+        })
+        .collect();
+    let between = sizes
+        .iter()
+        .filter(|(columns, rows)| (51..60).contains(columns) && *rows == 30)
+        .count();
+    assert!(between >= 3, "{sizes:?}");
+}
+
+#[test]
+fn resize_shrinks_canvas_and_clamps_pointer_with_held_button() {
+    let text = TextSettings::default();
+    let (cell_width, cell_height) = (text.cell_width(), text.cell_height());
+    let (width, height) = (cell_width * 10 + 40, cell_height * 5 + 40);
     let mut terminal = GhosttyFrameCapture
         .open(CaptureRequest {
-            canvas: PixelSize::new(200, 100),
+            canvas: PixelSize::new(width, height),
             grid: TerminalGrid::new(10, 5),
-            text: TextSettings::default(),
+            text,
             theme: TerminalTheme::default(),
         })
         .unwrap();
@@ -96,11 +128,14 @@ fn resize_keeps_canvas_and_clamps_pointer_with_held_button() {
         b"\x1b[<0;3;2m"
     );
     let frame = terminal.capture_frame_with_cursor(false).unwrap();
-    assert_eq!((frame.width, frame.height), (200, 100));
+    assert_eq!(
+        (frame.width, frame.height),
+        (width - cell_width * 7, height - cell_height * 3)
+    );
     terminal.resize(TerminalGrid::new(40, 20)).unwrap();
     assert_eq!(terminal.terminal_state().unwrap().size, [40, 20]);
     let frame = terminal.capture_frame_with_cursor(false).unwrap();
-    assert_eq!((frame.width, frame.height), (200, 100));
+    assert_eq!((frame.width, frame.height), (width, height));
     assert!(terminal.resize(TerminalGrid::new(0, 2)).is_err());
     assert_eq!(terminal.terminal_state().unwrap().size, [40, 20]);
     terminal.resize(TerminalGrid::new(1, 1)).unwrap();

@@ -74,7 +74,8 @@ word-highlight styles, correct-side source selection, keyboard selection, mode c
 resize behavior. The [Unicode tape](../examples/ratatui-diff-unicode.tape) selects across wrapped
 source lines; [the checker](../scripts/check-terminal-ux.py) compares the complete preview with an
 original text fixture, proving display wraps do not add source newlines. It temporarily grows the
-grid to expose the full preview in state JSON; the media canvas remains fixed. The
+grid to expose the full preview in state JSON; the media canvas never grows past its
+starting size. The
 [multi-file tape](../examples/ratatui-diff-multi-file.tape) checks nine search matches across three
 files, mode/resize continuity, and start/end navigation.
 

@@ -42,6 +42,7 @@ The `ratatui-diff-*` tapes drive an external viewer: set `BETAMAX_DIFF_VIEWER` t
 | [`clipboard-env.tape`][clipboard-env-src]     | `Env`, `Copy`, and `Paste`                                | [Tape reference](../reference/tape-reference/#copy-text-and-paste)                            |
 | [`mouse-input.tape`][mouse-input-src]         | clicks, drags, and wheel input decoded by a real program  | [Mouse commands](../reference/tape-reference/#mouse-commands)                                 |
 | [`mouse-pointer.tape`][mouse-pointer-src]     | the pointer, clicks, a drag, and the wheel in a recording | [Mouse pointer](../reference/tape-reference/#mouse-pointer)                                   |
+| [`resize.tape`][resize-src]                   | a Ratatui program changing layout during gradual resizes  | [`Resize`](../reference/tape-reference/#resize-columns-rows)                                  |
 | [`viewport-scroll.tape`][viewport-scroll-src] | `ScrollUp` and `ScrollDown` through scrollback            | [Scrolling](../reference/tape-reference/#scrollupduration-count-and-scrolldownduration-count) |
 
 ### Outputs
@@ -218,6 +219,7 @@ Use `examples/waits.tape` when debugging timing. It shows the three wait targets
 [ratatui-diff-mouse-src]: https://github.com/joshka/betamax/blob/main/examples/ratatui-diff-mouse.tape
 [ratatui-diff-multi-file-src]: https://github.com/joshka/betamax/blob/main/examples/ratatui-diff-multi-file.tape
 [ratatui-diff-resize-src]: https://github.com/joshka/betamax/blob/main/examples/ratatui-diff-resize.tape
+[resize-src]: https://github.com/joshka/betamax/blob/main/examples/resize.tape
 [ratatui-diff-unicode-src]: https://github.com/joshka/betamax/blob/main/examples/ratatui-diff-unicode.tape
 [ratatui-diff-ux-src]: https://github.com/joshka/betamax/blob/main/examples/ratatui-diff-ux.tape
 [rows-columns-src]: https://github.com/joshka/betamax/blob/main/examples/rows-columns.tape

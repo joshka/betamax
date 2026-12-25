@@ -161,7 +161,8 @@ AssertExit 0
 
 - `Env` goes at the top, with `Set` and `Output`.
 - Positions are zero-based `column row`: `AssertCells` takes one string per cell, and `AssertStyle`
-  takes a width before the style. `Resize` takes `columns rows` and resizes the running program.
+  takes a width before the style. `Resize` takes `columns rows` and resizes the running
+  program and its window; add `duration: 800ms` to do it gradually.
 - Assertions retry until they hold or `WaitTimeout` (15 s) passes, so they need no `Wait` first.
   `AssertText@3s` gives up sooner. `AssertAbsent@500ms` instead requires the text to stay away for
   that long.

@@ -104,6 +104,8 @@ requirement to preserve these exact files when a better boundary becomes clear.
   its geometry.
 - [`window.rs`](../crates/betamax-core/src/runner/window.rs): aggregate window style, effective
   margin and bar dimensions, buttons, window painting, and delegation to independent effects.
+- [`window_layer.rs`](../crates/betamax-core/src/runner/window_layer.rs): window pixels prepared once
+  per window size, which `Resize` changes.
 - [`window_shape.rs`](../crates/betamax-core/src/runner/window_shape.rs): continuous corner
   geometry, cached outer/inner coverage, and the matching shadow-distance profile.
 - [`border.rs`](../crates/betamax-core/src/runner/border.rs): inset outline configuration, automatic

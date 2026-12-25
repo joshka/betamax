@@ -13,7 +13,7 @@ use libghostty_vt::terminal::ScrollViewport;
 use libghostty_vt::{RenderState, Terminal};
 use miette::miette;
 
-use super::engine::CaptureRequest;
+use super::engine::{CaptureRequest, PixelSize};
 use super::fonts;
 use super::graphics::placeholder::{PlaceholderCell, PlaceholderRow};
 use super::graphics::{GridGeometry, ImageCompositor};
@@ -78,6 +78,14 @@ impl RasterRenderer {
             cell_renderer,
             images: ImageCompositor::default(),
             previous: None,
+        }
+    }
+
+    /// Draw later frames at this size.
+    pub(super) fn set_canvas(&mut self, canvas: PixelSize) {
+        if self.request.canvas != canvas {
+            self.request.canvas = canvas;
+            self.previous = None;
         }
     }
 

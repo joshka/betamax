@@ -4,7 +4,9 @@
 //! owns its own metrics and drawing; this module resolves their shared bounds and drawing order.
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use super::canvas::{Canvas, PixelRect};
@@ -20,8 +22,8 @@ use super::keyboard_overlay::{
 use super::margin::margin_backdrop;
 use super::mouse_pointer::{draw_pointer, PointerFrame, PointerSettings};
 use super::window::WindowStyle;
-use super::window_shape::WindowOutline;
-use crate::ghostty::{TerminalTheme, TextSettings};
+use super::window_layer::WindowLayer;
+use crate::ghostty::{PixelSize, TerminalTheme, TextSettings};
 use crate::media::{Frame, FrameMemory, FrameSource, PackedFrames};
 use crate::{DiagnosticCode, Error, Result};
 
@@ -81,15 +83,13 @@ pub(super) struct Presentation {
     pub(super) style: WindowStyle,
     /// Cached margin canvas, prepared after all startup settings have been applied. Opaque unless
     /// the margin fill is transparent.
-    backdrop: Canvas,
+    margin_fill: Canvas,
     /// Whether the margin fill left any backdrop pixel translucent, so outputs need alpha.
     margin_has_alpha: bool,
-    /// Cached bar fill and buttons, prepared with the backdrop after startup settings.
-    bar_overlay: Canvas,
-    /// Cached shell fill, including decoration outside the terminal rectangle.
-    window_canvas: Canvas,
-    /// Prepared continuous window and inset-border coverage.
-    outline: Option<WindowOutline>,
+    /// The window at its starting size, prepared with the margin after startup settings.
+    window: Option<Arc<WindowLayer>>,
+    /// The window at the last other size drawn, after `Resize`.
+    resized_window: RefCell<Option<Arc<WindowLayer>>>,
     /// Theme-colored backing for the presentation row in GIF output over a non-opaque margin.
     gif_row_plate: Option<(Canvas, PixelRect)>,
     /// Whether the tape uses presentation captions.
@@ -109,11 +109,10 @@ impl Presentation {
             height: DEFAULT_HEIGHT,
             text: TextSettings::default(),
             style: WindowStyle::new(&theme),
-            backdrop: Canvas::new(0, 0, theme.background)?,
+            margin_fill: Canvas::new(0, 0, theme.background)?,
             margin_has_alpha: false,
-            bar_overlay: Canvas::transparent(0, 0)?,
-            window_canvas: Canvas::transparent(0, 0)?,
-            outline: None,
+            window: None,
+            resized_window: RefCell::new(None),
             gif_row_plate: None,
             caption_overlay: false,
             keyboard_overlay: KeyboardOverlaySettings::default(),
@@ -138,72 +137,49 @@ impl Presentation {
     ///
     /// `tape_dir` is a fallback base for relative `MarginFill` image paths.
     pub(super) fn prepare_backdrop(&mut self, tape_dir: Option<&Path>) -> Result<()> {
-        self.backdrop = margin_backdrop(
+        self.margin_fill = margin_backdrop(
             self.width,
             self.height,
             self.style.margin_fill.as_deref(),
             self.theme.background,
             tape_dir,
         )?;
-        self.margin_has_alpha = self.backdrop.has_alpha();
-        let bounds = PixelRect {
-            x: self.style.effective_margin().left,
-            y: self.style.effective_margin().top,
-            width: self.terminal_canvas_width(),
-            height: self.terminal_canvas_height() + self.style.window_bar_height(),
-        };
-        let padding = self.text.padding;
-        let content = PixelRect {
-            x: bounds.x.saturating_add(padding),
-            y: bounds
-                .y
-                .saturating_add(self.style.window_bar_height())
-                .saturating_add(padding),
-            width: self
-                .terminal_canvas_width()
-                .saturating_sub(padding.saturating_mul(2)),
-            height: self
-                .terminal_canvas_height()
-                .saturating_sub(padding.saturating_mul(2)),
-        };
-        let border_width = if self.style.border.visible() {
-            self.style.border.width
-        } else {
-            0
-        };
-        let outline = WindowOutline::containing(
-            bounds,
-            content,
-            self.style.border_radius,
-            border_width,
-            self.style.effective_margin().min_side(),
-        )?;
-        self.style
-            .prepare_backdrop(&mut self.backdrop, outline.rect);
-        self.window_canvas = self.backdrop.clone();
-        let shell = outline.rect;
-        self.window_canvas.fill_rect(
-            shell.x,
-            shell.y,
-            shell.width,
-            shell.height,
-            self.theme.background,
-        );
-        if self.style.window_bar_height() > 0 {
-            self.window_canvas.fill_rect(
-                shell.x,
-                shell.y,
-                shell.width,
-                bounds.y + self.style.window_bar_height() - shell.y,
-                self.style.bar_color(self.theme.background),
-            );
-        }
-        self.gif_row_plate = self.prepare_gif_row_plate(outline.rect)?;
-        self.outline = Some(outline);
-        self.bar_overlay =
-            self.style
-                .prepare_bar(self.width, self.height, self.theme.background)?;
+        self.margin_has_alpha = self.margin_fill.has_alpha();
+        let layer = self.prepare_window(self.terminal_size())?;
+        self.gif_row_plate = self.prepare_gif_row_plate(layer.outline.rect)?;
+        self.window = Some(Arc::new(layer));
         Ok(())
+    }
+
+    /// Terminal canvas size before any `Resize`.
+    fn terminal_size(&self) -> PixelSize {
+        PixelSize::new(self.terminal_canvas_width(), self.terminal_canvas_height())
+    }
+
+    fn prepare_window(&self, terminal: PixelSize) -> Result<WindowLayer> {
+        WindowLayer::prepare(
+            &self.style,
+            &self.theme,
+            &self.text,
+            &self.margin_fill,
+            terminal,
+        )
+    }
+
+    /// The window for a terminal frame's size, prepared again only when `Resize` changed it.
+    fn window_for(&self, frame: &Frame) -> Result<Arc<WindowLayer>> {
+        let terminal = PixelSize::new(frame.width, frame.height);
+        let initial = self.window.as_ref().expect("prepared window");
+        if initial.terminal == terminal {
+            return Ok(Arc::clone(initial));
+        }
+        let mut resized = self.resized_window.borrow_mut();
+        if let Some(layer) = resized.as_ref().filter(|layer| layer.terminal == terminal) {
+            return Ok(Arc::clone(layer));
+        }
+        let layer = Arc::new(self.prepare_window(terminal)?);
+        *resized = Some(Arc::clone(&layer));
+        Ok(layer)
     }
 
     /// Prepare a theme-colored plate behind the presentation row for GIF output.
@@ -424,17 +400,11 @@ impl Presentation {
     ) -> Result<Frame> {
         let margin = self.style.effective_margin();
         let bar_height = self.style.window_bar_height();
-        let mut output = self.window_canvas.clone();
+        let window = self.window_for(frame)?;
+        let mut output = window.canvas.clone();
         output.blit(frame, margin.left, margin.top + bar_height)?;
-        self.style.draw(
-            &mut output,
-            &self.backdrop,
-            &self.bar_overlay,
-            self.outline.as_ref().expect("prepared window outline"),
-            &self.theme,
-            &self.text,
-            title,
-        )?;
+        self.style
+            .draw(&mut output, &window, &self.theme, &self.text, title)?;
         let active_caption = caption.filter(|caption| !caption.trim().is_empty());
         let keyboard_avoid_width = if self.keyboard_overlay.visible(keyboard_overlay_labels)
             && self.keyboard_overlay.location == KeyboardOverlayLocation::CaptionRow
@@ -452,7 +422,7 @@ impl Presentation {
                 &mut output,
                 keyboard_overlay_labels,
                 &self.text,
-                self.keyboard_overlay_anchor(),
+                self.keyboard_overlay_anchor(window.terminal),
                 caption_renderer,
             );
         }
@@ -517,7 +487,7 @@ impl Presentation {
         // Align with the keyboard chip row whenever the row can hold chips, so the caption does
         // not shift vertically as labels appear and expire.
         let text_y = if self.keyboard_overlay_in_caption_row() {
-            let keyboard_anchor = self.keyboard_overlay_anchor();
+            let keyboard_anchor = self.keyboard_overlay_anchor(self.terminal_size());
             let keyboard_row_height = KEYBOARD_OVERLAY_LINE_HEIGHT.ceil() as u32;
             let keyboard_text_y = keyboard_anchor
                 .bottom_y
@@ -542,16 +512,21 @@ impl Presentation {
     }
 
     /// Anchor for keyboard overlay chips in final output-frame coordinates.
-    fn keyboard_overlay_anchor(&self) -> KeyboardOverlayAnchor {
+    ///
+    /// Corner locations follow the window, whose terminal is `terminal` pixels. The presentation
+    /// row stays at the bottom of the image, so captions and chips do not move on `Resize`.
+    fn keyboard_overlay_anchor(&self, terminal: PixelSize) -> KeyboardOverlayAnchor {
         let margin = self.style.effective_margin();
         let terminal_left_x = margin.left.min(self.width);
-        let terminal_right_x = self.width.saturating_sub(margin.right);
+        let terminal_right_x = terminal_left_x
+            .saturating_add(terminal.width)
+            .min(self.width.saturating_sub(margin.right));
         let terminal_top_y = margin
             .top
             .saturating_add(self.style.window_bar_height())
             .min(self.height);
         let terminal_bottom_y = terminal_top_y
-            .saturating_add(self.terminal_canvas_height())
+            .saturating_add(terminal.height)
             .min(self.height.saturating_sub(margin.bottom));
 
         match self.keyboard_overlay.location {

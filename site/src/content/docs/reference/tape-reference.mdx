@@ -185,8 +185,9 @@ grid and output size, for example `terminal 80x24 cells, output 1104x622 px`.
 
 `Set Columns` and `Set Rows` choose the starting grid and size the output around it.
 [`Resize`](#resize-columns-rows) changes the grid mid-tape and keeps the output size fixed: a
-smaller grid leaves empty canvas, and a larger one is clipped. Use `Set` to size the recording,
-and `Resize` to test how an application reacts when its terminal changes size.
+smaller grid draws a smaller window, and a grid larger than the starting one is clipped. Use `Set`
+to size the recording, and `Resize` to test how an application reacts when its terminal changes
+size.
 
 `Set KeyboardOverlay Input` draws input labels on generated PNG, GIF, video,
 screenshot, and frame-sequence media. Labels appear when input is queued and linger briefly after
@@ -843,10 +844,31 @@ Wait+Screen@5s "narrow layout"
 State target/narrow.json
 ```
 
-The media canvas, font metrics, decorations, and padding stay fixed for the entire tape. To size
-the recording in cells, use [`Set Columns` and `Set Rows`](#sizing-in-cells) instead. The live
-grid starts at the same top-left origin as the original grid. Shrinking leaves unused canvas space
-in the terminal background color; growing beyond the canvas clips the rendered grid. State JSON
+`Resize` jumps to the new size. Add a duration to resize over exactly that time, like dragging the
+window's corner, as [`resize.tape`][resize-src] does. The program gets a new size at most once per
+capture frame:
+
+```tape
+Resize 50 16 duration: 800ms
+```
+
+The window follows the grid: its bar, border, corners, and shadow are redrawn at the new size, with
+the top-left corner in place. The output image keeps its size, so the margin fill shows where the
+window was. The window never grows past its starting size; a larger grid is clipped. To record a
+window that grows, start at the largest size and shrink it while [hidden](#hide):
+
+```tape
+Set Columns 100
+Set Rows 30
+Hide
+Resize 60 20
+Show
+Sleep 1s
+Resize 100 30 duration: 800ms
+```
+
+Captions and the caption-row keyboard overlay stay at the bottom of the image. To size the recording
+in cells, use [`Set Columns` and `Set Rows`](#sizing-in-cells) instead. State JSON
 and subsequent mouse bounds use the live grid even for clipped cells. The pointer clamps to the
 last valid column and row after shrinking; held buttons remain held.
 
@@ -1378,3 +1400,4 @@ export MANPAGER='less -R --use-color -Dd+b -Du+g'
 [video-encoding]: ../../authoring/outputs/#video-encoding
 [gif]: ../../authoring/outputs/#gif-encoding
 [webp]: ../../authoring/outputs/#webp-encoding
+[resize-src]: https://github.com/joshka/betamax/blob/main/examples/resize.tape

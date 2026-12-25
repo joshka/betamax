@@ -82,6 +82,8 @@ pub(super) struct PtySession {
     paced_until: Option<Instant>,
     /// Cell the last `MouseMove` reached, where a glide starts.
     pub(super) pointer: (u16, u16),
+    /// Current columns and rows, where a gradual `Resize` starts.
+    pub(super) grid: (u16, u16),
     /// Press and wheel commands that sent nothing because mouse reporting was off.
     pub(super) mouse_ignored: usize,
     /// Names of inherited variables the shell did not get.
@@ -187,6 +189,7 @@ impl PtySession {
             sync_hold_started: None,
             paced_until: None,
             pointer: (0, 0),
+            grid: (settings.columns, settings.rows),
             mouse_ignored: 0,
             removed_environment,
         })
@@ -222,12 +225,13 @@ impl PtySession {
     }
 
     /// Change kernel winsize and notify the child through the normal PTY resize mechanism.
-    pub(super) fn resize(&self, columns: u16, rows: u16, settings: &Settings) -> Result<()> {
+    pub(super) fn resize(&mut self, columns: u16, rows: u16, settings: &Settings) -> Result<()> {
         self.master
             .resize(pty_size(columns, rows, settings))
             .map_err(|error| {
                 miette!("failed to resize PTY to {columns} columns by {rows} rows: {error}")
             })?;
+        self.grid = (columns, rows);
         Ok(())
     }
 
@@ -852,7 +856,7 @@ mod tests {
             Tape::parse("Set Shell \"/usr/bin/true\"\nSet Columns 80\nSet Rows 24\nSet Padding 60")
                 .unwrap();
         let settings = Settings::from_tape(&tape).unwrap();
-        let pty = PtySession::spawn(&settings).unwrap();
+        let mut pty = PtySession::spawn(&settings).unwrap();
 
         let text = &settings.presentation.text;
         let spawned = pty.master.get_size().unwrap();
