@@ -14,11 +14,12 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
+use libghostty_vt::style::RgbColor;
 use miette::miette;
 
 use super::caption::CaptionRenderer;
 use super::mouse_pointer::PointerFrame;
-use super::presentation::Presentation;
+use super::presentation::{Presentation, WindowContent};
 use crate::media::{Frame, FrameMemory, FramePacker, PackedFrame};
 use crate::Result;
 
@@ -82,6 +83,7 @@ pub(super) struct Job {
     pub(super) caption: Option<String>,
     pub(super) keyboard_overlay_labels: Vec<String>,
     pub(super) window_title: Option<String>,
+    pub(super) background: Option<RgbColor>,
     pub(super) pointer: Option<PointerFrame>,
 }
 
@@ -151,7 +153,10 @@ impl Decorator {
                         job.caption.as_deref(),
                         &job.keyboard_overlay_labels,
                         &mut renderer,
-                        job.window_title.as_deref(),
+                        WindowContent {
+                            title: job.window_title.as_deref(),
+                            background: job.background,
+                        },
                         job.pointer.as_ref(),
                     )?;
                     frames.push(packer.pack(decorated));

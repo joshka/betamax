@@ -9,6 +9,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use libghostty_vt::style::RgbColor;
+
 use super::canvas::{Canvas, PixelRect};
 use super::caption::{
     caption_font_size, caption_overlay_height, CaptionLayout, CaptionRenderer, CAPTION_LINE_HEIGHT,
@@ -98,6 +100,15 @@ pub(super) struct Presentation {
     pub(super) keyboard_overlay: KeyboardOverlaySettings,
     /// Mouse pointer style, which the tape may change as it runs.
     pub(super) pointer: PointerSettings,
+}
+
+/// What the program shows in the window, as of the frame being decorated.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct WindowContent<'a> {
+    /// Title to draw in the bar, or the tape's own when absent.
+    pub(super) title: Option<&'a str>,
+    /// Background around the terminal cells, or the theme's when absent.
+    pub(super) background: Option<RgbColor>,
 }
 
 impl Presentation {
@@ -329,19 +340,25 @@ impl Presentation {
         caption: Option<&str>,
         keyboard_overlay_labels: &[String],
     ) -> Result<Frame> {
-        self.decorate_frame_with_title(frame, caption, keyboard_overlay_labels, None, None)
+        self.decorate_frame_with_content(
+            frame,
+            caption,
+            keyboard_overlay_labels,
+            WindowContent::default(),
+            None,
+        )
     }
 
-    /// Decorate a checkpoint with its currently resolved title.
+    /// Decorate a checkpoint with its current title and background.
     ///
     /// Only `Screenshot+Mouse` passes a `pointer`; other still images leave it out so image
     /// comparisons do not depend on the mouse.
-    pub(super) fn decorate_frame_with_title(
+    pub(super) fn decorate_frame_with_content(
         &self,
         frame: &Frame,
         caption: Option<&str>,
         keyboard_overlay_labels: &[String],
-        title: Option<&str>,
+        content: WindowContent<'_>,
         pointer: Option<&PointerFrame>,
     ) -> Result<Frame> {
         let mut caption_renderer = CaptionRenderer::new();
@@ -350,7 +367,7 @@ impl Presentation {
             caption,
             keyboard_overlay_labels,
             &mut caption_renderer,
-            title,
+            content,
             pointer,
         )
     }
@@ -374,7 +391,10 @@ impl Presentation {
                     captured.caption.as_deref(),
                     &captured.keyboard_overlay_labels,
                     &mut caption_renderer,
-                    captured.window_title.as_deref(),
+                    WindowContent {
+                        title: captured.window_title.as_deref(),
+                        background: captured.background,
+                    },
                     captured.pointer.as_ref(),
                 )?,
                 delay,
@@ -395,16 +415,22 @@ impl Presentation {
         caption: Option<&str>,
         keyboard_overlay_labels: &[String],
         caption_renderer: &mut CaptionRenderer,
-        title: Option<&str>,
+        content: WindowContent<'_>,
         pointer: Option<&PointerFrame>,
     ) -> Result<Frame> {
         let margin = self.style.effective_margin();
         let bar_height = self.style.window_bar_height();
         let window = self.window_for(frame)?;
         let mut output = window.canvas.clone();
+        if let Some(background) = content
+            .background
+            .filter(|background| *background != self.theme.background)
+        {
+            window.fill_body(&mut output, background);
+        }
         output.blit(frame, margin.left, margin.top + bar_height)?;
         self.style
-            .draw(&mut output, &window, &self.theme, &self.text, title)?;
+            .draw(&mut output, &window, &self.theme, &self.text, content.title)?;
         let active_caption = caption.filter(|caption| !caption.trim().is_empty());
         let keyboard_avoid_width = if self.keyboard_overlay.visible(keyboard_overlay_labels)
             && self.keyboard_overlay.location == KeyboardOverlayLocation::CaptionRow

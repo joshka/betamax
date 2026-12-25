@@ -15,7 +15,8 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use super::capture::{capture_frame, CaptureState};
+use super::capture::CaptureState;
+use super::presentation::WindowContent;
 use super::pty::ShellStatus;
 use super::settings::Settings;
 use super::unwritten::UnwrittenOutputs;
@@ -218,13 +219,17 @@ impl FailureBundle {
             }
             Err(error) => self.errors.push(format!("{STATE_FILE}: {error}")),
         }
-        let screenshot = capture_frame(terminal, settings, capture.frame_count())
+        let screenshot = terminal
+            .capture_frame_with_cursor(settings.cursor_visible(capture.frame_count()))
             .and_then(|frame| {
-                settings.presentation.decorate_frame_with_title(
+                settings.presentation.decorate_frame_with_content(
                     &frame,
                     capture.caption.as_deref(),
                     &capture.keyboard_overlay.labels(),
-                    capture.window_title.as_deref(),
+                    WindowContent {
+                        title: capture.window_title.as_deref(),
+                        background: terminal.frame_background(),
+                    },
                     None,
                 )
             })

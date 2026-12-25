@@ -88,6 +88,11 @@ impl RasterRenderer {
         }
     }
 
+    /// The terminal's default background in the last rendered frame, which fills its padding.
+    pub(super) fn background(&self) -> Option<RgbColor> {
+        self.previous.as_ref().map(|(colors, _)| colors.background)
+    }
+
     /// Render the visible terminal viewport to an RGBA frame.
     ///
     /// libghostty-vt provides rows, cells, styles, resolved colors, and cursor metadata. This

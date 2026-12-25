@@ -282,6 +282,10 @@ impl TerminalSession for GhosttySession {
         Ok(frame)
     }
 
+    fn frame_background(&self) -> Option<libghostty_vt::style::RgbColor> {
+        self.renderer.borrow().background()
+    }
+
     fn viewport_lines(&mut self) -> Result<Vec<String>> {
         self.renderer.borrow_mut().viewport_lines(&self.terminal)
     }
