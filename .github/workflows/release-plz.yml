@@ -7,7 +7,6 @@ name: Release-plz
 permissions: {}
 
 env:
-  LIBGHOSTTY_VT_SYS_CPU: baseline
   # Oldest macOS the release binaries claim to run on: the releases Apple still patches.
   MACOSX_DEPLOYMENT_TARGET: "14.0"
 
@@ -161,7 +160,7 @@ jobs:
         with:
           prefix-key: v2-rust-baseline
           key: release-${{ matrix.target }}-${{ hashFiles('.mise.toml') }}
-          env-vars: CARGO CC CFLAGS CXX CMAKE RUST LIBGHOSTTY
+          env-vars: CARGO CC CFLAGS CXX CMAKE RUST
           cache-targets: true
       - name: Install cargo-zigbuild
         if: ${{ matrix.glibc }}
@@ -174,14 +173,14 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: mise run build-release -- "$TARGET"
-      # cargo-zigbuild links with the mise-pinned Zig against glibc stubs for the `.<version>` suffix
+      # cargo-zigbuild links with Zig against glibc stubs for the `.<version>` suffix
       # and writes the binary to the usual target/<triple> directory.
       - name: Build CLI for glibc ${{ matrix.glibc }}
         if: ${{ matrix.glibc }}
         env:
           TARGET: ${{ matrix.target }}
           GLIBC: ${{ matrix.glibc }}
-        run: cargo zigbuild --locked --release -p betamax --target "$TARGET.$GLIBC"
+        run: mise exec zig@0.15.2 -- cargo zigbuild --locked --release -p betamax --target "$TARGET.$GLIBC"
       - name: Check glibc floor
         if: ${{ matrix.glibc }}
         env:

@@ -6,7 +6,7 @@ site/dist
 site/node_modules
 examples/output
 
-# Machine-specific mise settings, including optional macOS SDK selection.
+# Machine-specific mise settings.
 /mise.local.toml
 /.mise.local.toml
 

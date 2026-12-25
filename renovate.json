@@ -38,16 +38,6 @@
       ],
       "groupName": "{{manager}} non-major",
       "groupSlug": "{{manager}}-non-major"
-    },
-    {
-      "description": "libghostty-vt-sys needs this exact Zig version; bump them together by hand",
-      "matchManagers": [
-        "mise"
-      ],
-      "matchDepNames": [
-        "zig"
-      ],
-      "enabled": false
     }
   ],
   "constraints": {

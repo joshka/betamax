@@ -35,8 +35,8 @@ as GIFs, screenshots, videos, and JSON snapshots for tests, on macOS and Linux. 
 | `docs/`                | Contributor and maintainer docs, starting at [docs/README.md](docs/README.md) |
 | `scripts/`             | Helpers behind the `mise run` tasks                                           |
 
-For local development, `mise install` sets up the pinned toolchain, including Zig 0.15.2, and
-`mise run check` runs the CI checks. Before changing this file or the crate READMEs, see
+For local development, `mise install` installs the repository tools and `mise run check`
+runs the CI checks. Before changing this file or the crate READMEs, see
 [READMEs and media](docs/readmes-and-media.md).
 
 Betamax is licensed under MIT or Apache-2.0. Third-party notices are in

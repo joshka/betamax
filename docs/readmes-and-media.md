@@ -1,7 +1,7 @@
 # READMEs and media
 
 Betamax has several entry pages, and each one has a different job. Detail, including install
-options and the Zig toolchain, belongs on the [docs site](https://www.joshka.net/betamax/). The
+options, belongs on the [docs site](https://www.joshka.net/betamax/). The
 READMEs link to it instead of repeating it.
 
 ## Entry pages
@@ -19,7 +19,7 @@ walkthrough; those live on the crates.io page and the docs site.
 
 The crates.io README advertises the CLI: the pitch, the hero recording, the feature bullets, a tape
 with what each part does, and a short install section. Install lists `cargo binstall` and Homebrew
-and says that `cargo install` works but needs Zig 0.15.2. Everything else links to the docs site.
+and says that `cargo install` works too. Everything else links to the docs site.
 
 The feature bullets name what Betamax does that VHS does not. Leave out work that only matches VHS,
 such as GIF size; that belongs in [Differences from VHS](vhs-differences.md) if anywhere.

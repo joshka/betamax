@@ -2,7 +2,6 @@
 rumdl = "0.4.2"
 node = "lts"
 pnpm = "10.34.10"
-zig = "0.15.2"
 
 [tasks.default]
 run = "mise tasks ls"

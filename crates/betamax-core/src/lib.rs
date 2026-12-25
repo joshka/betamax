@@ -1,7 +1,7 @@
 #![warn(missing_docs)]
 #![cfg_attr(
     windows,
-    doc = "This crate is not supported on Windows because libghostty-vt-sys does not support Windows builds."
+    doc = "This crate is not supported on Windows because it uses Unix terminal and file APIs."
 )]
 
 //! Core library for Betamax terminal capture.
@@ -58,7 +58,9 @@
 //! libghostty exposes more rendering functionality.
 
 #[cfg(windows)]
-compile_error!("betamax-core is not supported on Windows because libghostty-vt-sys does not support Windows builds.");
+compile_error!(
+    "betamax-core is not supported on Windows because it uses Unix terminal and file APIs."
+);
 
 mod assertion;
 mod code;

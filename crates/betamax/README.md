@@ -76,9 +76,8 @@ cargo binstall betamax
 brew install joshka/tap/betamax
 ```
 
-`cargo install betamax` also works, but it builds Ghostty's terminal library from source and needs
-Zig 0.15.2 (which [mise](https://mise.jdx.dev/) can install), so prefer the prebuilt binaries
-above. Betamax runs on macOS and Linux. See [Install][install] for details, including `ffmpeg` for
+`cargo install betamax` also works, and builds everything from source. Betamax
+runs on macOS and Linux. See [Install][install] for details, including `ffmpeg` for
 video output.
 
 Homebrew also installs shell completions and man pages. Otherwise, generate them with

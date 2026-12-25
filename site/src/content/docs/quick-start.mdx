@@ -7,8 +7,7 @@ description: Install Betamax and render your first tape.
 
 <div class="bm-guide-lede">
 
-Betamax currently supports macOS and Linux. Windows is not supported because the upstream
-[`libghostty-vt-sys`](../reference/vhs-differences/) native build does not support Windows.
+Betamax currently supports macOS and Linux. Windows is not supported.
 
 </div>
 
@@ -59,9 +58,8 @@ manifest; for 0.3.0, use Homebrew or cargo-binstall. The release signer's finger
 `ps1_bhdbr6k4ktbuamxnsuhnrmnl6q`; pass it to `packslip install --pin` to check the signer on first
 install.
 
-`cargo install betamax` also works, but it builds Ghostty's terminal library from source and needs
-Zig 0.15.2 on `PATH`. See [Build from source](../reference/development/#build-from-source), or use
-one of the prebuilt binaries.
+`cargo install betamax` also works, and builds everything from source. See
+[Build from source](../reference/development/#build-from-source).
 
 GIF, PNG, screenshot, and state JSON outputs are written in process. MP4 and WebM output require
 [ffmpeg](../authoring/outputs/#video-encoding) on `PATH`.
