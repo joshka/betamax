@@ -1,10 +1,11 @@
-//! libghostty-vt integration and software raster rendering.
+//! Terminal engine integration and software raster rendering.
 //!
-//! Betamax uses libghostty-vt as the terminal model and render-state source. Because libghostty
+//! Betamax uses qwertty-term, a Rust port of Ghostty's terminal core, as the terminal model and
+//! render-state source. It has the libghostty-vt API and is imported under that name. Because it
 //! does not yet expose a stable off-screen screenshot renderer, this module currently rasterizes
-//! the libghostty-vt render state with `cosmic-text` and `swash`. The important contract is that
+//! the render state with `cosmic-text` and `swash`. The important contract is that
 //! terminal parsing, scrollback, styles, colors, cursor state, title, and working directory come
-//! from libghostty-vt rather than a JavaScript terminal emulator.
+//! from the engine rather than a JavaScript terminal emulator.
 //!
 //! # Examples
 //!

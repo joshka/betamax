@@ -2,9 +2,9 @@
 
 `betamax-core` is the reusable library behind Betamax.
 
-It parses tape files, runs terminal sessions through `portable-pty` and `libghostty-vt`, renders
-terminal frames, writes media outputs, and returns structured terminal state for snapshot-style
-tests.
+It parses tape files, runs terminal sessions through `portable-pty` and
+[qwertty-term](https://github.com/joshka/qwertty-term), renders terminal frames, writes media
+outputs, and returns structured terminal state for snapshot-style tests.
 
 ```rust
 use betamax_core::{Runner, Tape};

@@ -6,9 +6,9 @@ JSON snapshots of the screen.
 
 ![Installing Betamax, creating a tape, and rendering it, recorded with Betamax][hero-gif]
 
-- **One binary, no browser.** Betamax drives a real PTY, parses output with Ghostty's terminal
-  engine (`libghostty-vt`), and writes GIF, WebP, and PNG itself. No Chromium, ttyd, or xterm.js,
-  and no `ffmpeg` unless you want MP4 or WebM.
+- **One binary, no browser.** Betamax drives a real PTY, parses output with a Rust port of Ghostty's
+  terminal engine ([qwertty-term](https://github.com/joshka/qwertty-term)), and writes GIF, WebP,
+  and PNG itself. No Chromium, ttyd, or xterm.js, and no `ffmpeg` unless you want MP4 or WebM.
 - **Correct terminal output.** Wide characters, emoji, truecolor, and kitty, sixel, and iTerm2
   inline images.
 - **Tests, not just demos.** Wait for text on screen, then snapshot the viewport, scrollback, and

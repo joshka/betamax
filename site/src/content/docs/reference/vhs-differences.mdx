@@ -21,15 +21,15 @@ clever reuse of mature parts, but each part has to be installed and kept in step
 state lives inside a browser page that the tape can only see through screenshots and text scraping.
 
 Betamax runs a tape in one process. It starts the shell on a PTY, parses its output with
-[`libghostty-vt`][ghostty], the terminal core from [Ghostty][ghostty-app], and renders frames
-itself. GIF, WebP, PNG, and state JSON need only the `betamax` binary; ffmpeg is needed only for MP4
-and WebM. Because the parsed terminal state is right there, a tape can wait on it, assert on it, and
-save it as JSON. That is what makes the [testing features](#betamax-additions) possible, and it
-gives new features one place to live instead of several programs to coordinate.
+[qwertty-term][qwertty-term], a Rust port of the terminal core from [Ghostty][ghostty-app], and
+renders frames itself. GIF, WebP, PNG, and state JSON need only the `betamax` binary; ffmpeg is
+needed only for MP4 and WebM. Because the parsed terminal state is right there, a tape can wait on
+it, assert on it, and save it as JSON. That is what makes the [testing features](#betamax-additions)
+possible, and it gives new features one place to live instead of several programs to coordinate.
 
 The terminal emulator matters as much as the plumbing. Both tools run your real shell; what differs
 is the emulator interpreting its output. xterm.js is a terminal built for the browser, best known as
-the integrated terminal in VS Code. `libghostty-vt` is the core of [Ghostty][ghostty-app], a native
+the integrated terminal in VS Code. qwertty-term ports the core of [Ghostty][ghostty-app], a native
 terminal that aims for thorough, standards-faithful coverage of modern escape sequences. A tape
 renders what a native terminal would show, so TUIs that use newer terminal features look the way
 your users see them.
@@ -212,5 +212,5 @@ without post-processing. See [Window styling](../../authoring/window-styling/).
 [text-outputs]: ../tape-reference/#output-path
 [ttyd]: https://github.com/tsl0922/ttyd
 [xterm]: https://xtermjs.org/
-[ghostty]: https://github.com/ghostty-org/ghostty/tree/main/src/terminal
 [ghostty-app]: https://ghostty.org/
+[qwertty-term]: https://github.com/joshka/qwertty-term

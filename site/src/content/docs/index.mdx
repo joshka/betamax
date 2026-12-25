@@ -53,7 +53,7 @@ template: splash
 
 Write the commands to run, the text to type, and the output to wait for in a
 <a href="./authoring/tape-files/">tape file</a>. Betamax runs the session and saves the recording.
-It uses <a href="./reference/vhs-differences/">libghostty-vt</a> to parse terminal output and renders
+It uses <a href="./reference/vhs-differences/">qwertty-term</a> to parse terminal output and renders
 frames in Rust.
 
 <figure class="betamax-showcase">
@@ -103,7 +103,8 @@ frames in Rust.
     <h2>Ghostty-based parsing</h2>
     <div class="bm-stripes" aria-hidden="true"></div>
     <p>
-      <a href="./reference/vhs-differences/">libghostty-vt</a> interprets terminal output.
+      <a href="./reference/vhs-differences/">qwertty-term</a>, a Rust port of Ghostty's terminal core,
+      interprets terminal output.
       Choose colors from the bundled <a href="./authoring/themes/">Ghostty themes</a>.
     </p>
     <footer>

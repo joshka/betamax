@@ -1,7 +1,7 @@
 # Renderer fidelity fixtures
 
 The `betamax-core` integration tests `renderer_fidelity` and `sprite_rendering` form an acceptance
-suite for the published libghostty backend and its software renderer. It drives the public capture
+suite for the terminal engine and its software renderer. It drives the public capture
 API with controlled VT bytes, then checks terminal state and raster pixels. No shell, PTY, network,
 external TUI, clock, or sleep participates in the fixtures.
 
@@ -79,12 +79,12 @@ rectangular border. Both use geometric assertions rather than font-dependent ima
 
 ## Procedural sprite integration
 
-Betamax uses the published `qwertty-term-sprite` 0.4.0 rasterizer for its supported single-codepoint
+Betamax uses the published `qwertty-term-sprite` 0.5.0 rasterizer for its supported single-codepoint
 characters. Coverage includes the complete box-drawing and block-element ranges, Braille, and
 selected geometric shapes, Powerline separators, branch symbols, and legacy-computing symbols.
 The dependency's dispatch table defines coverage, including gaps; Betamax does not duplicate it.
 Ordinary text, unsupported symbols, and multi-codepoint graphemes use cosmic-text. Terminal parsing
-and state remain with libghostty-vt.
+and state come from the separate `qwertty-term-vt-compat` crate.
 
 The adapter supplies the same integer cell width and height used for terminal backgrounds and
 positions, including letter and line spacing. `Metrics::simple` supplies the crate's default stroke
@@ -98,7 +98,7 @@ font fallback. The compositor uses signed origins and clips at the canvas, prese
 between cells. All cell backgrounds are painted before any foreground glyphs, including across
 rows, so backgrounds cannot erase diagonals extending into neighboring cells.
 
-Vertical placement is verified against 0.4.0's `Canvas::into_glyph` implementation:
+Vertical placement is verified against 0.5.0's `Canvas::into_glyph` implementation:
 `bitmap_top = cell_top + cell_height - glyph.offset_y`, and
 `bitmap_left = cell_left + glyph.offset_x`. Despite the dependency's mixed baseline/cell-bottom
 wording, the text baseline must not be subtracted. Trimmed masks must not be stretched or centered.
@@ -129,7 +129,7 @@ all four sizes and appears beside the coverage specimens in the gallery.
 
 The published crate contains its own golden-parity tests and 36 reference PNGs; its README's
 statement that parity testing is deferred is stale. Betamax tests the integration and output path
-rather than copying those baselines or adopting the rest of qwertty-term.
+rather than copying those baselines.
 
 ## Acceptance criteria
 

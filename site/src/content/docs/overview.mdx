@@ -7,7 +7,7 @@ Betamax records terminal sessions as GIFs, screenshots, videos, and JSON snapsho
 [tape file][tape-files] specifies the commands to run, text to type, output to wait for, and files
 to save. Start with [Quick start][quick-start] to install Betamax and render your first tape.
 
-Betamax runs commands in a PTY, parses their output with [`libghostty-vt`][vhs-differences], and
+Betamax runs commands in a PTY, parses their output with [qwertty-term][vhs-differences], and
 renders frames with [cosmic-text][cosmic-text] and [swash][swash]. It writes images and state JSON
 in the Rust process. MP4 and WebM encoding uses [ffmpeg][video-encoding].
 
