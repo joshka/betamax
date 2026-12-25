@@ -7,7 +7,7 @@ use super::canvas::{rgb, Canvas, PixelRect};
 use super::insets::Insets;
 use super::margin::parse_hex_color;
 use super::shadow::Shadow;
-use super::window_shape::WindowOutline;
+use super::window_layer::WindowLayer;
 use super::window_title::WindowTitle;
 use crate::ghostty::{TerminalTheme, TextSettings};
 #[cfg(test)]
@@ -108,7 +108,9 @@ impl WindowStyle {
         }
     }
 
-    /// Prepare bar pixels once in output coordinates, preserving short-bar button clipping.
+    /// Prepare bar pixels once per window size, preserving short-bar button clipping.
+    ///
+    /// `width` is the window plus its side margins, which is less than the output after a shrink.
     pub(super) fn prepare_bar(
         &self,
         width: u32,
@@ -142,13 +144,10 @@ impl WindowStyle {
     }
 
     /// Paint cached chrome, then restore rounded corners from the backdrop.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn draw(
         &self,
         output: &mut Canvas,
-        backdrop: &Canvas,
-        bar_overlay: &Canvas,
-        outline: &WindowOutline,
+        window: &WindowLayer,
         theme: &TerminalTheme,
         text: &TextSettings,
         title: Option<&str>,
@@ -156,22 +155,19 @@ impl WindowStyle {
         let bar_height = self.window_bar_height();
         let bar = self.bar_color(theme.background);
         if bar_height > 0 {
-            output.composite_overlay(bar_overlay);
-            let buttons = WindowButtons::new(
-                output.width,
-                self.effective_margin(),
-                bar_height,
-                &self.window_bar,
-            );
-            let title_bounds = self.title_bounds(output.width, &buttons);
+            output.composite_overlay(&window.bar_overlay);
+            let margin = self.effective_margin();
+            let width = window.terminal.width.saturating_add(margin.horizontal());
+            let buttons = WindowButtons::new(width, margin, bar_height, &self.window_bar);
+            let title_bounds = self.title_bounds(width, &buttons);
             self.window_title
                 .draw(output, title_bounds, text, theme, bar, title)?;
         }
         if self.border.visible() {
             self.border
-                .draw(output, outline, backdrop, theme.background);
+                .draw(output, &window.outline, &window.backdrop, theme.background);
         } else if self.border_radius > 0 {
-            output.apply_window_mask(&outline.outer, outline.rect, backdrop);
+            output.apply_window_mask(&window.outline.outer, window.outline.rect, &window.backdrop);
         }
         Ok(())
     }
@@ -196,12 +192,12 @@ impl WindowStyle {
         parse_hex_color(color).unwrap_or(fallback)
     }
 
-    /// Resolve symmetric title clearance from the actual output-space button extent.
-    fn title_bounds(&self, output_width: u32, buttons: &WindowButtons) -> PixelRect {
+    /// Resolve symmetric title clearance from the actual button extent.
+    fn title_bounds(&self, framed_width: u32, buttons: &WindowButtons) -> PixelRect {
         let margin = self.effective_margin();
         let bounds = buttons.horizontal_bounds();
         let occupied_width = if self.window_bar.ends_with("Right") {
-            output_width
+            framed_width
                 .saturating_sub(margin.right)
                 .saturating_sub(bounds.start)
         } else {
@@ -211,7 +207,7 @@ impl WindowStyle {
         PixelRect {
             x: margin.left + inset,
             y: margin.top,
-            width: output_width
+            width: framed_width
                 .saturating_sub(margin.horizontal())
                 .saturating_sub(inset.saturating_mul(2)),
             height: self.window_bar_height(),

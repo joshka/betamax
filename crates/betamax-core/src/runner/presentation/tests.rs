@@ -33,7 +33,13 @@ fn caption_layout_shares_terminal_frame_edges_with_keyboard_overlay() {
             .saturating_sub(avoid_width)
     );
     assert_eq!(settings.presentation.presentation_overlay_right_x(), 304);
-    assert_eq!(settings.presentation.keyboard_overlay_anchor().right_x, 304);
+    assert_eq!(
+        settings
+            .presentation
+            .keyboard_overlay_anchor(settings.presentation.terminal_size())
+            .right_x,
+        304
+    );
     assert_eq!(settings.presentation.caption_overlay_left_x(), 16);
 }
 
@@ -86,7 +92,13 @@ fn presentation_overlay_edges_track_rounded_corner_optics() {
 
     assert_eq!(settings.presentation.presentation_overlay_right_x(), 304);
     assert_eq!(settings.presentation.caption_overlay_left_x(), 20);
-    assert_eq!(settings.presentation.keyboard_overlay_anchor().right_x, 300);
+    assert_eq!(
+        settings
+            .presentation
+            .keyboard_overlay_anchor(settings.presentation.terminal_size())
+            .right_x,
+        300
+    );
     assert_eq!(layout.text_x, 20);
 }
 
@@ -108,7 +120,13 @@ fn presentation_overlay_without_margin_uses_terminal_padding() {
 
     assert_eq!(settings.presentation.caption_overlay_left_x(), 20);
     assert_eq!(settings.presentation.caption_layout(0).unwrap().text_x, 20);
-    assert_eq!(settings.presentation.keyboard_overlay_anchor().right_x, 300);
+    assert_eq!(
+        settings
+            .presentation
+            .keyboard_overlay_anchor(settings.presentation.terminal_size())
+            .right_x,
+        300
+    );
 }
 
 #[test]
@@ -189,7 +207,9 @@ fn corner_keyboard_overlay_nestles_inside_terminal_edges() {
     )
     .unwrap();
     let settings = Settings::from_tape(&tape).unwrap();
-    let anchor = settings.presentation.keyboard_overlay_anchor();
+    let anchor = settings
+        .presentation
+        .keyboard_overlay_anchor(settings.presentation.terminal_size());
 
     assert!(matches!(anchor.horizontal, HorizontalAnchor::Left));
     assert!(matches!(anchor.vertical, VerticalAnchor::Bottom));
@@ -228,7 +248,7 @@ fn caption_row_keeps_the_gradient_behind_its_text() {
     assert_eq!(pixel(&frame, 0, y), [0, 0, 0, 255]);
     assert_eq!(pixel(&frame, 160, y), [128, 128, 128, 255]);
     assert_eq!(pixel(&frame, 319, y), [255, 255, 255, 255]);
-    let backdrop = settings.presentation.backdrop.clone().into_frame();
+    let backdrop = settings.presentation.margin_fill.clone().into_frame();
     let layout = settings.presentation.caption_layout(0).unwrap();
     assert!((layout.text_y..layout.text_y + layout.text_height)
         .any(|y| (layout.text_x..160).any(|x| pixel(&frame, x, y) != pixel(&backdrop, x, y))));
@@ -482,4 +502,84 @@ fn asymmetric_margin_places_the_window_by_side() {
     assert_eq!(pixel(&frame, 39, 100), BLACK);
     // Buttons sit half a bar in from the window's top-left corner.
     assert_ne!(pixel(&frame, 50, 20), BLUE);
+}
+
+#[test]
+fn window_follows_a_smaller_terminal_and_returns() {
+    let tape = Tape::parse(
+        r##"
+        Set Preset Default-0.1
+        Set Width 480
+        Set Height 240
+        Set Margin 20
+        Set MarginFill "#0000ff"
+        Set WindowBar ColorfulRight
+        Set WindowTitle "title"
+        Set KeyboardOverlay Keys
+        Set KeyboardOverlayLocation TopRight
+        "##,
+    )
+    .unwrap();
+    let settings = Settings::from_tape(&tape).unwrap();
+    let presentation = &settings.presentation;
+    let full = presentation.terminal_size();
+    let small = PixelSize::new(full.width - 160, full.height - 80);
+    let decorate = |size: PixelSize| {
+        let raw = Canvas::new(
+            size.width,
+            size.height,
+            super::super::canvas::rgb(255, 0, 0),
+        );
+        presentation
+            .decorate_frame_with_overlays(&raw.unwrap().into_frame(), None, &[])
+            .unwrap()
+    };
+    let before = decorate(full);
+    let shrunk = decorate(small);
+    let restored = decorate(full);
+    assert_eq!((shrunk.width, shrunk.height), (480, 240));
+    assert_eq!(before.pixels, restored.pixels);
+
+    let margin = [0, 0, 255, 255];
+    let bottom = 20 + presentation.style.window_bar_height() + small.height;
+    let right = 20 + small.width;
+    assert_eq!(pixel(&shrunk, right - 1, bottom - 1), [255, 0, 0, 255]);
+    for y in 0..240 {
+        assert_eq!(pixel(&shrunk, right, y), margin);
+    }
+    for x in 0..480 {
+        assert_eq!(pixel(&shrunk, x, bottom), margin);
+    }
+    // The bar matches one drawn at this size from the start: buttons move and the title recenters.
+    let smaller = Settings::from_tape(
+        &Tape::parse(
+            r##"
+        Set Preset Default-0.1
+        Set Width 320
+        Set Height 160
+        Set Margin 20
+        Set MarginFill "#0000ff"
+        Set WindowBar ColorfulRight
+        Set WindowTitle "title"
+        "##,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(smaller.presentation.terminal_size(), small);
+    let raw = Canvas::new(
+        small.width,
+        small.height,
+        super::super::canvas::rgb(255, 0, 0),
+    );
+    let native = smaller
+        .presentation
+        .decorate_frame_with_overlays(&raw.unwrap().into_frame(), None, &[])
+        .unwrap();
+    for y in 0..160 {
+        for x in 0..320 {
+            assert_eq!(pixel(&shrunk, x, y), pixel(&native, x, y), "at {x},{y}");
+        }
+    }
+    assert_eq!(presentation.keyboard_overlay_anchor(small).right_x, right);
 }

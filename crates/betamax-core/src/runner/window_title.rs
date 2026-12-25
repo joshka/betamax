@@ -18,6 +18,14 @@ const WINDOW_TITLE_FONT_SCALE: f32 = 0.4;
 /// Line height relative to the title font size.
 const WINDOW_TITLE_LINE_HEIGHT: f32 = 1.2;
 
+/// Prepared pixels for one title at one width; `None` when nothing is drawn.
+#[derive(Debug, Clone)]
+struct TitlePatch {
+    text: String,
+    width: u32,
+    pixels: Option<Frame>,
+}
+
 /// Initial title configuration and cached title patches shared by every output in a run.
 #[derive(Debug, Clone, Default)]
 pub(super) struct WindowTitle {
@@ -27,8 +35,8 @@ pub(super) struct WindowTitle {
     pub(super) color: String,
     /// Whether OSC title notifications update the displayed title.
     pub(super) follow_terminal: bool,
-    /// Up to 32 recently used opaque title patches, with immutable run geometry/style.
-    pixels: RefCell<VecDeque<(String, Option<Frame>)>>,
+    /// Up to 32 recently used opaque title patches by text and width, which `Resize` changes.
+    pixels: RefCell<VecDeque<TitlePatch>>,
 }
 
 // The prepared pixels are derived state, not part of configuration equality.
@@ -53,15 +61,19 @@ impl WindowTitle {
     ) -> Result<()> {
         let text = title.unwrap_or(&self.text);
         let mut pixels = self.pixels.borrow_mut();
-        let patch = if let Some(index) = pixels.iter().position(|(cached, _)| cached == text) {
+        let patch = if let Some(index) = pixels
+            .iter()
+            .position(|patch| patch.text == text && patch.width == bounds.width)
+        {
             pixels.remove(index).expect("located cache entry")
         } else {
-            (
-                text.to_owned(),
-                self.prepare(bounds, text_settings, theme, bar, text)?,
-            )
+            TitlePatch {
+                text: text.to_owned(),
+                width: bounds.width,
+                pixels: self.prepare(bounds, text_settings, theme, bar, text)?,
+            }
         };
-        if let Some(frame) = &patch.1 {
+        if let Some(frame) = &patch.pixels {
             output.blit(frame, bounds.x, bounds.y)?;
         }
         if pixels.len() == 32 {

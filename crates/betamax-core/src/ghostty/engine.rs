@@ -140,6 +140,8 @@ pub struct GhosttySession {
     title_capture: Rc<TitleCapture>,
     mouse: MouseInput,
     cell_size: (u32, u32),
+    /// Grid and canvas at the start, which later canvases are measured from.
+    initial: (TerminalGrid, PixelSize),
     /// Sixel and iTerm2 image translation in front of the terminal.
     inline_images: InlineImages,
 }
@@ -213,8 +215,13 @@ impl GhosttySession {
         install_capability_replies(&mut terminal, cell_width, cell_height)?;
         install_theme_colors(&mut terminal, &request.theme)?;
 
+        let initial = (
+            TerminalGrid::new(request.grid.columns.max(1), request.grid.rows.max(1)),
+            request.canvas,
+        );
         Ok(Self {
             terminal,
+            initial,
             pending_pty_reply,
             mouse: MouseInput::new(
                 TerminalGrid::new(request.grid.columns.max(1), request.grid.rows.max(1)),
@@ -293,6 +300,7 @@ impl TerminalSession for GhosttySession {
             .resize(grid.columns, grid.rows, self.cell_size.0, self.cell_size.1)
             .map_err(vt_error("failed to resize libghostty-vt terminal"))?;
         self.mouse.resize(grid);
+        self.renderer.borrow_mut().set_canvas(self.canvas_for(grid));
         Ok(())
     }
 
@@ -357,6 +365,28 @@ impl TerminalSession for GhosttySession {
 }
 
 impl GhosttySession {
+    /// Canvas for a resized grid: smaller by the cells removed, and never larger than at the start.
+    ///
+    /// Measuring from the starting canvas keeps its padding and any spare pixels beside the grid,
+    /// so returning to the starting grid returns to exactly the starting canvas.
+    fn canvas_for(&self, grid: TerminalGrid) -> PixelSize {
+        let (initial, canvas) = self.initial;
+        let shrink = |pixels: u32, from: u16, to: u16, cell: u32| {
+            pixels
+                .saturating_sub(u32::from(from.saturating_sub(to)).saturating_mul(cell))
+                .max(1)
+        };
+        PixelSize::new(
+            shrink(
+                canvas.width,
+                initial.columns,
+                grid.columns,
+                self.cell_size.0,
+            ),
+            shrink(canvas.height, initial.rows, grid.rows, self.cell_size.1),
+        )
+    }
+
     /// Feed raw PTY bytes into libghostty-vt.
     pub fn write_vt(&mut self, bytes: &[u8]) {
         <Self as TerminalSession>::write_vt(self, bytes);

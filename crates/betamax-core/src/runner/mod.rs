@@ -64,6 +64,7 @@ mod shadow;
 mod text_output;
 mod unwritten;
 mod window;
+mod window_layer;
 mod window_shape;
 mod window_title;
 
@@ -197,7 +198,11 @@ pub trait TerminalSession {
         ))
     }
 
-    /// Resize the live terminal grid, keeping the capture canvas fixed.
+    /// Resize the live terminal grid.
+    ///
+    /// Later frames may be smaller than the opening [`CaptureRequest::canvas`], never larger. The
+    /// runner draws the window around the frame it gets, so a backend that keeps its frame size
+    /// keeps its window size.
     ///
     /// # Errors
     ///
@@ -1052,7 +1057,11 @@ where
             Command::AssertExit { status, timeout } => {
                 session.assert_exit(terminal, *status, *timeout, settings, capture)?
             }
-            Command::Resize { columns, rows } => {
+            Command::Resize {
+                columns,
+                rows,
+                duration,
+            } => {
                 if *columns == 0 || *rows == 0 {
                     return Err(Error::new(
                         DiagnosticCode::InvalidArgument,
@@ -1060,15 +1069,26 @@ where
                     ));
                 }
                 session.apply_queued(terminal)?;
-                terminal.resize(TerminalGrid::new(*columns, *rows))?;
-                // The terminal clamps its pointer into the new grid; glides start from there.
-                session.pointer = (
-                    session.pointer.0.min(columns - 1),
-                    session.pointer.1.min(rows - 1),
-                );
-                capture.pointer.clamp_to(*columns, *rows);
-                session.resize(*columns, *rows, settings)?;
-                session.drain_for(terminal, settings.capture_interval(), settings, capture)?;
+                let interval = settings.capture_interval();
+                let target = (*columns, *rows);
+                let path = match duration {
+                    Some(duration) => glide_path(session.grid, target, *duration, interval),
+                    None => vec![(target, interval)],
+                };
+                let last = path.len() - 1;
+                for (index, (grid, hold)) in path.into_iter().enumerate() {
+                    if grid != session.grid || index == last {
+                        terminal.resize(TerminalGrid::new(grid.0, grid.1))?;
+                        // The terminal clamps its pointer into the new grid; glides start there.
+                        session.pointer = (
+                            session.pointer.0.min(grid.0 - 1),
+                            session.pointer.1.min(grid.1 - 1),
+                        );
+                        capture.pointer.clamp_to(grid.0, grid.1);
+                        session.resize(grid.0, grid.1, settings)?;
+                    }
+                    session.drain_for(terminal, hold, settings, capture)?;
+                }
             }
             Command::ScrollViewport {
                 direction,
@@ -1522,7 +1542,16 @@ fn describe_command(command: &Command) -> String {
                 .unwrap_or_default();
             format!("AssertExit{limit} {status}")
         }
-        Command::Resize { columns, rows } => format!("Resize {columns} {rows}"),
+        Command::Resize {
+            columns,
+            rows,
+            duration,
+        } => {
+            let duration = duration
+                .map(|duration| format!(" duration: {}", describe_duration(duration)))
+                .unwrap_or_default();
+            format!("Resize {columns} {rows}{duration}")
+        }
         Command::ScrollViewport {
             direction,
             delay,
@@ -1741,6 +1770,8 @@ fn describe_chars(text: &str, quoted: bool) -> String {
 
 /// The cells a glide reports and how long each holds, one step per capture frame.
 ///
+/// `Resize` uses the same path, with a grid size in place of a cell.
+///
 /// A mouse reports its position at a fixed rate, so a glide takes one step per capture interval
 /// whatever its distance: each step is the cell on the straight line at that point in time, and
 /// the last lands exactly on the target. The holds add up to exactly `duration`.
@@ -1846,6 +1877,8 @@ mod tests {
             "MouseUp@40ms Middle",
             "MouseScroll Down 3",
             "MouseMove@1s 60 8 duration: 500ms",
+            "Resize 50 16",
+            "Resize 50 16 duration: 500ms",
         ];
         let tape = Tape::parse(&commands.join("\n")).unwrap();
         let described: Vec<_> = tape.commands.iter().map(describe_command).collect();

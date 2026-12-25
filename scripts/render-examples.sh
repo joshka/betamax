@@ -13,6 +13,8 @@ mkdir -p examples/output
 mkdir -p target/betamax-examples
 
 cargo run --quiet -- validate examples/*.tape
+# resize.tape records this program, which is outside the Betamax workspace.
+cargo build --quiet --manifest-path examples/resize-demo/Cargo.toml --target-dir examples/resize-demo/target
 
 for tape in examples/*.tape; do
   echo "rendering ${tape}"

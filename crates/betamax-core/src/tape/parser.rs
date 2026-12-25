@@ -522,20 +522,12 @@ fn parse_tokens(
                     parse_mouse(line_number, name, tokens, cursor)?;
                 // A move may glide over a labeled duration, as gradients label `to:` and `angle:`.
                 let mut duration = None;
-                if matches!(event, MouseEvent::Move { .. })
-                    && tokens
-                        .get(cursor + consumed)
-                        .is_some_and(|token| !token.quoted && &**token == "duration:")
-                {
-                    let value =
-                        required_token(line_number, tokens, cursor + consumed + 1, "duration")?;
-                    duration = Some(parse_duration(value).map_err(|error| {
-                        Error::new(
-                            DiagnosticCode::InvalidArgument,
-                            format!("line {line_number}: invalid MouseMove duration: {error}"),
-                        )
-                    })?);
-                    consumed += 2;
+                if matches!(event, MouseEvent::Move { .. }) {
+                    duration =
+                        labeled_duration(line_number, "MouseMove", tokens, cursor + consumed)?;
+                    if duration.is_some() {
+                        consumed += 2;
+                    }
                 }
                 commands.push(Command::Mouse {
                     event,
@@ -575,7 +567,8 @@ fn parse_tokens(
                     return Err(Error::new(
                         DiagnosticCode::InvalidArgument,
                         format!(
-                        "line {line_number}: Resize does not accept @duration; use Wait for redraw"
+                        "line {line_number}: Resize does not accept @duration; use `duration: <time>` after \
+                         the size to resize gradually, or Wait for redraw"
                     ),
                     ));
                 }
@@ -587,8 +580,16 @@ fn parse_tokens(
                     line_number,
                     required_token(line_number, tokens, cursor + 1, "resize rows")?,
                 )?;
-                commands.push(Command::Resize { columns, rows });
                 cursor += 2;
+                let duration = labeled_duration(line_number, "Resize", tokens, cursor)?;
+                if duration.is_some() {
+                    cursor += 2;
+                }
+                commands.push(Command::Resize {
+                    columns,
+                    rows,
+                    duration,
+                });
             }
             "Hide" => commands.push(Command::Hide),
             "Show" => commands.push(Command::Show),
@@ -758,6 +759,28 @@ fn parse_assertion(
             }
         }
     }
+}
+
+/// Parse an optional `duration: <time>` at `index`, which takes two tokens when present.
+fn labeled_duration(
+    line: usize,
+    command: &str,
+    tokens: &[Token],
+    index: usize,
+) -> Result<Option<Duration>> {
+    if !tokens
+        .get(index)
+        .is_some_and(|token| !token.quoted && &**token == "duration:")
+    {
+        return Ok(None);
+    }
+    let value = required_token(line, tokens, index + 1, "duration")?;
+    parse_duration(value).map(Some).map_err(|error| {
+        Error::new(
+            DiagnosticCode::InvalidArgument,
+            format!("line {line}: invalid {command} duration: {error}"),
+        )
+    })
 }
 
 fn positive_grid_number(line: usize, value: &str) -> Result<u16> {
@@ -1474,8 +1497,15 @@ Wait+Screen ready WindowTitle final"#,
             tape.commands[1],
             Command::Resize {
                 columns: 50,
-                rows: 16
+                rows: 16,
+                duration: None,
             }
+        ));
+        let tape = Tape::parse("Resize 50 16 duration: 500ms Sleep 1s").unwrap();
+        assert!(matches!(
+            tape.commands[..],
+            [Command::Resize { duration: Some(duration), .. }, Command::Sleep(_)]
+                if duration == Duration::from_millis(500)
         ));
         for source in [
             "Resize 0 1",
@@ -1484,6 +1514,8 @@ Wait+Screen ready WindowTitle final"#,
             "Resize 65536 1",
             "Resize 1",
             "Resize@1s 50 16",
+            "Resize 50 16 duration:",
+            "Resize 50 16 duration: soon",
         ] {
             assert!(Tape::parse(&format!("# heading\n{source}"))
                 .unwrap_err()

@@ -267,12 +267,15 @@ pub enum Command {
         /// jumping, reporting one position per capture frame (`MouseMove 9 4 duration: 500ms`).
         duration: Option<Duration>,
     },
-    /// Resize the live PTY and terminal grid while preserving the media canvas.
+    /// Resize the live PTY, terminal grid, and drawn window, keeping the output image's size.
     Resize {
         /// Positive terminal column count.
         columns: u16,
         /// Positive terminal row count.
         rows: u16,
+        /// Step from the current size to this one over this time instead of jumping, one size per
+        /// capture frame (`Resize 50 16 duration: 500ms`).
+        duration: Option<Duration>,
     },
     /// Check the visible terminal; passes on the first frame where the condition holds.
     Assert {
