@@ -34,6 +34,7 @@
 //! ```
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -506,8 +507,10 @@ impl<C> Runner<C> {
     ///
     /// `warn` gets [`TapeWarningKind::MouseReportingOff`] when `MouseDown` or `MouseScroll` sends
     /// nothing because the program has not enabled mouse reporting. A run reports the first two
-    /// ignored commands, the second with `repeat` set, and omits the rest. Warnings never fail the
-    /// run. Runners discard them by default. Parse warnings go to [`Tape::parse_with_sources`]
+    /// ignored commands, the second with `repeat` set, and omits the rest. It gets
+    /// [`TapeWarningKind::FramesSpilled`] when recorded frames move to disk and
+    /// [`TapeWarningKind::GifColorsLost`] when a GIF's colors are visibly off. Warnings never fail
+    /// the run. Runners discard them by default. Parse warnings go to [`Tape::parse_with_sources`]
     /// instead.
     #[must_use]
     pub fn with_warnings(mut self, warn: impl FnMut(TapeWarning) + Send + 'static) -> Self {
@@ -886,6 +889,8 @@ where
         let framerate = settings.output_framerate();
         let webp_compression = settings.webp_compression;
         let gif_colors = settings.gif_colors();
+        // Every GIF has the same frames, so only the first one's loss is reported.
+        let lost_colors = OnceLock::new();
         media_writers::run_groups(groups, self.media_progress.as_mut(), |output, progress| {
             match output {
                 MediaOutput::Gif(path) => {
@@ -894,8 +899,11 @@ where
                         ANSI_YELLOW,
                         format_args!("combining frames into gif {}", path.display()),
                     );
-                    write_gif_from(path, &gif_frames, gif_colors.clone(), progress)
+                    let lost = write_gif_from(path, &gif_frames, gif_colors.clone(), progress)
                         .map_err(write_failed)?;
+                    if let Some(percent) = lost {
+                        lost_colors.get_or_init(|| (path.clone(), percent));
+                    }
                 }
                 MediaOutput::Webp(path) => {
                     say(
@@ -952,6 +960,9 @@ where
             );
             Ok(())
         })?;
+        if let Some((path, percent)) = lost_colors.into_inner() {
+            self.warn_gif_colors_lost(tape, path, percent);
+        }
 
         Ok(RunArtifacts {
             final_state: Some(final_state),
@@ -1380,6 +1391,19 @@ where
                 },
             });
         }
+    }
+
+    /// Report a GIF whose colors are visibly off, at the `Output` that asked for it.
+    fn warn_gif_colors_lost(&mut self, tape: &Tape, path: PathBuf, percent: u8) {
+        let index = tape
+            .commands
+            .iter()
+            .position(|command| matches!(command, Command::Output(output) if *output == path))
+            .unwrap_or_default();
+        (self.warn)(TapeWarning {
+            location: location(tape, index),
+            kind: TapeWarningKind::GifColorsLost { path, percent },
+        });
     }
 
     fn progress_command(&self, index: usize, count: usize, command: &Command) {

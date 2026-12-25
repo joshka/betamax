@@ -74,6 +74,17 @@ pub enum TapeWarningKind {
         /// Directory of the temporary file.
         directory: PathBuf,
     },
+    /// A GIF has visibly wrong colors because the recording has more than a GIF can hold.
+    ///
+    /// Only a run can find this, so it goes to [`Runner::with_warnings`], not the parser.
+    ///
+    /// [`Runner::with_warnings`]: crate::Runner::with_warnings
+    GifColorsLost {
+        /// The GIF that was written.
+        path: PathBuf,
+        /// Percent of the worst frame's pixels whose color is visibly off.
+        percent: u8,
+    },
     /// A wait pattern has flags after its closing slash, so the slashes and flags are part of it.
     TrailingRegexFlags {
         /// The pattern as written, such as `/ready/i`.
@@ -94,6 +105,7 @@ impl TapeWarningKind {
             Self::TypeJoinedStrings { .. } => DiagnosticCode::TypeJoinedStrings,
             Self::MouseReportingOff { .. } => DiagnosticCode::MouseReportingOff,
             Self::FramesSpilled { .. } => DiagnosticCode::FramesSpilled,
+            Self::GifColorsLost { .. } => DiagnosticCode::GifColorsLost,
             Self::TrailingRegexFlags { .. } => DiagnosticCode::TrailingRegexFlags,
         }
     }
@@ -163,6 +175,11 @@ impl fmt::Display for TapeWarning {
                 f,
                 "recorded frames passed {budget} of memory; keeping older frames in a temporary file in {} (BETAMAX_FRAME_MEMORY sets the limit)",
                 directory.display()
+            ),
+            TapeWarningKind::GifColorsLost { path, percent } => write!(
+                f,
+                "{} needs more than GIF's 256 colors: up to {percent}% of a frame is visibly off; add `Set GifDither On` to smooth it, or use WebP to keep every color",
+                path.display()
             ),
             TapeWarningKind::TrailingRegexFlags {
                 pattern,

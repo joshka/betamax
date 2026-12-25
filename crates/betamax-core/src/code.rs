@@ -62,6 +62,8 @@ diagnostic_codes! {
     MouseReportingOff => "mouse-reporting-off",
     /// Recorded frames passed their memory budget and moved to a temporary file.
     FramesSpilled => "frames-spilled",
+    /// A GIF has visibly wrong colors because the recording has more than a GIF can hold.
+    GifColorsLost => "gif-colors-lost",
     /// A wait pattern has flags after its closing slash.
     TrailingRegexFlags => "trailing-regex-flags",
     /// A program named by `Require` is not on `PATH`.
