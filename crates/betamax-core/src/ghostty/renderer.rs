@@ -445,10 +445,15 @@ impl RasterRenderer {
             "read libghostty-vt terminal metadata",
         );
 
-        let viewport_row = terminal
+        let scrollbar = terminal
             .scrollbar()
-            .map_err(vt_error("failed to read terminal viewport position"))?
-            .offset;
+            .map_err(vt_error("failed to read terminal viewport position"))?;
+        // `Row` pins the viewport, even at the last row, so it would stop following new output.
+        let restore = if scrollbar.offset + scrollbar.len >= scrollbar.total {
+            ScrollViewport::Bottom
+        } else {
+            ScrollViewport::Row(usize::try_from(scrollbar.offset).unwrap_or(usize::MAX))
+        };
         let mut all_rows = Vec::new();
         tracing::trace!("scrolling libghostty-vt viewport to collect state rows");
         terminal.scroll_viewport(ScrollViewport::Top);
@@ -461,9 +466,7 @@ impl RasterRenderer {
                 all_rows.push(row.clone());
             }
         }
-        terminal.scroll_viewport(ScrollViewport::Row(
-            usize::try_from(viewport_row).unwrap_or(usize::MAX),
-        ));
+        terminal.scroll_viewport(restore);
         tracing::trace!("restored libghostty-vt viewport after state row collection");
 
         let viewport = trim_empty_rows(self.state_rows(terminal)?);

@@ -614,4 +614,41 @@ mod tests {
             "CPR reply must end with R, got {reply:?}"
         );
     }
+
+    /// Rows 1 to 10 at the top of a 24-row screen, with no scrollback yet.
+    fn session_with_ten_rows() -> GhosttySession {
+        let mut session = GhosttySession::new(small_request()).expect("open session");
+        for row in 1..=10 {
+            session.write_vt(format!("row {row}\r\n").as_bytes());
+        }
+        session
+    }
+
+    #[test]
+    fn reading_state_keeps_following_new_output() {
+        let mut session = session_with_ten_rows();
+        session.terminal_state().unwrap();
+        session.resize(TerminalGrid::new(80, 5)).unwrap();
+        let text = session.screen_text().unwrap();
+        assert!(text.contains("row 10"), "after shrinking: {text}");
+
+        let mut session = session_with_ten_rows();
+        session.terminal_state().unwrap();
+        for row in 11..=40 {
+            session.write_vt(format!("row {row}\r\n").as_bytes());
+        }
+        let text = session.screen_text().unwrap();
+        assert!(text.contains("row 40"), "after output: {text}");
+    }
+
+    #[test]
+    fn reading_state_keeps_a_scrolled_viewport() {
+        let mut session = session_with_ten_rows();
+        session.resize(TerminalGrid::new(80, 5)).unwrap();
+        session.scroll_viewport(-3).unwrap();
+        let before = session.screen_text().unwrap();
+        session.terminal_state().unwrap();
+        session.write_vt(b"new\r\n");
+        assert_eq!(session.screen_text().unwrap(), before);
+    }
 }
