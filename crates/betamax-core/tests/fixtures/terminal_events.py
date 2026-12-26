@@ -1,5 +1,6 @@
 """Independent PTY event reporter; standard library only, no Betamax encoder imports."""
 
+import base64
 import os
 import re
 import signal
@@ -70,6 +71,12 @@ try:
                 code, column, row = pending[3:6]
                 mouse(code - 32, column - 33, row - 33)
                 pending = pending[6:]
+            elif pending.startswith(b"\x1b]52;"):
+                clipboard = re.match(rb"\x1b\]52;c;([A-Za-z0-9+/=]*)\x07", pending)
+                if clipboard is None:
+                    break
+                emit(f"clipboard [{base64.b64decode(clipboard[1]).decode()}]")
+                pending = pending[clipboard.end():]
             elif pending.startswith(b"\x1b"):
                 kitty = re.match(rb"\x1b\[(\d+);(\d+)u", pending)
                 if kitty is not None:
@@ -115,6 +122,11 @@ try:
                 elif key == b"K":
                     write("\x1b[<u")
                     emit("kitty off")
+                elif key == b"c":
+                    write("\x1b]52;c;" + base64.b64encode(b"^").decode() + "\x07")
+                    emit("copied")
+                elif key == b"r":
+                    write("\x1b]52;c;?\x07")
                 elif key == b"s":
                     write("\x1b[?1006h")
                     emit("format sgr")

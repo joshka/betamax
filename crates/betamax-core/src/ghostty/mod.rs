@@ -27,6 +27,7 @@
 //! # }
 //! ```
 
+mod clipboard;
 pub(crate) mod color;
 mod engine;
 pub(crate) mod fonts;

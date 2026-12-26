@@ -34,7 +34,7 @@ The terminal engine offers more than Betamax uses. Adopt:
   `Wait` and shell startup could wait for the prompt itself rather than match `WaitPattern` text or
   wait for output to stop.
 - **Replies to more queries.** `set_terminfo_name` lets programs that detect features read terminal
-  capabilities. `on_clipboard_read` could serve OSC 52 reads from the tape's `Copy` clipboard.
+  capabilities.
 - **Unknown sequences in failure reports** (`on_unknown_sequence`). Failure bundles could list the
   escape sequences Ghostty ignored, so a report can say a program sent something the terminal does
   not support.

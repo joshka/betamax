@@ -1214,8 +1214,21 @@ deltas, and styled text spans. See
 ### `Copy <text>` and `Paste`
 
 `Copy` stores text in Betamax's tape-local clipboard. `Paste` writes that clipboard into the PTY;
-before any `Copy`, the clipboard is empty and `Paste` writes nothing. Neither touches the host
-operating system clipboard, which keeps tapes deterministic and safe for CI.
+before anything is copied, the clipboard is empty and `Paste` writes nothing. Neither touches the
+host operating system clipboard, which keeps tapes deterministic and safe for CI.
+
+Programs share this clipboard through terminal clipboard sequences (OSC 52, and kitty's OSC 5522 for
+text). A program that asks for the clipboard gets the text copied last, or empty text if nothing was
+copied. When a program copies text this way, `Paste` types that text, so a tape can check an app's
+copy key. Put `Copy` right before `Paste` to type known text whatever the program copied:
+
+```tape
+Copy "from the tape"
+Paste
+```
+
+Programs that use a tool such as `pbcopy` or `xclip` instead still reach the system clipboard. In a
+tape with no capture output, terminal queries get no reply, including these.
 
 ### `Source <path>.tape`
 
