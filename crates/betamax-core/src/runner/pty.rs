@@ -10,6 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use miette::{miette, Context, IntoDiagnostic};
+#[cfg(unix)]
 use nix::sys::termios::LocalFlags;
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 
@@ -126,6 +127,12 @@ impl PtySession {
     /// The PTY reader runs on a background thread so command execution can drain output with idle
     /// timeouts instead of blocking forever on reads.
     pub(super) fn spawn(settings: &Settings) -> Result<Self> {
+        if cfg!(windows) {
+            return Err(Error::new(
+                DiagnosticCode::TerminalStartFailed,
+                "running tapes is not supported on Windows",
+            ));
+        }
         let shell = ShellLaunch::from_argv(&settings.shell);
         ensure_shell_exists(&shell.argv[0], &settings.env)?;
         let pty_system = native_pty_system();
@@ -371,12 +378,19 @@ impl PtySession {
 
     /// Whether the program on the PTY has left canonical mode, as a line editor does when it is
     /// ready to draw what is typed.
+    #[cfg(unix)]
     fn line_editor_ready(&self) -> bool {
         self.master.get_termios().is_some_and(|termios| {
             // portable-pty returns its own nix version's termios, so compare raw bits
             // rather than nix types to keep the two nix versions independent.
             termios.local_flags.bits() & LocalFlags::ICANON.bits() == 0
         })
+    }
+
+    /// Windows has no canonical mode to watch, so nothing says when a line editor is ready.
+    #[cfg(not(unix))]
+    fn line_editor_ready(&self) -> bool {
+        false
     }
 
     /// Check absence after each received chunk and at the end of a bounded observation period.
@@ -914,6 +928,7 @@ mod tests {
     use crate::tape::Tape;
 
     #[test]
+    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn padding_does_not_change_the_reported_pixel_size() {
         let tape =
             Tape::parse("Set Shell \"/usr/bin/true\"\nSet Columns 80\nSet Rows 24\nSet Padding 60")
@@ -932,6 +947,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn checkpoint_consumes_queued_output_before_accepting_a_matching_screen() {
         let (mut pty, mut terminal) = queued_output(b"TRANSIENT", b"\x1b[2J\x1b[HFINAL");
 
@@ -944,6 +960,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn bounded_absence_checks_output_received_after_the_initial_screen() {
         let (mut pty, mut terminal) = queued_output(b"armed", b"\r\nFORBIDDEN");
         crate::assertion::check_absent(&mut terminal, "FORBIDDEN").unwrap();
@@ -961,6 +978,7 @@ mod tests {
     /// placeholder cells. The recording must keep up. Frames caught between the delete and the
     /// replacement show no image, as a terminal would.
     #[test]
+    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn rapidly_replaced_images_do_not_stall_the_recording() {
         use base64::engine::general_purpose::STANDARD;
         use base64::Engine as _;
@@ -1083,6 +1101,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn queued_output_beyond_the_limit_is_left_for_later_without_failing() {
         let (mut pty, mut terminal) = queued_output(b"", b"");
         let (sender, reader) = mpsc::channel();
@@ -1111,6 +1130,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn startup_ends_when_the_shell_leaves_canonical_mode() {
         let (mut pty, mut terminal, started) =
             spawn_shell("sh -c 'sleep 0.3; printf ready; stty -icanon; sleep 5'");
@@ -1128,6 +1148,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn startup_waits_for_the_first_prompt_from_a_shell_that_reports_it() {
         let (mut pty, mut terminal, started) =
             spawn_shell(r#"sh -c 'stty -icanon; sleep 0.3; printf "\033]133;B\007"; sleep 5'"#);
@@ -1146,6 +1167,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn startup_that_stays_in_canonical_mode_ends_at_the_limit() {
         let (mut pty, mut terminal, started) =
             spawn_shell("sh -c 'while :; do printf spinning; sleep 0.005; done'");
@@ -1215,6 +1237,7 @@ mod tests {
     /// renders when its update ends, not at the next capture slot, which would land inside the
     /// next update too.
     #[test]
+    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn synchronized_updates_record_the_previous_frame_until_they_finish() {
         // Built first: loading settings can outlast the paced output's first delay.
         let settings = Settings::from_tape(&Tape::parse("Set Framerate 1").unwrap()).unwrap();
@@ -1268,6 +1291,7 @@ mod tests {
     /// half-drawn red never shown, and the hold must not time out while the program keeps
     /// finishing frames.
     #[test]
+    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn updates_that_end_and_restart_within_one_read_record_each_finished_frame() {
         // Built first: loading settings can outlast the paced output's first delay.
         let settings = Settings::from_tape(&Tape::parse("Set Framerate 2").unwrap()).unwrap();
@@ -1315,6 +1339,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn unfinished_synchronized_updates_stop_holding_after_a_second() {
         // Built first: loading settings can outlast the paced output's first delay.
         let settings = fast_capture_settings();
@@ -1350,6 +1375,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn checkpoints_finish_a_synchronized_update_in_progress() {
         let (mut pty, mut terminal, start) = paced_output(
             b"\x1b[?2026hHALF",

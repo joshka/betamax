@@ -10,6 +10,9 @@
 
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
+#[cfg(windows)]
+use std::io;
+#[cfg(unix)]
 use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -101,6 +104,13 @@ fn parse_size(value: &str) -> Option<u64> {
 }
 
 /// Physical memory in bytes, when the system reports it.
+#[cfg(not(unix))]
+fn physical_memory() -> Option<u64> {
+    None
+}
+
+/// Physical memory in bytes, when the system reports it.
+#[cfg(unix)]
 fn physical_memory() -> Option<u64> {
     // SAFETY: `sysconf` only reads system configuration and has no preconditions.
     let (pages, page_size) = unsafe {
@@ -112,6 +122,48 @@ fn physical_memory() -> Option<u64> {
     let pages = u64::try_from(pages).ok().filter(|&pages| pages > 0)?;
     let page_size = u64::try_from(page_size).ok().filter(|&size| size > 0)?;
     pages.checked_mul(page_size)
+}
+
+/// Positioned reads and writes with the names Unix's `FileExt` uses.
+///
+/// Windows moves the file's cursor too, which is harmless because every access gives its offset.
+#[cfg(windows)]
+trait FileExt {
+    fn read_exact_at(&self, buffer: &mut [u8], offset: u64) -> io::Result<()>;
+    fn write_all_at(&self, buffer: &[u8], offset: u64) -> io::Result<()>;
+}
+
+#[cfg(windows)]
+impl FileExt for File {
+    fn read_exact_at(&self, mut buffer: &mut [u8], mut offset: u64) -> io::Result<()> {
+        while !buffer.is_empty() {
+            match std::os::windows::fs::FileExt::seek_read(self, buffer, offset) {
+                Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+                Ok(len) => {
+                    buffer = &mut buffer[len..];
+                    offset += len as u64;
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
+    fn write_all_at(&self, mut buffer: &[u8], mut offset: u64) -> io::Result<()> {
+        while !buffer.is_empty() {
+            match std::os::windows::fs::FileExt::seek_write(self, buffer, offset) {
+                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                Ok(len) => {
+                    buffer = &buffer[len..];
+                    offset += len as u64;
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
 }
 
 /// One compressed strip, in memory or in the run's temporary file.
@@ -389,6 +441,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "memory is not looked up")]
     fn physical_memory_is_reported() {
         assert!(physical_memory().is_some_and(|bytes| bytes > 1 << 20));
     }
