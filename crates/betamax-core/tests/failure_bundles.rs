@@ -139,6 +139,38 @@ AssertText "total: 42"
 }
 
 #[test]
+fn unsupported_escape_sequences_are_listed_without_their_contents() {
+    let (error, bundle) = fail(
+        "unsupported",
+        r#"
+Set Shell "bash"
+Set TypingSpeed 0
+Type "clear; printf '\033]7400;hush\007\033]7400;hush\007\033_Xhush\033\\'; echo sent" Enter
+Wait+Screen@10s /^sent/
+AssertText "never"
+"#,
+    );
+    assert!(!error.contains("7400"), "{error}");
+
+    let kinds = &report(&bundle)["unsupported_sequences"]["kinds"];
+    let kinds: Vec<_> = kinds
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|kind| (kind["sequence"].as_str().unwrap(), kind["count"].as_u64()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [("OSC 7400", Some(2)), ("APC starting with X", Some(1))]
+    );
+    let text = read(&bundle, "report.txt");
+    assert!(
+        text.contains("may be unrelated):\n  OSC 7400 (2 times)\n  APC starting with X\n"),
+        "{text}"
+    );
+}
+
+#[test]
 fn failure_message_keeps_the_underlying_cause() {
     let (error, bundle) = fail(
         "cause",

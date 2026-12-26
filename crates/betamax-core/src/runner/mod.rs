@@ -389,6 +389,14 @@ pub trait TerminalSession {
     /// End a synchronized update the program never finished, as a terminal does after its
     /// timeout. Default does nothing.
     fn end_synchronized_update(&mut self) {}
+
+    /// Return the escape sequences received so far that the backend does not support.
+    ///
+    /// The runner lists them in failure reports only, because programs often send optional
+    /// sequences that terminals ignore. Default is empty for backends that do not track them.
+    fn unsupported_sequences(&self) -> crate::ghostty::UnsupportedSequences {
+        crate::ghostty::UnsupportedSequences::default()
+    }
 }
 
 /// Opens terminal sessions for captured tape runs.

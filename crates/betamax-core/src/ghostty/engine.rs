@@ -8,8 +8,9 @@ use libghostty_vt::color::PaletteIndex;
 use libghostty_vt::effect::{
     ClipboardRead, ClipboardWrite, ConformanceLevel, DeviceAttributeFeature, DeviceAttributes,
     DeviceType, OnClipboardRead, OnClipboardWrite, OnColorScheme, OnDeviceAttributes, OnPtyWrite,
-    OnRenderHold, OnSemanticPrompt, OnSize, OnTitleChanged, PrimaryDeviceAttributes, Replied,
-    SecondaryDeviceAttributes, SemanticPrompt, TertiaryDeviceAttributes,
+    OnRenderHold, OnSemanticPrompt, OnSize, OnTitleChanged, OnUnknownSequence,
+    PrimaryDeviceAttributes, Replied, SecondaryDeviceAttributes, SemanticPrompt,
+    TertiaryDeviceAttributes, UnknownSequence,
 };
 use libghostty_vt::mode::Mode;
 use libghostty_vt::report::{ColorScheme, SizeReportSize};
@@ -27,6 +28,7 @@ use super::renderer::RasterRenderer;
 use super::state::TerminalState;
 use super::theme::{TerminalTheme, TextSettings};
 use super::title::TitleCapture;
+use super::unsupported::{self, UnsupportedLog, UnsupportedSequences};
 use crate::key::{key_bytes, key_release_bytes, text_bytes};
 use crate::media::Frame;
 use crate::runner::{FrameCapture, ShellPrompt, TerminalSession};
@@ -156,6 +158,7 @@ pub struct GhosttySession {
     /// `None` when nothing was playing at the last tick.
     next_animation_frame: Option<u64>,
     clipboard: Rc<Clipboard>,
+    unsupported: Rc<UnsupportedLog>,
     mouse: MouseInput,
     cell_size: (u32, u32),
     /// Grid and canvas at the start, which later canvases are measured from.
@@ -230,6 +233,7 @@ impl GhosttySession {
         let prompt_marks = Rc::<PromptMarks>::default();
         let render_hold = Rc::<RenderHold>::default();
         let clipboard = Rc::<Clipboard>::default();
+        let unsupported = Rc::<UnsupportedLog>::default();
         tracing::debug!("installing libghostty-vt callbacks");
         terminal
             .register_effects(SessionEffects {
@@ -241,6 +245,7 @@ impl GhosttySession {
                 prompt_marks: Rc::clone(&prompt_marks),
                 render_hold: Rc::clone(&render_hold),
                 clipboard: Rc::clone(&clipboard),
+                unsupported: Rc::clone(&unsupported),
             })
             .and_then(|effects| {
                 effects
@@ -252,10 +257,14 @@ impl GhosttySession {
                     .with_on_title_changed()?
                     .with_on_semantic_prompt()?
                     .with_on_clipboard_read()?
-                    .with_on_clipboard_write()?;
+                    .with_on_clipboard_write()?
+                    .with_on_unknown_sequence()?;
                 Ok(())
             })
             .map_err(vt_error("failed to install libghostty-vt callbacks"))?;
+        terminal
+            .set_unknown_max_bytes(unsupported::MAX_BYTES)
+            .map_err(vt_error("failed to enable unsupported sequence reports"))?;
         tracing::trace!("installed libghostty-vt callbacks");
 
         Ok(Self {
@@ -270,6 +279,7 @@ impl GhosttySession {
             animation_clock: Instant::now(),
             next_animation_frame: None,
             clipboard,
+            unsupported,
             cell_size: (cell_width, cell_height),
             inline_images: InlineImages::new(Extent {
                 width: cell_width,
@@ -448,6 +458,10 @@ impl TerminalSession for GhosttySession {
         Some(self.clipboard.text())
     }
 
+    fn unsupported_sequences(&self) -> UnsupportedSequences {
+        self.unsupported.snapshot()
+    }
+
     fn take_pending_pty_reply(&mut self) -> Vec<u8> {
         let reply = self.pending_pty_reply.take();
         if !reply.is_empty() {
@@ -603,6 +617,7 @@ struct SessionEffects {
     prompt_marks: Rc<PromptMarks>,
     render_hold: Rc<RenderHold>,
     clipboard: Rc<Clipboard>,
+    unsupported: Rc<UnsupportedLog>,
 }
 
 impl OnPtyWrite for SessionEffects {
@@ -686,6 +701,16 @@ impl OnSemanticPrompt for SessionEffects {
 impl OnTitleChanged for SessionEffects {
     fn on_title_changed(&mut self, terminal: &Terminal<'_>) {
         self.title_capture.changed(terminal, &self.renderer);
+    }
+}
+
+impl OnUnknownSequence for SessionEffects {
+    fn on_unknown_sequence<'t>(
+        &mut self,
+        _terminal: &'t Terminal<'_>,
+        sequence: UnknownSequence<'t>,
+    ) {
+        self.unsupported.record(sequence);
     }
 }
 

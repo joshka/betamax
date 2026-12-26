@@ -140,6 +140,8 @@ requirement to preserve these exact files when a better boundary becomes clear.
   waits on that for `Wait+Prompt`, and `shell.rs` adds the markers to shell prompts.
 - `ghostty/title.rs`: ordered OSC callbacks, event-boundary raster capture, hidden observation,
   and deferred callback errors. The session owns callback installation and PTY integration.
+- `ghostty/unsupported.rs`: which unsupported sequences are counted, how they are named without
+  their contents, and the limit on different kinds. `failure.rs` owns how a report shows them.
 
 A test that constructs `Settings` belongs with the behavior it verifies. Keep integration tests for
 shared bounds, drawing order, or interactions between features beside the coordinator. The test's

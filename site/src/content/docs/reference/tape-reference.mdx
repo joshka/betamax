@@ -1333,7 +1333,24 @@ Nothing is written when a tape passes. Library callers choose the root with
 | `diff.txt`    | The error message                                           |
 
 `report.txt` also lists the recent commands, the visible screen, and the last 20 scrollback lines;
-`actual.json` holds all of the scrollback. A missing `Require` program fails before the shell
+`actual.json` holds all of the scrollback.
+
+If the program sent OSC or APC escape sequences that Betamax's terminal does not support, the report
+lists them:
+
+```text
+Unsupported escape sequences (ignored by the terminal; may be unrelated):
+  OSC 7400 (2 times)
+  APC starting with X
+```
+
+This helps when a program relies on a feature the terminal lacks. Programs also send optional
+sequences that terminals safely ignore, so a listed sequence is not always the cause, and runs that
+pass do not mention them. The report never includes a sequence's contents, which could be private.
+Unsupported modes and other CSI sequences are not listed; run with
+`RUST_LOG=qwertty_term_vt=info` to log unsupported modes.
+
+A missing `Require` program fails before the shell
 starts, so its bundle has only the reports and `diff.txt`.
 
 `report.json` has these fields:
@@ -1356,6 +1373,9 @@ starts, so its bundle has only the reports and `diff.txt`.
 - `removed_environment`: names of inherited variables the shell
   [did not get](#shell-environment).
 - `recent_commands`: up to six commands ending with the failed one, shaped like `command`.
+- `unsupported_sequences`: `kinds` lists up to 16 kinds of unsupported OSC and APC sequences the
+  program sent, each with its `sequence`, such as `OSC 7400`, and `count`. `omitted` counts the
+  sequences beyond those 16 kinds. Reports from 0.5.0 and earlier do not have it.
 - `files`: the files written, keyed by `screenshot`, `state`, `cells`, `error`, `report_text`, and
   `report_json`.
 - `unwritten_outputs`: the declared `Output`, `Screenshot`, and `State` paths this run did not write.
