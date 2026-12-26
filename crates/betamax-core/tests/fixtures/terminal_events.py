@@ -71,7 +71,12 @@ try:
                 mouse(code - 32, column - 33, row - 33)
                 pending = pending[6:]
             elif pending.startswith(b"\x1b"):
-                keys = {b"\x1b[A": "up", b"\x1b[B": "down", b"\x1b[C": "right", b"\x1b[D": "left"}
+                kitty = re.match(rb"\x1b\[(\d+);(\d+)u", pending)
+                if kitty is not None:
+                    emit(f"key code {int(kitty[1])} modifiers {int(kitty[2])}")
+                    pending = pending[kitty.end():]
+                    continue
+                keys = {b"\x1b[A": "up", b"\x1b[B": "down", b"\x1b[C": "right", b"\x1b[D": "left", b"\x1bOA": "application up"}
                 if len(pending) < 3:
                     break
                 sequence, pending = pending[:3], pending[3:]
@@ -98,6 +103,18 @@ try:
                 elif key == b"x":
                     write("\x1b[?1006l")
                     emit("format x10")
+                elif key == b"a":
+                    write("\x1b[?1h")
+                    emit("cursor keys application")
+                elif key == b"n":
+                    write("\x1b[?1l")
+                    emit("cursor keys normal")
+                elif key == b"k":
+                    write("\x1b[>1u")
+                    emit("kitty on")
+                elif key == b"K":
+                    write("\x1b[<u")
+                    emit("kitty off")
                 elif key == b"s":
                     write("\x1b[?1006h")
                     emit("format sgr")

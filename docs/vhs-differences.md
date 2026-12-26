@@ -105,9 +105,9 @@ Betamax uses its own renderer, so output can differ from Ghostty and VHS. Known 
 - limited cursor/text composition compared with full terminal renderers;
 - possible differences in wide glyphs, combining marks, emoji, and fallback fonts.
 
-Key input has a similar caveat. Betamax routes key events through qwertty-term's key encoder, with
-fallbacks for common control sequences, but broader named-key coverage and live terminal-mode input
-state remain future fidelity work.
+Key commands follow the keyboard modes the program has on, such as application cursor keys,
+modifyOtherKeys, and the kitty keyboard protocol. Betamax sends key presses only, without the release
+events that a program can ask for through the kitty protocol, and `Type` always sends plain text.
 
 ## Betamax-only features
 

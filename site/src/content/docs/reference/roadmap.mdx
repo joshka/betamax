@@ -1,14 +1,12 @@
 ---
 title: Roadmap
-description: Planned work on rendering, key encoding, library outputs, and benchmarks.
+description: Planned work on rendering, library outputs, and benchmarks.
 ---
 
 Planned work, in suggested priority order:
 
 1. Extend renderer tests for wide glyphs, combining marks, emoji, and fallback fonts, then fix
    differences from expected terminal output.
-1. Pass live terminal mode state to the terminal engine's key encoder. Test applications that
-   switch cursor-key or keypad modes.
 1. Decide whether library callers should receive images, frames, and state snapshots without
    writing files. `Runner::run_artifacts` already returns final terminal state.
 1. Consider injectable process, clock, and filesystem interfaces if direct library use grows.
