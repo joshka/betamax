@@ -23,6 +23,10 @@ on:
         options:
           - release
           - release-pr
+      tag:
+        description: With `release`, build and upload the files for this existing betamax-vX.Y.Z release
+        type: string
+        default: ""
 
 jobs:
   release-plz-release:
@@ -84,7 +88,10 @@ jobs:
     name: Prepare release assets
     runs-on: ubuntu-26.04
     needs: release-plz-release
-    if: ${{ needs.release-plz-release.outputs.releases_created == 'true' }}
+    # A manual `release` run with a tag repairs a release whose asset jobs failed. release-plz finds
+    # nothing new to publish, so the tag comes from the input. Rerunning the failed jobs instead
+    # would reuse the workflow file from the release commit.
+    if: ${{ needs.release-plz-release.outputs.releases_created == 'true' || inputs.tag != '' }}
     # The workspace can release betamax-core without a matching CLI release. Only the CLI package
     # receives cargo-binstall archives, so extract its tag and version before building assets.
     outputs:
@@ -96,8 +103,23 @@ jobs:
         id: release
         env:
           RELEASES: ${{ needs.release-plz-release.outputs.releases }}
+          INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [[ -n "$INPUT_TAG" ]]; then
+            if [[ ! "$INPUT_TAG" =~ ^betamax-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Expected a tag like betamax-v1.2.3, got '$INPUT_TAG'."
+              exit 1
+            fi
+            gh release view "$INPUT_TAG" --repo "$GITHUB_REPOSITORY" --json tagName
+            {
+              echo "betamax_released=true"
+              echo "version=${INPUT_TAG#betamax-v}"
+              echo "tag=$INPUT_TAG"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           version="$(jq -r '.[] | select(.package_name == "betamax") | .version' <<<"$RELEASES" | head -n1)"
           tag="$(jq -r '.[] | select(.package_name == "betamax") | .tag' <<<"$RELEASES" | head -n1)"
           if [[ -z "$version" || -z "$tag" ]]; then
@@ -166,7 +188,8 @@ jobs:
         if: ${{ matrix.glibc }}
         uses: taiki-e/install-action@v2.91.4
         with:
-          tool: cargo-zigbuild@0.25.1
+          # The pinned install-action must list this version. Its v2.91.4 stops at 0.25.0.
+          tool: cargo-zigbuild@0.25.0
           fallback: none
       - name: Build CLI
         if: ${{ !matrix.glibc }}
