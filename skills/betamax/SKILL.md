@@ -111,7 +111,9 @@ Some options to consider, depending on the app:
 - `Set LineHeight 1.2` if a dense layout of panels and charts looks cramped. The default is 1.
 - A second capture at a smaller size, if the layout adapts. Labels may be hidden there, so wait on
   text that size still shows.
-- `Env COLORTERM ""` to see the fallback palette, if the app checks for truecolor.
+- `Env COLORTERM ""` to see the fallback palette, if the app checks for truecolor. An app that asks
+  the terminal instead still uses truecolor, so turn it off in the app. For Neovim, that is
+  `nvim --cmd 'set notermguicolors'`.
 - Looking in the PNG for clipped labels, faint marks, or missing key hints. Text waits can pass
   with all of these.
 
