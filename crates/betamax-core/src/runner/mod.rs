@@ -908,25 +908,31 @@ where
         collect_title_changes(&mut terminal, &settings, &mut capture)?;
         tracing::trace!("drained final PTY output");
         let final_raw_frame = capture_frame(&mut terminal, &settings, &mut capture)?;
-        if writes_animated_media {
-            append_final_gif_frame(
-                &mut capture,
-                final_raw_frame.clone(),
-                settings.frame_delay(),
-            );
+        // A PNG shows the final terminal even if the animation ended hidden. Only mixed
+        // output needs two owners of the final pixels.
+        let png_source = if writes_animated_media {
+            let still = (!outputs.pngs.is_empty()).then(|| final_raw_frame.clone());
+            append_final_gif_frame(&mut capture, final_raw_frame, settings.frame_delay());
             protect_title_holds(&mut capture, &settings);
             settings.apply_loop_offset(&mut capture.frames);
-        }
-        let frame = settings.presentation.decorate_frame_with_content(
-            &final_raw_frame,
-            capture.caption.as_deref(),
-            &capture.keyboard_overlay.labels(),
-            WindowContent {
-                title: capture.window_title.as_deref(),
-                background: capture.background,
-            },
-            None,
-        )?;
+            still
+        } else {
+            (!outputs.pngs.is_empty()).then_some(final_raw_frame)
+        };
+        let png_frame = png_source
+            .map(|raw| {
+                settings.presentation.decorate_frame_with_content(
+                    &raw,
+                    capture.caption.as_deref(),
+                    &capture.keyboard_overlay.labels(),
+                    WindowContent {
+                        title: capture.window_title.as_deref(),
+                        background: capture.background,
+                    },
+                    None,
+                )
+            })
+            .transpose()?;
         let media_frames = if writes_animated_media {
             let frames = match capture.decorator.take() {
                 Some(decorator) => {
@@ -939,7 +945,7 @@ where
                                 .take()
                                 .map(|frame| (frame, delay))
                                 .ok_or_else(|| miette!("a decorated frame was used twice").into()),
-                            KeptFrame::Raw(_) => {
+                            KeptFrame::Raw(_) | KeptFrame::Latest(_) => {
                                 Err(miette!("a frame missed the decorating thread").into())
                             }
                         })
@@ -957,18 +963,22 @@ where
             PackedFrames::default()
         };
 
+        // The comparison frame is no longer needed while the encoders run.
+        drop(capture);
         let output_paths = outputs.paths();
         tracing::debug!("reading final terminal state");
         let final_state = terminal.terminal_state()?;
         tracing::trace!("read final terminal state");
 
-        for path in outputs.pngs {
-            self.progress(
-                ANSI_YELLOW,
-                format_args!("generating png {}", path.display()),
-            );
-            write_png(&path, &frame).map_err(write_failed)?;
-            self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
+        if let Some(frame) = png_frame {
+            for path in outputs.pngs {
+                self.progress(
+                    ANSI_YELLOW,
+                    format_args!("generating png {}", path.display()),
+                );
+                write_png(&path, &frame).map_err(write_failed)?;
+                self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
+            }
         }
         for path in text_output.write().map_err(write_failed)? {
             self.progress(ANSI_GREEN, format_args!("wrote {}", path.display()));
