@@ -74,14 +74,18 @@ impl CaptureState {
 
     /// The pixels of the last frame kept, for comparing the next.
     fn last_pixels(&self) -> Option<&Frame> {
-        match &self.decorator {
-            Some(_) => self.last_sent.as_deref(),
-            None => self.packer.last_frame(),
+        match &self.frames.last()?.0.frame {
+            KeptFrame::Latest(frame) => Some(frame),
+            KeptFrame::Sent(_) => self.last_sent.as_deref(),
+            KeptFrame::Raw(_) => self.packer.last_frame(),
         }
     }
 
-    /// Keep a frame's pixels: compressed here, or handed to the decorator.
+    /// Keep comparison pixels alone, pack an animation frame, or send it for decoration.
     fn keep(&mut self, frame: Frame, captured: &CapturedFrame) -> KeptFrame {
+        if !self.keep_frames {
+            return KeptFrame::Latest(frame);
+        }
         let Some(decorator) = &mut self.decorator else {
             return KeptFrame::Raw(self.packer.pack(frame));
         };
@@ -140,6 +144,8 @@ pub(super) struct CapturedFrame {
 /// Where a captured frame's pixels are kept.
 #[derive(Debug, Clone)]
 pub(super) enum KeptFrame {
+    /// Used only for comparing the next frame when no animation will be written.
+    Latest(Frame),
     /// Undecorated and compressed, for decorating after the run.
     Raw(PackedFrame),
     /// Sent to the decorator; its index in the decorator's result.
@@ -154,6 +160,7 @@ impl KeptFrame {
     /// Returns an error if the frame fails to expand, or went to the decorator.
     pub(super) fn unpack(&self) -> Result<Frame> {
         match self {
+            Self::Latest(frame) => Ok(frame.clone()),
             Self::Raw(packed) => packed.unpack(),
             Self::Sent(_) => Err(miette!("frame was decorated while recording").into()),
         }
@@ -321,9 +328,8 @@ pub(super) fn protect_title_holds(capture: &mut CaptureState, settings: &Setting
 /// were captured at all, the final frame is still added so animated outputs are non-empty.
 pub(super) fn append_final_gif_frame(capture: &mut CaptureState, frame: Frame, delay: Duration) {
     if capture.visible {
-        append_visible_frame(capture, frame.clone(), delay);
-    }
-    if capture.frames.is_empty() {
+        append_visible_frame(capture, frame, delay);
+    } else if capture.frames.is_empty() {
         let mut captured = CapturedFrame {
             frame: KeptFrame::Sent(0),
             title_transition: false,
