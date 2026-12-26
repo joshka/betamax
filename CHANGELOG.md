@@ -5,6 +5,40 @@ versions and identify the core version shipped in the release lockfile.
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/joshka/betamax/compare/betamax-v0.5.0...betamax-v0.6.0) - 2026-12-26
+
+### Added
+
+- [**breaking**] draw ligatures with `Set Ligatures true` ([#429](https://github.com/joshka/betamax/pull/429))
+- [**breaking**] add `Wait+Prompt` to wait for a shell command to finish ([#418](https://github.com/joshka/betamax/pull/418))
+- [**breaking**] replace libghostty with a pure-Rust terminal engine ([#407](https://github.com/joshka/betamax/pull/407))
+- let a tape name the oldest Betamax that can run it ([#403](https://github.com/joshka/betamax/pull/403))
+- [**breaking**] resize the window with `Resize`, at once or gradually ([#402](https://github.com/joshka/betamax/pull/402))
+- add `Set GifDither On` for smoother GIF gradients ([#398](https://github.com/joshka/betamax/pull/398))
+- wait for the first prompt before typing ([#419](https://github.com/joshka/betamax/pull/419))
+- list unsupported escape sequences in failure reports ([#411](https://github.com/joshka/betamax/pull/411))
+- send key releases and encode typed text for the kitty protocol ([#416](https://github.com/joshka/betamax/pull/416))
+- share the clipboard between tapes and programs ([#415](https://github.com/joshka/betamax/pull/415))
+- play animated kitty images ([#414](https://github.com/joshka/betamax/pull/414))
+- draw styled and colored underlines and overline ([#410](https://github.com/joshka/betamax/pull/410))
+- warn when a GIF loses visible color ([#400](https://github.com/joshka/betamax/pull/400))
+
+### Fixed
+
+- [**breaking**] show the character under a block cursor ([#428](https://github.com/joshka/betamax/pull/428))
+- draw overlapping inline images in z-index order ([#413](https://github.com/joshka/betamax/pull/413))
+- encode keys for the modes the program turned on ([#409](https://github.com/joshka/betamax/pull/409))
+- record the frame each synchronized update leaves on screen ([#412](https://github.com/joshka/betamax/pull/412))
+- keep glyph edges intact when repainting changed rows ([#406](https://github.com/joshka/betamax/pull/406))
+- extend a background the program sets to the window edge ([#405](https://github.com/joshka/betamax/pull/405))
+- show colors a program sets for the terminal ([#404](https://github.com/joshka/betamax/pull/404))
+- keep following new output after reading `State` ([#401](https://github.com/joshka/betamax/pull/401))
+
+### Other
+
+- update qwertty-term-sprite to 0.5.0 and name the new engine in the docs ([#408](https://github.com/joshka/betamax/pull/408))
+- stop the kitty animation test depending on sleep length ([#421](https://github.com/joshka/betamax/pull/421))
+
 ## [0.5.0](https://github.com/joshka/betamax/compare/betamax-v0.4.3...betamax-v0.5.0) - 2026-12-23
 
 ### Added
