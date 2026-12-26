@@ -22,11 +22,15 @@ Home
 End
 Type "c"
 Resize 250 25
-# The narrow frame already shows "Text preview:", so wait for the wide-only footer: it is the
-# last row the viewer draws, so the State capture sees the full redrawn frame.
+# The wide footer can appear before the viewer handles "c", so wait for the preview first. Then
+# wait for the footer, the last row drawn, so that State captures the full wide frame.
+Wait+Screen 'Text preview: "title:'
 Wait+Screen "Esc clear selection"
 State target/terminal-input/unicode-title.json
+# Wait for the narrow footer: a viewer that misses this resize sees no size change after the next
+# one, and never redraws the cells that the narrow terminal cut off.
 Resize 50 16
+Wait+Screen "Arrows select"
 Down
 End
 Type "c"
@@ -34,11 +38,12 @@ Down
 End
 Type "c"
 Resize 250 25
-# The narrow frame already shows "Text preview:", so wait for the wide-only footer: it is the
-# last row the viewer draws, so the State capture sees the full redrawn frame.
+# Only the wide preview of all three lines ends this way; the source has no closing quote.
+Wait+Screen 'status=approved"'
 Wait+Screen "Esc clear selection"
 State target/terminal-input/unicode-selection.json
 Resize 50 16
+Wait+Screen "Arrows select"
 AssertText "Text preview:"
 Caption "Unicode source selection across wrapped display lines"
 Screenshot target/terminal-input/unicode-selection.png
