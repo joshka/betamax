@@ -403,22 +403,44 @@ impl PtySession {
     /// Whether a due capture may render the screen now, rather than repeat the last frame.
     ///
     /// While a program holds a synchronized update (mode 2026), a terminal keeps showing the
-    /// frame it drew before the update began, so the capture does the same. Like Ghostty, the
-    /// hold ends after [`MAX_SYNC_HOLD`] even if the update never finishes. Programs without
-    /// synchronized output get no hold: a frame caught mid-write is what a terminal shows too.
-    ///
-    /// The mode is checked between reads, so an update that ends and is followed by the start of
-    /// the next within one read is never captured. libghostty 1.0's `on_render_hold` reports the
-    /// exact byte where the mode changes; see the roadmap.
-    fn may_render(&mut self, terminal: &impl TerminalSession) -> bool {
+    /// frame it drew before the update began, so the capture does the same. A backend that
+    /// renders that frame where each update begins ([`TerminalSession::held_frame_ready`]) has
+    /// it recorded once; otherwise the last recorded frame repeats. Like Ghostty, a hold ends
+    /// after [`MAX_SYNC_HOLD`] even if the update never finishes, and each new update restarts
+    /// that limit. Programs without synchronized output get no hold: a frame caught mid-write is
+    /// what a terminal shows too.
+    fn may_render(&mut self, terminal: &mut impl TerminalSession) -> bool {
         if !terminal.synchronized_update_active() {
             self.sync_hold_started = None;
             return true;
         }
-        self.sync_hold_started
+        if terminal.held_frame_ready() {
+            self.sync_hold_started = Some(Instant::now());
+            return true;
+        }
+        self.update_finished_or_expired(terminal)
+    }
+
+    /// Whether the program has no synchronized update open, ending one held past
+    /// [`MAX_SYNC_HOLD`].
+    ///
+    /// The mode is checked between reads, so an update that ends and is followed by the start of
+    /// the next within one read keeps this false until the next one ends.
+    fn update_finished_or_expired(&mut self, terminal: &mut impl TerminalSession) -> bool {
+        if !terminal.synchronized_update_active() {
+            self.sync_hold_started = None;
+            return true;
+        }
+        let expired = self
+            .sync_hold_started
             .get_or_insert_with(Instant::now)
             .elapsed()
-            >= MAX_SYNC_HOLD
+            >= MAX_SYNC_HOLD;
+        if expired {
+            terminal.end_synchronized_update();
+            self.sync_hold_started = None;
+        }
+        expired
     }
 
     /// Write PTY bytes into the terminal and queue any reply it produces.
@@ -473,7 +495,7 @@ impl PtySession {
         while !self.output_closed {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
-                if self.may_render(terminal) {
+                if self.update_finished_or_expired(terminal) {
                     break;
                 }
                 self.read_burst_into(terminal, interval, interval)?;
@@ -585,7 +607,9 @@ impl PtySession {
                 let captured_at = record_capture(terminal, settings, capture, changed && !held)?;
                 if !held {
                     last_capture_at = captured_at;
-                    changed = false;
+                    // The frame an open update left on screen is not the live screen, which a
+                    // later capture renders once the update ends or times out.
+                    changed = self.sync_hold_started.is_some();
                 }
             }
         }
@@ -1176,6 +1200,57 @@ mod tests {
             colors.len(),
             4,
             "expected the first frame and each of 3 updates once, got {colors:?}"
+        );
+    }
+
+    /// A program that draws continuously ends each update and starts the next in one write, so
+    /// the mode is set whenever the runner looks. Each finished frame must still be recorded, the
+    /// half-drawn red never shown, and the hold must not time out while the program keeps
+    /// finishing frames.
+    #[test]
+    fn updates_that_end_and_restart_within_one_read_record_each_finished_frame() {
+        // Built first: loading settings can outlast the paced output's first delay.
+        let settings = Settings::from_tape(&Tape::parse("Set Framerate 2").unwrap()).unwrap();
+        let frames: [&'static [u8]; 4] = [
+            b"\x1b[H\x1b[43m  \x1b[0m\x1b[?2026l\x1b[?2026h\x1b[H\x1b[41m  \x1b[0m",
+            b"\x1b[H\x1b[44m  \x1b[0m\x1b[?2026l\x1b[?2026h\x1b[H\x1b[41m  \x1b[0m",
+            b"\x1b[H\x1b[45m  \x1b[0m\x1b[?2026l\x1b[?2026h\x1b[H\x1b[41m  \x1b[0m",
+            b"\x1b[H\x1b[46m  \x1b[0m\x1b[?2026l\x1b[?2026h\x1b[H\x1b[41m  \x1b[0m",
+        ];
+        // One finished frame every 700 ms keeps every update open across a capture slot, and the
+        // four of them span more than MAX_SYNC_HOLD, so a hold timed from the first update would
+        // expire and show the red.
+        let outputs = frames
+            .into_iter()
+            .zip(1u64..)
+            .map(|(bytes, k)| (Duration::from_millis(700 * k), bytes))
+            .collect();
+        let (mut pty, mut terminal, start) = paced_output(SYNC_RED_CELLS, outputs);
+        let mut capture = CaptureState::default();
+
+        start.send(()).unwrap();
+        pty.drain_for(
+            &mut terminal,
+            Duration::from_millis(3200),
+            &settings,
+            &mut capture,
+        )
+        .unwrap();
+
+        let mut colors: Vec<_> = first_cell_colors(&capture)
+            .into_iter()
+            .map(|(color, _)| color)
+            .collect();
+        colors.dedup();
+        let red = colors[0];
+        assert!(
+            !colors[1..].contains(&red),
+            "a half-drawn update was recorded: {colors:?}"
+        );
+        assert_eq!(
+            colors.len(),
+            5,
+            "expected the first frame and each of 4 finished frames once, got {colors:?}"
         );
     }
 

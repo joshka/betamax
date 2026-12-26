@@ -294,6 +294,21 @@ pub trait TerminalSession {
     fn synchronized_update_active(&self) -> bool {
         false
     }
+
+    /// Whether the current synchronized update began since the last capture, leaving a frame to
+    /// record.
+    ///
+    /// Backends that render the frame at the byte where each update begins return `true` until
+    /// [`capture_frame_with_cursor`](Self::capture_frame_with_cursor) returns it, so an update
+    /// that ends and is followed by the next within one PTY read is still recorded. Default is
+    /// `false`: the runner repeats its last frame for the whole update.
+    fn held_frame_ready(&self) -> bool {
+        false
+    }
+
+    /// End a synchronized update the program never finished, as a terminal does after its
+    /// timeout. Default does nothing.
+    fn end_synchronized_update(&mut self) {}
 }
 
 /// Opens terminal sessions for captured tape runs.
