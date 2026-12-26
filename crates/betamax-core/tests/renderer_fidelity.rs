@@ -187,6 +187,127 @@ fn text_decorations_cover_cells_and_reset() {
     assert_eq!(hidden.pixels, hidden_decorations.pixels);
 }
 
+/// Each underline style has its own shape, repeats in every cell, and takes the SGR 58 color.
+#[test]
+fn underline_styles_and_overline_draw_distinct_lines() {
+    const TEXT: [u8; 4] = [210, 170, 130, 255];
+    const LINE: [u8; 4] = [40, 200, 90, 255];
+    let mut terminal = session();
+    let mut render = |sgr: &str, name: &str| {
+        let vt = format!(
+            "\x1b[?25l\x1b[0m\x1b[2J\x1b[H\x1b[38;2;210;170;130;58:2::40:200:90;{sgr}m    \x1b[0m "
+        );
+        terminal.write_vt(vt.as_bytes());
+        checkpoint(&mut terminal, name).0
+    };
+    // For each style: the color, the fully covered rows, and the inked columns in one of them.
+    let all: Vec<u32> = (0..CELL_WIDTH).collect();
+    for (sgr, name, color, rows, columns) in [
+        ("4", "decorations-single", LINE, vec![21], all.clone()),
+        ("4:2", "decorations-double", LINE, vec![20, 22], all.clone()),
+        (
+            "4:5",
+            "decorations-dashed",
+            LINE,
+            vec![21],
+            vec![0, 1, 2, 3, 4, 10, 11],
+        ),
+        ("53", "decorations-overline", TEXT, vec![0], all),
+    ] {
+        // A cell's last dash runs into the next cell, where it joins that cell's first dash.
+        let overhang = if sgr == "4:5" { 3 } else { 0 };
+        let frame = render(sgr, name);
+        for y in 0..frame.height {
+            for x in 0..frame.width {
+                let inside = (PADDING..PADDING + 4 * CELL_WIDTH + overhang).contains(&x)
+                    && columns.contains(&((x - PADDING) % CELL_WIDTH))
+                    && rows.iter().any(|row| y == PADDING + row);
+                let expected = if inside { color } else { BACKGROUND };
+                assert_eq!(pixel(&frame, x, y), expected, "{name} at ({x}, {y})");
+            }
+        }
+    }
+    // Curves are antialiased, so check their shape instead of exact pixels.
+    let ink = |frame: &Frame, x: u32| -> Vec<u32> {
+        (0..2 * CELL_HEIGHT)
+            .filter(|y| pixel(frame, PADDING + x, PADDING + y) != BACKGROUND)
+            .collect()
+    };
+    let curly = render("4:3", "decorations-curly");
+    let (edge, crest) = (ink(&curly, CELL_WIDTH), ink(&curly, CELL_WIDTH * 3 / 2));
+    assert!(
+        crest.iter().max() < edge.iter().min(),
+        "a curl rises from the cell edge to its middle: {edge:?} {crest:?}"
+    );
+    let dotted = render("4:4", "decorations-dotted");
+    let green = |x: u32| pixel(&dotted, PADDING + x, PADDING + 21)[1];
+    let dots = (CELL_WIDTH..2 * CELL_WIDTH)
+        .filter(|x| green(*x) > green(x - 1) && green(*x) > green(x + 1));
+    assert_eq!(dots.count(), 4, "each cell has four separate dots");
+    for frame in [&curly, &dotted] {
+        assert_eq!(cell(frame, 1, 0), cell(frame, 2, 0));
+        // A curl's rounded end reaches slightly into the next cell, but no further.
+        assert_solid(&cell(frame, 5, 0), BACKGROUND);
+    }
+}
+
+#[test]
+fn underline_color_uses_the_palette_and_ignores_inverse() {
+    let theme = TerminalTheme::default();
+    let red = theme.palette[1];
+    let mut terminal = session_with_theme(theme);
+    terminal.write_vt(b"\x1b[?25l\x1b[38;2;210;170;130;48;2;30;60;90;4;58:5:1m \x1b[7m \x1b[59m ");
+    let (frame, _) = checkpoint(&mut terminal, "decorations-color");
+    let line = |column: u32| pixel(&frame, PADDING + column * CELL_WIDTH, PADDING + 21);
+    assert_eq!(line(0), [red.r, red.g, red.b, 255]);
+    assert_eq!(line(1), [red.r, red.g, red.b, 255]);
+    assert_eq!(line(2), [30, 60, 90, 255], "SGR 59 restores the text color");
+}
+
+/// A full block hides the underline and overline below it, but not the strikethrough above it.
+#[test]
+fn underline_and_overline_are_below_text() {
+    let mut terminal = session();
+    terminal.write_vt("\x1b[?25l\x1b[38;2;210;170;130;58:2::40:200:90;4:2;53m█".as_bytes());
+    let (frame, _) = checkpoint(&mut terminal, "decorations-below-text");
+    assert_solid(&cell(&frame, 0, 0), [210, 170, 130, 255]);
+}
+
+/// A curl hangs into the next row, so redrawing only that row must keep it.
+#[test]
+fn curly_underline_survives_a_change_to_the_next_row() {
+    let mut terminal = session();
+    terminal.write_vt(b"\x1b[?25l\x1b[4:3mcurly\x1b[0m");
+    let (before, _) = checkpoint(&mut terminal, "decorations-curly-alone");
+    terminal.write_vt(b"\x1b[2;1Hnext\x1b[2;1H\x1b[2K");
+    terminal.capture_frame().unwrap();
+    let (after, _) = checkpoint(&mut terminal, "decorations-curly-redrawn");
+    assert!(cell(&before, 0, 1).iter().any(|pixel| *pixel != BACKGROUND));
+    assert!(before.pixels == after.pixels);
+}
+
+#[test]
+fn decorations_fit_a_one_pixel_cell() {
+    let text = TextSettings {
+        font_size: 42.0,
+        line_height: 0.01,
+        padding: 0,
+        ..TextSettings::default()
+    };
+    let mut terminal = GhosttyFrameCapture
+        .open(CaptureRequest {
+            canvas: PixelSize::new(text.cell_width(), 1),
+            grid: TerminalGrid::new(1, 1),
+            text,
+            theme: TerminalTheme::default(),
+        })
+        .unwrap();
+    for underline in 1..=5 {
+        terminal.write_vt(format!("\x1b[H\x1b[4:{underline};53m ").as_bytes());
+        terminal.capture_frame().unwrap();
+    }
+}
+
 #[test]
 fn text_decorations_follow_inverse_foreground() {
     let mut terminal = session();

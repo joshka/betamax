@@ -83,26 +83,6 @@ impl PixelTarget {
         }
     }
 
-    /// Alpha-blend a glyph rectangle into the target.
-    pub(super) fn blend_rect(&mut self, x: i32, y: i32, width: u32, height: u32, color: Color) {
-        let [r, g, b, a] = color.as_rgba();
-        if a == 0 {
-            return;
-        }
-
-        let Some((x0, y0, x1, y1)) = self.clipped_rect(x, y, width, height) else {
-            return;
-        };
-        for yy in y0..y1 {
-            if !self.is_writable(yy) {
-                continue;
-            }
-            for xx in x0..x1 {
-                self.blend_pixel(xx, yy, r, g, b, a);
-            }
-        }
-    }
-
     /// Composite a tightly packed coverage mask, clipping only to the image, not its source cell.
     /// Signed origins preserve sprite overhang to the left or above the cell, including at edges.
     pub(super) fn blend_alpha(

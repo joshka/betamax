@@ -37,15 +37,12 @@ animation frame. It avoids whole-image comparisons across different platform fon
 three-second playback tape checks GIF/PNG/MP4/WebM, while Linux/macOS renderer tests keep their
 specialized glyph and cell diagnostics.
 
-There is a known [underline/strikethrough rendering gap][style-gap]: state spans are correct, but
-those decorations are absent from the image. The gallery labels this explicitly. Passing the
-current checks does not mean every style or every parameter value is covered.
+Passing the current checks does not mean every style or every parameter value is covered.
 
 Read the [complete coverage map and comparison policy][coverage] before extending the suite. The
 [feature tapes][tapes] and [scene catalog][catalog] keep names and expected results close to the
 rendered evidence.
 
-[style-gap]: https://github.com/joshka/betamax/issues/151
 [coverage]: https://github.com/joshka/betamax/blob/main/docs/feature-gallery.md
 [tapes]: https://github.com/joshka/betamax/tree/main/examples/features
 [catalog]: https://github.com/joshka/betamax/blob/main/scripts/feature-gallery.json
