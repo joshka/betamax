@@ -6,8 +6,9 @@ use std::time::Instant;
 
 use libghostty_vt::color::PaletteIndex;
 use libghostty_vt::effect::{
-    ConformanceLevel, DeviceAttributeFeature, DeviceAttributes, DeviceType, OnColorScheme,
-    OnDeviceAttributes, OnPtyWrite, OnRenderHold, OnSize, OnTitleChanged, PrimaryDeviceAttributes,
+    ClipboardRead, ClipboardWrite, ConformanceLevel, DeviceAttributeFeature, DeviceAttributes,
+    DeviceType, OnClipboardRead, OnClipboardWrite, OnColorScheme, OnDeviceAttributes, OnPtyWrite,
+    OnRenderHold, OnSize, OnTitleChanged, PrimaryDeviceAttributes, Replied,
     SecondaryDeviceAttributes, TertiaryDeviceAttributes,
 };
 use libghostty_vt::mode::Mode;
@@ -15,6 +16,7 @@ use libghostty_vt::report::{ColorScheme, SizeReportSize};
 use libghostty_vt::terminal::ScrollViewport;
 use libghostty_vt::Terminal;
 
+use super::clipboard::Clipboard;
 use super::color::relative_luminance;
 use super::graphics;
 use super::inline_image::{Extent, InlineImages};
@@ -151,6 +153,7 @@ pub struct GhosttySession {
     /// When the next kitty animation frame is due on `animation_clock`, in milliseconds, or
     /// `None` when nothing was playing at the last tick.
     next_animation_frame: Option<u64>,
+    clipboard: Rc<Clipboard>,
     mouse: MouseInput,
     cell_size: (u32, u32),
     /// Grid and canvas at the start, which later canvases are measured from.
@@ -223,6 +226,7 @@ impl GhosttySession {
         )));
         let title_capture = Rc::<TitleCapture>::default();
         let render_hold = Rc::<RenderHold>::default();
+        let clipboard = Rc::<Clipboard>::default();
         tracing::debug!("installing libghostty-vt callbacks");
         terminal
             .register_effects(SessionEffects {
@@ -232,6 +236,7 @@ impl GhosttySession {
                 renderer: Rc::clone(&renderer),
                 title_capture: Rc::clone(&title_capture),
                 render_hold: Rc::clone(&render_hold),
+                clipboard: Rc::clone(&clipboard),
             })
             .and_then(|effects| {
                 effects
@@ -240,7 +245,9 @@ impl GhosttySession {
                     .with_on_device_attributes()?
                     .with_on_color_scheme()?
                     .with_on_render_hold()?
-                    .with_on_title_changed()?;
+                    .with_on_title_changed()?
+                    .with_on_clipboard_read()?
+                    .with_on_clipboard_write()?;
                 Ok(())
             })
             .map_err(vt_error("failed to install libghostty-vt callbacks"))?;
@@ -256,6 +263,7 @@ impl GhosttySession {
             render_hold,
             animation_clock: Instant::now(),
             next_animation_frame: None,
+            clipboard,
             cell_size: (cell_width, cell_height),
             inline_images: InlineImages::new(Extent {
                 width: cell_width,
@@ -409,6 +417,14 @@ impl TerminalSession for GhosttySession {
         }
     }
 
+    fn set_clipboard_text(&mut self, text: &str) {
+        self.clipboard.set(text);
+    }
+
+    fn clipboard_text(&self) -> Option<String> {
+        Some(self.clipboard.text())
+    }
+
     fn take_pending_pty_reply(&mut self) -> Vec<u8> {
         let reply = self.pending_pty_reply.take();
         if !reply.is_empty() {
@@ -553,7 +569,8 @@ const PRIMARY_DEVICE_ATTRIBUTES: PrimaryDeviceAttributes = PrimaryDeviceAttribut
 ///
 /// Kitty graphics queries (`a=q`) are answered by libghostty-vt once image storage is enabled.
 /// This adds the XTWINOPS size reports (`CSI 14 t`, `CSI 16 t`, `CSI 18 t`), which need the cell
-/// pixel size only Betamax knows, the device attributes above, and the theme's colour scheme.
+/// pixel size only Betamax knows, the device attributes above, the theme's colour scheme, and the
+/// recording's clipboard.
 struct SessionEffects {
     pending_pty_reply: Rc<Cell<Vec<u8>>>,
     cell_size: (u32, u32),
@@ -561,6 +578,7 @@ struct SessionEffects {
     renderer: Rc<RefCell<RasterRenderer>>,
     title_capture: Rc<TitleCapture>,
     render_hold: Rc<RenderHold>,
+    clipboard: Rc<Clipboard>,
 }
 
 impl OnPtyWrite for SessionEffects {
@@ -610,6 +628,26 @@ impl OnColorScheme for SessionEffects {
 impl OnRenderHold for SessionEffects {
     fn on_render_hold(&mut self, terminal: &Terminal<'_>, held: bool) {
         self.render_hold.changed(terminal, &self.renderer, held);
+    }
+}
+
+impl OnClipboardRead for SessionEffects {
+    fn on_clipboard_read<'t>(
+        &mut self,
+        _terminal: &'t Terminal<'_>,
+        read: ClipboardRead<'t>,
+    ) -> Replied {
+        self.clipboard.answer_read(read)
+    }
+}
+
+impl OnClipboardWrite for SessionEffects {
+    fn on_clipboard_write<'t>(
+        &mut self,
+        _terminal: &'t Terminal<'_>,
+        write: ClipboardWrite<'t>,
+    ) -> Replied {
+        self.clipboard.accept_write(write)
     }
 }
 

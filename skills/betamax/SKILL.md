@@ -230,7 +230,8 @@ Reading results:
   same grid. Margins and window decorations don't grow with it.
 - An inline image (kitty, sixel, iTerm2) that looks small is usually drawn at its own pixel size.
   Have the program ask for a size in cells.
-- Clipboard (OSC 52) queries get no reply.
+- `Copy` text answers a program's OSC 52 clipboard reads. After a program copies with OSC 52,
+  `Paste` types that text, which tests a copy key.
 
 ## Regression tapes
 

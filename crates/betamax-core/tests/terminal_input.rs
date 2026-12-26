@@ -77,6 +77,30 @@ fn keys_follow_the_modes_the_program_turns_on() {
 }
 
 #[test]
+fn tape_and_program_share_the_clipboard() {
+    // The fixture copies `^`, which it reports as key 5e when `Paste` types it.
+    run_fixture(
+        "clipboard",
+        r#"
+        Type "r"
+        Wait+Screen@2s "clipboard []"
+        Copy "tape"
+        Type "r"
+        Wait+Screen@2s "clipboard [tape]"
+        Type "c"
+        Wait+Screen@2s "copied"
+        Type "r"
+        Wait+Screen@2s "clipboard [^]"
+        Paste
+        Wait+Screen@2s "key 5e"
+        Copy "$"
+        Paste
+        Wait+Screen@2s "key 24"
+    "#,
+    );
+}
+
+#[test]
 fn resize_reaches_child_and_updates_live_grid() {
     let state = run_fixture(
         "resize",

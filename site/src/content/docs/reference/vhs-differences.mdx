@@ -118,8 +118,8 @@ Smaller differences:
 
 - **Key repeats.** `Enter 3` and similar repeats wait one frame between presses, not `TypingSpeed`.
 - **Waits.** A bare `Wait` pattern is a substring match; `/…/` is a regular expression.
-- **Clipboard.** `Copy` and `Paste` use a clipboard private to the tape. Betamax never reads or
-  writes your system clipboard.
+- **Clipboard.** `Copy` and `Paste` use a clipboard private to the recording, which programs can
+  read and replace with OSC 52. Betamax never reads or writes your system clipboard.
 - **Source.** `Source` paths resolve against the sourcing tape's directory first, then the current
   directory; VHS uses only the current directory. Sourced tapes may nest, which VHS rejects.
 - **CLI.** Run tapes with `betamax run demo.tape`. `-o` adds an output to the ones in the tape;

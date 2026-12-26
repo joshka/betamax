@@ -288,6 +288,18 @@ pub trait TerminalSession {
         Vec::new()
     }
 
+    /// Set the text that programs read from the terminal's clipboard, as `Copy` does.
+    ///
+    /// The default does nothing, for backends that do not answer clipboard queries.
+    fn set_clipboard_text(&mut self, _text: &str) {}
+
+    /// The terminal's clipboard text, which a program may have replaced since `Copy`.
+    ///
+    /// `Paste` types it. The default, `None`, makes `Paste` type the last `Copy` text.
+    fn clipboard_text(&self) -> Option<String> {
+        None
+    }
+
     /// Whether the bytes written so far stop inside an image transmission.
     ///
     /// The runner no longer calls this. Default is `false`.
@@ -1236,8 +1248,17 @@ where
                     capture,
                 )?;
             }
-            Command::Copy(text) => *clipboard = text.clone(),
+            Command::Copy(text) => {
+                // Output that already arrived comes first, so the last copy wins.
+                session.apply_queued(terminal)?;
+                terminal.set_clipboard_text(text);
+                clipboard.clone_from(text);
+            }
             Command::Paste => {
+                session.apply_queued(terminal)?;
+                if let Some(text) = terminal.clipboard_text() {
+                    *clipboard = text;
+                }
                 terminal.scroll_viewport_to_bottom();
                 session.send_input(terminal, clipboard.as_bytes(), settings, capture)?;
                 session.drain_for(terminal, settings.capture_interval(), settings, capture)?;
