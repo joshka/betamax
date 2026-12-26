@@ -70,8 +70,9 @@ Ghostty counterpart are bundled with VHS's colors under normalized names (`Cyber
 VHS themes.
 
 The visible result should be close for common named themes and base16-style JSON themes, but exact
-theme metadata is not identical. Selection colors, cursor text colors, and other theme fields are
-not fully represented in Betamax's current renderer.
+theme metadata is not identical. Selection colors and some other theme fields are not represented in
+Betamax's current renderer. Text under a block cursor takes a Ghostty theme's `cursor-text` color,
+or the terminal background when the theme has none.
 
 ## Tape ordering and `Type`
 
@@ -101,7 +102,6 @@ Betamax uses its own renderer, so output can differ from Ghostty and VHS. Known 
 - no ligature shaping parity guarantee with Ghostty;
 - inline images cover the kitty graphics protocol (including unicode placeholders), sixel, and
   iTerm2 `OSC 1337 File=inline=1`; iTerm2 multipart transfers are not rendered;
-- limited cursor/text composition compared with full terminal renderers;
 - possible differences in wide glyphs, combining marks, emoji, and fallback fonts.
 
 Key commands follow the keyboard modes the program has on, such as application cursor keys,

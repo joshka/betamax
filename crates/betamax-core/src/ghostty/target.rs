@@ -35,6 +35,8 @@ pub(super) struct PixelTarget {
     pixels: Vec<u8>,
     /// When set, the pixel rows that drawing may change; the others keep their pixels.
     writable_rows: Option<Vec<bool>>,
+    /// When set, the `(x0, y0, x1, y1)` rectangle that drawing may change.
+    clip: Option<(u32, u32, u32, u32)>,
 }
 
 impl PixelTarget {
@@ -54,12 +56,18 @@ impl PixelTarget {
             height,
             pixels: vec![0; len],
             writable_rows: None,
+            clip: None,
         })
     }
 
     /// Limit drawing to the pixel rows marked `true`, or lift the limit with `None`.
     pub(super) fn set_writable_rows(&mut self, rows: Option<Vec<bool>>) {
         self.writable_rows = rows;
+    }
+
+    /// Limit drawing to a rectangle inside the target, or lift the limit with `None`.
+    pub(super) fn set_clip(&mut self, rect: Option<(u32, u32, u32, u32)>) {
+        self.clip = rect;
     }
 
     /// Fill the entire target, or its writable rows, with an opaque color.
@@ -165,24 +173,24 @@ impl PixelTarget {
         }
     }
 
-    /// Draw a cursor using libghostty-vt's visual style.
+    /// Draw a cursor over `columns` cells using libghostty-vt's visual style.
     ///
     /// Unknown cursor styles fall back to a filled block because that is the most visible failure
     /// mode for generated documentation and tests.
     pub(super) fn draw_cursor(
         &mut self,
-        x: u32,
-        y: u32,
-        width: u32,
-        height: u32,
+        (x, y): (u32, u32),
+        (cell_width, height): (u32, u32),
+        columns: u32,
         color: RgbColor,
         style: CursorVisualStyle,
     ) {
+        let width = cell_width * columns;
         match style {
             CursorVisualStyle::Bar => self.fill_rect(
                 x,
                 y,
-                width.max(MIN_BAR_CURSOR_WIDTH) / BAR_CURSOR_WIDTH_FRACTION + 1,
+                cell_width.max(MIN_BAR_CURSOR_WIDTH) / BAR_CURSOR_WIDTH_FRACTION + 1,
                 height,
                 color,
             ),
@@ -233,6 +241,12 @@ impl PixelTarget {
         let y0 = y.max(0) as u32;
         let x1 = x.saturating_add(width as i32).clamp(0, self.width as i32) as u32;
         let y1 = y.saturating_add(height as i32).clamp(0, self.height as i32) as u32;
+        let (x0, y0, x1, y1) = match self.clip {
+            Some((left, top, right, bottom)) => {
+                (x0.max(left), y0.max(top), x1.min(right), y1.min(bottom))
+            }
+            None => (x0, y0, x1, y1),
+        };
         (x0 < x1 && y0 < y1).then_some((x0, y0, x1, y1))
     }
 

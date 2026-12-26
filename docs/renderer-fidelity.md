@@ -138,7 +138,7 @@ rather than copying those baselines.
 | Full-screen file picker | Exact 32×10 layout, selection colors, hidden cursor, no scrollback                             | Border/title/selection ink, exact blank-cell colors, padding, partial redraw erases old text and background                                   |
 | Wide and combining text | Wide continuation cell, combining sequence, cursor columns, fragmented UTF-8/CSI equivalence   | Real CJK glyph ink spans both cells; following columns and accents agree; edits erase both halves; adjacent styles and cursor overlay survive |
 | Alternate screen        | Primary viewport and scrollback, isolated alternate screen, restored cursor and complete state | Primary frame restored byte-for-byte; state inspection leaves the viewport unchanged                                                          |
-| Inverse and cursor      | Hidden/visible cursor and exact location                                                       | Inverse agrees with swapped truecolor; block cursor occupies only its cell; blink suppression restores hidden frame                           |
+| Inverse and cursor      | Hidden/visible cursor and exact location                                                       | Inverse agrees with swapped truecolor; block cursor covers only its character and shows it; blink suppression restores hidden frame           |
 
 The file picker is a hand-authored **Ratatui-style** border, tabs, selected row, details, and
 footer. It is not captured output from Ratatui and does not claim compatibility with a specific

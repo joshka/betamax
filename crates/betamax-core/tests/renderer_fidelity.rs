@@ -20,6 +20,7 @@ const CELL_WIDTH: u32 = 12;
 const CELL_HEIGHT: u32 = 24;
 const PADDING: u32 = 4;
 const BACKGROUND: [u8; 4] = [16, 32, 64, 255];
+const CURSOR: [u8; 4] = [0, 122, 204, 255];
 const SELECTION: [u8; 4] = [40, 70, 100, 255];
 
 // A hand-authored Ratatui-style file picker: border, tabs, selected row, details, footer.
@@ -611,11 +612,16 @@ fn wide_glyph_preserves_adjacent_styles_and_cursor() {
     assert_solid(&cell(&hidden, 3, 0), [100, 30, 50, 255]);
     assert_solid(&cell(&hidden, 2, 1), [100, 30, 50, 255]);
 
-    // The cursor must overlay even the continuation half of a wide glyph.
+    // On either half of a wide glyph, the cursor covers both, and the glyph's ink stays visible.
     terminal.write_vt(b"\x1b[1;2H\x1b[?25h\x1b[2 q");
     let (cursor, _) = checkpoint(&mut terminal, "wide-cursor");
-    assert_solid(&cell(&cursor, 1, 0), [0, 122, 204, 255]);
-    assert_eq!(cell(&cursor, 0, 0), cell(&hidden, 0, 0));
+    for x in 0..2 {
+        assert_eq!(pixel(&cursor, PADDING + x * CELL_WIDTH, PADDING), CURSOR);
+        assert_ink(&cell(&cursor, x, 0), CURSOR);
+    }
+    assert_eq!(cell(&cursor, 2, 0), cell(&hidden, 2, 0));
+    terminal.write_vt(b"\x1b[1;1H");
+    assert!(terminal.capture_frame().unwrap().pixels == cursor.pixels);
     assert_eq!(
         terminal.capture_frame_with_cursor(false).unwrap().pixels,
         hidden.pixels
@@ -781,6 +787,137 @@ fn inverse_colors_and_cursor_visibility() {
         for x in 0..u32::from(COLUMNS) {
             if (x, y) != (3, 3) {
                 assert_eq!(cell(&visible, x, y), cell(&hidden, x, y));
+            }
+        }
+    }
+}
+
+/// The cell under a block cursor looks like the same text drawn in the theme's cursor text color
+/// on the cursor's color, whatever style, colors, or shape the text has.
+#[test]
+fn block_cursor_shows_the_text_under_it() {
+    for (name, sgr, text, control_sgr, column) in [
+        ("plain", "", "M", "", 1),
+        ("bold-italic", "1;3", "M", "1;3", 1),
+        ("faint", "2", "M", "", 1),
+        ("colored", "31;42", "M", "", 1),
+        ("inverse", "7", "M", "", 1),
+        ("curly", "4:3;58:2::40:200:90", "g", "4:3", 1),
+        ("lines", "4:2;53;9", "g", "4:2;53;9", 1),
+        ("lines-on-space", "4", " ", "4", 1),
+        ("sprite", "", "─", "", 1),
+        ("combining", "", "e\u{301}", "", 1),
+        ("wide", "", "界", "", 1),
+        ("wide-tail", "4", "界", "4", 2),
+        ("emoji", "", "🙂", "", 1),
+        ("emoji-tail", "", "🙂", "", 2),
+    ] {
+        for (color, osc, background) in [
+            ("theme", "", "0;122;204"),
+            ("program", "\x1b]12;#e0b040\x1b\\", "224;176;64"),
+        ] {
+            let mut terminal = session();
+            // The blank columns on both sides keep neighboring ink out of the compared cell.
+            let position = column + 1;
+            terminal.write_vt(
+                format!("{osc}\x1b[1;2H\x1b[{sgr}m{text}\x1b[0m\x1b[1;{position}H\x1b[2 q")
+                    .as_bytes(),
+            );
+            let (actual, _) = checkpoint(&mut terminal, &format!("cursor-{name}-{color}"));
+            let mut reference = session();
+            reference.write_vt(
+                format!(
+                    "\x1b[?25l\x1b[1;2H\x1b[38;2;191;219;254;48;2;{background};{control_sgr}m{text}"
+                )
+                .replace(";m", "m")
+                .as_bytes(),
+            );
+            let expected = reference.capture_frame().unwrap();
+            let covered = if "界🙂".contains(text) {
+                1..3
+            } else {
+                column..column + 1
+            };
+            for column in covered.clone() {
+                assert!(
+                    cell(&actual, column, 0) == cell(&expected, column, 0),
+                    "{name} with the {color} cursor color, column {column}"
+                );
+            }
+            let hidden = terminal.capture_frame_with_cursor(false).unwrap();
+            for other in (0..5).filter(|other| !covered.contains(other)) {
+                assert!(
+                    cell(&actual, other, 0) == cell(&hidden, other, 0),
+                    "{name} changed column {other}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn block_cursor_hides_invisible_text() {
+    let mut terminal = session();
+    terminal.write_vt(b"\x1b[8;4mM\x1b[H\x1b[2 q");
+    assert_solid(&cell(&terminal.capture_frame().unwrap(), 0, 0), CURSOR);
+}
+
+/// Without a color from the theme, the text takes the background, even one a program sets.
+#[test]
+fn block_cursor_text_defaults_to_the_background() {
+    let theme = r##"{"background":"#102040","cursor":"#ffffff"}"##;
+    let mut terminal = session_with_theme(TerminalTheme::from_name(theme).unwrap());
+    let middle = (PADDING + CELL_WIDTH / 2, PADDING + CELL_HEIGHT / 2);
+    terminal.write_vt("█\x1b[H\x1b[2 q".as_bytes());
+    let frame = terminal.capture_frame().unwrap();
+    assert_eq!(pixel(&frame, middle.0, middle.1), BACKGROUND);
+    terminal.write_vt(b"\x1b]11;#302010\x1b\\");
+    let frame = terminal.capture_frame().unwrap();
+    assert_eq!(pixel(&frame, middle.0, middle.1), [48, 32, 16, 255]);
+}
+
+/// An underline cursor spans a wide character; a bar stays thin at its left edge.
+#[test]
+fn bar_and_underline_cursors_fit_wide_characters() {
+    for (style, covered) in [
+        (6, (0..2, 0..CELL_HEIGHT)),
+        (4, (0..2 * CELL_WIDTH, 21..24)),
+    ] {
+        for column in [1, 2] {
+            let mut terminal = session();
+            terminal.write_vt(format!("界X\x1b[1;{column}H\x1b[{style} q").as_bytes());
+            let shown = terminal.capture_frame_with_cursor(true).unwrap();
+            let hidden = terminal.capture_frame_with_cursor(false).unwrap();
+            for y in 0..CELL_HEIGHT {
+                for x in 0..3 * CELL_WIDTH {
+                    let expected = if covered.0.contains(&x) && covered.1.contains(&y) {
+                        CURSOR
+                    } else {
+                        pixel(&hidden, PADDING + x, PADDING + y)
+                    };
+                    assert_eq!(pixel(&shown, PADDING + x, PADDING + y), expected);
+                }
+            }
+        }
+    }
+}
+
+/// Bar and underline cursors cover part of the cell and leave the rest of the text alone.
+#[test]
+fn bar_and_underline_cursors_do_not_recolor_text() {
+    for (style, covered) in [(6, (0..2, 0..CELL_HEIGHT)), (4, (0..CELL_WIDTH, 21..24))] {
+        let mut terminal = session();
+        terminal.write_vt(format!("\x1b[4mMg\x1b[H\x1b[{style} q").as_bytes());
+        let shown = terminal.capture_frame_with_cursor(true).unwrap();
+        let hidden = terminal.capture_frame_with_cursor(false).unwrap();
+        for y in 0..CELL_HEIGHT {
+            for x in 0..CELL_WIDTH {
+                let expected = if covered.0.contains(&x) && covered.1.contains(&y) {
+                    CURSOR
+                } else {
+                    pixel(&hidden, PADDING + x, PADDING + y)
+                };
+                assert_eq!(pixel(&shown, PADDING + x, PADDING + y), expected);
             }
         }
     }
