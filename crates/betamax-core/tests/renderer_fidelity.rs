@@ -364,6 +364,7 @@ fn cell_graphics_demo_image() {
                 letter_spacing: 1.0,
                 line_height: 1.2,
                 padding: 40,
+                ligatures: false,
             },
             theme: TerminalTheme::from_name("Catppuccin Mocha").unwrap(),
         })
@@ -855,6 +856,36 @@ fn block_cursor_shows_the_text_under_it() {
     }
 }
 
+/// Saves the gallery checkpoint; `tests/ligatures.rs` checks which cells join and how they fit.
+#[cfg(feature = "bundled-font")]
+#[test]
+fn ligatures_leave_terminal_state_alone() {
+    let states = [false, true].map(|ligatures| {
+        let text = TextSettings {
+            font_size: 20.0,
+            letter_spacing: 0.8,
+            line_height: 1.2,
+            padding: PADDING,
+            ligatures,
+            ..TextSettings::default()
+        };
+        let mut terminal = GhosttyFrameCapture
+            .open(CaptureRequest {
+                canvas: PixelSize::new(392, 248),
+                grid: TerminalGrid::new(COLUMNS, ROWS),
+                text,
+                theme: TerminalTheme::default(),
+            })
+            .unwrap();
+        terminal.write_vt(
+            b"-> => ==> != === !== <= >=\r\n<!-- --> |> ~~> 0xFF www ***\r\n\x1b[31m=\x1b[32m=>\x1b[0m \x1b[44m=\x1b[45m=>\x1b[0m \x1b[1m==>\x1b[0m \x1b[3m==>\x1b[0m \x1b[4m==>\x1b[0m\r\ncursor ==>\x1b[2D",
+        );
+        let name = if ligatures { "ligatures-on" } else { "ligatures-off" };
+        json(&checkpoint(&mut terminal, name).1)
+    });
+    assert_eq!(states[0], states[1]);
+}
+
 #[test]
 fn block_cursor_hides_invisible_text() {
     let mut terminal = session();
@@ -953,6 +984,7 @@ fn session_with_theme(theme: TerminalTheme) -> GhosttySession {
         letter_spacing: 0.8,
         line_height: 1.2,
         padding: PADDING,
+        ligatures: false,
     };
     assert_eq!(
         (text.cell_width(), text.cell_height()),

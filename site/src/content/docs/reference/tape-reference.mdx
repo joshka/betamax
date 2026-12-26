@@ -103,6 +103,7 @@ alternatives.
 | `FontFamily`              | string                                                 | `JetBrains Mono` | Bundled; see [Fonts](#fonts).               |
 | `FontSize`                | number                                                 | `22`             | Pixels.                                     |
 | `LetterSpacing`           | number                                                 | `0`              | Additional pixels between cells.            |
+| `Ligatures`               | bool                                                   | `false`          | See [Ligatures](#ligatures).                |
 | `LineHeight`              | number                                                 | `1`              | Multiplier applied to font size.            |
 | `Width`                   | number                                                 | `1200`           | Final output width in pixels.               |
 | `Height`                  | number                                                 | `720`            | Final output height in pixels.              |
@@ -164,6 +165,22 @@ Font size, margins, and frame decoration affect the space available to the appli
 modal placement, centering, wrapping, or split panes, start with the default `FontSize` and
 `Margin`.
 Increase `Width` or `Height` if the application needs more space.
+
+### Ligatures
+
+`Set Ligatures true` lets the font join characters such as `=>`, `!=`, and `-->` into one shape:
+
+```tape
+Set Ligatures true
+```
+
+The bundled JetBrains Mono has ligatures. A font without any looks the same either way.
+
+- Only the picture changes. Cell positions, waits, and state JSON are the same.
+- Joined shapes are fitted to the cells they cover, whatever the `LetterSpacing`.
+- Characters with different text colors, weights, or slants don't join. Different backgrounds do.
+- The characters under a visible cursor don't join, so you can read what is being edited.
+- Only ASCII characters join. `fi`, `fl`, and `st` never do.
 
 ### Sizing in cells
 

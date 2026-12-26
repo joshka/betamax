@@ -28,6 +28,10 @@ use super::theme::TextSettings;
 use crate::media::Frame;
 use crate::Result;
 
+mod ligatures;
+
+use ligatures::LigatureCache;
+
 /// Minimum font size divisor used for letter-spacing normalization.
 const MIN_FONT_SIZE_FOR_SPACING: f32 = 1.0;
 /// Ghostty's default faint-opacity (0.5), rounded up to an 8-bit foreground alpha.
@@ -61,6 +65,8 @@ pub(super) struct RasterRenderer {
     /// recording change only a few. Starting from this frame and repainting only those rows
     /// keeps a frame well under a millisecond however large the canvas is.
     previous: Option<(Colors, PixelTarget)>,
+    /// The cursor cell that the last frame kept out of ligatures.
+    unjoined: Option<(u16, u16)>,
 }
 
 impl RasterRenderer {
@@ -78,6 +84,7 @@ impl RasterRenderer {
             cell_renderer,
             images: ImageCompositor::new().expect("libghostty-vt image iterator"),
             previous: None,
+            unjoined: None,
         }
     }
 
@@ -138,13 +145,35 @@ impl RasterRenderer {
             .previous
             .take()
             .filter(|(drawn_with, _)| reusable && *drawn_with == colors);
+        // Like Ghostty, keep the cell under the cursor out of ligatures. This ignores whether the
+        // cursor is drawn in this frame, so blinking does not break and rejoin one.
+        let unjoined = if self.request.text.ligatures
+            && snapshot
+                .cursor_visible()
+                .map_err(vt_error("failed to read libghostty-vt cursor visibility"))?
+        {
+            snapshot
+                .cursor_viewport()
+                .map_err(vt_error("failed to read libghostty-vt cursor position"))?
+                .map(|cursor| (cursor.x, cursor.y))
+        } else {
+            None
+        };
         // Glyphs taller than their row can reach past the next one.
         let reach = (self.request.text.font_size / self.cell_height as f32)
             .ceil()
             .max(1.0) as usize;
         let (mut target, repaint) = match previous {
             Some((_, mut target)) => {
-                let cleared = grow(&dirty_rows(&mut self.rows, &snapshot)?, reach);
+                let mut dirty = dirty_rows(&mut self.rows, &snapshot)?;
+                if unjoined != self.unjoined {
+                    for (_, row) in [unjoined, self.unjoined].into_iter().flatten() {
+                        if let Some(dirty) = dirty.get_mut(usize::from(row)) {
+                            *dirty = true;
+                        }
+                    }
+                }
+                let cleared = grow(&dirty, reach);
                 let writable = pixel_rows(&cleared, &self.request, self.cell_height);
                 target.set_writable_rows(Some(writable));
                 target.clear(colors.background);
@@ -213,7 +242,12 @@ impl RasterRenderer {
                     let is_placeholder = graphemes.first() == Some(&PLACEHOLDER);
                     if !is_placeholder && !style.invisible && !graphemes.is_empty() {
                         let text: String = graphemes.into_iter().collect();
-                        frame_text.push((text, x_px, y_px, foreground, style));
+                        frame_text.push(TextCell {
+                            text,
+                            origin: (x_px, y_px),
+                            color: foreground,
+                            style,
+                        });
                     }
 
                     x = x.saturating_add(1);
@@ -247,17 +281,33 @@ impl RasterRenderer {
             }
             // Wide text and sprite diagonals can extend into neighboring cells, including
             // other rows. Paint all backgrounds first so none can erase that overhang.
-            for (index, (text, x_px, y_px, foreground, style)) in frame_text.iter().enumerate() {
+            let joined = if self.request.text.ligatures {
+                let cursor = unjoined.map(|(x, y)| {
+                    (
+                        self.request.text.padding + u32::from(x) * self.cell_width,
+                        self.request.text.padding + u32::from(y) * self.cell_height,
+                    )
+                });
+                self.cell_renderer.join_cells(&frame_text, cursor)
+            } else {
+                HashMap::new()
+            };
+            for (index, cell) in frame_text.iter().enumerate() {
+                if let Some(joined) = joined.get(&index) {
+                    self.cell_renderer.draw_joined(&mut target, joined, cell);
+                    continue;
+                }
                 // A wide character's spacer cell holds no text, so it never counts as occupied.
-                let next_occupied = frame_text.get(index + 1).is_some_and(|(next, x, y, ..)| {
-                    (*x, *y) == (x_px + self.cell_width, *y_px) && !next.trim().is_empty()
+                let next_occupied = frame_text.get(index + 1).is_some_and(|next| {
+                    next.origin == (cell.origin.0 + self.cell_width, cell.origin.1)
+                        && !next.text.trim().is_empty()
                 });
                 self.cell_renderer.draw_cell(
                     &mut target,
-                    text,
-                    (*x_px, *y_px),
-                    *foreground,
-                    *style,
+                    &cell.text,
+                    cell.origin,
+                    cell.color,
+                    cell.style,
                     next_occupied,
                 );
             }
@@ -273,6 +323,7 @@ impl RasterRenderer {
             .map_err(vt_error("failed to clear libghostty-vt dirty state"))?;
         target.set_writable_rows(None);
         self.previous = Some((colors.clone(), target.clone()));
+        self.unjoined = unjoined;
 
         if cursor_visible
             && snapshot
@@ -648,6 +699,15 @@ fn cell_colors(
     })
 }
 
+/// The text of one cell and how to draw it.
+struct TextCell {
+    text: String,
+    /// The cell's top-left pixel.
+    origin: (u32, u32),
+    color: RgbColor,
+    style: Style,
+}
+
 /// Cell foreground rasterizer used by [`RasterRenderer`].
 ///
 /// This type owns the font and sprite caches so terminal iteration can borrow render-state
@@ -667,6 +727,22 @@ const EMOJI_PRESENTATION_SELECTOR: char = '\u{fe0f}';
 /// Slot in [`CellRenderer::shaped`] for a weight and slant.
 fn face_index(style: Style) -> usize {
     usize::from(style.bold) | usize::from(style.italic) << 1
+}
+
+/// The font family, weight, and slant to shape text with.
+fn text_attrs(family: Option<&str>, style: Style) -> Attrs<'_> {
+    Attrs::new()
+        .family(family.map_or(Family::Monospace, Family::Name))
+        .weight(if style.bold {
+            Weight::BOLD
+        } else {
+            Weight::NORMAL
+        })
+        .style(if style.italic {
+            TextStyle::Italic
+        } else {
+            TextStyle::Normal
+        })
 }
 
 /// A foreground color with the opacity that SGR 2 (faint) gives it.
@@ -704,6 +780,8 @@ struct CellRenderer {
     shaped: HashMap<String, [Option<Vec<PlacedGlyph>>; 8]>,
     /// Procedural glyphs cached at this session's fixed cell metrics.
     sprites: SpriteRenderer,
+    /// Runs of cells shaped together, used only when ligatures are on.
+    ligatures: LigatureCache,
 }
 
 impl CellRenderer {
@@ -726,6 +804,7 @@ impl CellRenderer {
             swash_cache: SwashCache::new(),
             shaped: HashMap::new(),
             sprites: SpriteRenderer::new(cell_width, cell_height, font_size),
+            ligatures: LigatureCache::default(),
         }
     }
 
@@ -821,14 +900,15 @@ impl CellRenderer {
         &mut self,
         target: &mut PixelTarget,
         text: &str,
-        (x, y): (u32, u32),
+        origin: (u32, u32),
         color: RgbColor,
         style: Style,
         next_occupied: bool,
     ) {
-        let alpha = if style.faint { FAINT_ALPHA } else { 255 };
-        let sprite_color = Color::rgba(color.r, color.g, color.b, alpha);
-        if self.sprites.draw(target, text, (x, y), sprite_color) {
+        if self
+            .sprites
+            .draw(target, text, origin, text_color(color, style))
+        {
             return;
         }
         // Without grapheme clustering (mode 2027) a VS16 emoji gets one cell but is two wide.
@@ -842,30 +922,9 @@ impl CellRenderer {
             let glyphs = self.shape(text, style, fit);
             self.shaped.entry(text.to_owned()).or_default()[face] = Some(glyphs);
         }
-        let glyphs = self.shaped[text][face].as_deref().unwrap_or_default();
-        for glyph in glyphs {
-            let Some(image) = self
-                .swash_cache
-                .get_image(&mut self.font_system, glyph.cache_key)
-            else {
-                continue;
-            };
-            let origin = (
-                x as i32 + glyph.x + image.placement.left,
-                y as i32 + glyph.y - image.placement.top,
-            );
-            let size = (image.placement.width, image.placement.height);
-            match image.content {
-                SwashContent::Mask => target.blend_alpha(
-                    origin,
-                    size,
-                    &image.data,
-                    Color::rgba(color.r, color.g, color.b, alpha),
-                ),
-                // Color glyphs (emoji) keep their own colors; faint text still fades them.
-                SwashContent::Color => target.blend_rgba_image(origin, size, &image.data, alpha),
-                SwashContent::SubpixelMask => {}
-            }
+        for glyph in self.shaped[text][face].as_deref().unwrap_or_default() {
+            let fonts = (&mut self.font_system, &mut self.swash_cache);
+            draw_glyph(target, fonts, *glyph, origin, text_color(color, style));
         }
     }
 
@@ -883,27 +942,12 @@ impl CellRenderer {
         let emoji_family = self
             .emoji_family
             .filter(|_| text.contains(EMOJI_PRESENTATION_SELECTOR));
-        let family = emoji_family
-            .or(self.family.as_deref())
-            .map_or(Family::Monospace, Family::Name);
+        let family = emoji_family.or(self.family.as_deref());
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
         let mut buffer = buffer.borrow_with(&mut self.font_system);
-        let attrs = Attrs::new()
-            .family(family)
-            .letter_spacing(
-                text_settings.letter_spacing
-                    / text_settings.font_size.max(MIN_FONT_SIZE_FOR_SPACING),
-            )
-            .weight(if style.bold {
-                Weight::BOLD
-            } else {
-                Weight::NORMAL
-            })
-            .style(if style.italic {
-                TextStyle::Italic
-            } else {
-                TextStyle::Normal
-            });
+        let attrs = text_attrs(family, style).letter_spacing(
+            text_settings.letter_spacing / text_settings.font_size.max(MIN_FONT_SIZE_FOR_SPACING),
+        );
         buffer.set_size(
             Some(self.cell_width as f32 * 2.0),
             Some(self.cell_height as f32),
@@ -935,6 +979,30 @@ impl CellRenderer {
                 })
             })
             .collect()
+    }
+}
+
+/// Draw one glyph of the cell at `(x, y)`.
+fn draw_glyph(
+    target: &mut PixelTarget,
+    (font_system, swash_cache): (&mut FontSystem, &mut SwashCache),
+    glyph: PlacedGlyph,
+    (x, y): (u32, u32),
+    color: Color,
+) {
+    let Some(image) = swash_cache.get_image(font_system, glyph.cache_key) else {
+        return;
+    };
+    let origin = (
+        x as i32 + glyph.x + image.placement.left,
+        y as i32 + glyph.y - image.placement.top,
+    );
+    let size = (image.placement.width, image.placement.height);
+    match image.content {
+        SwashContent::Mask => target.blend_alpha(origin, size, &image.data, color),
+        // Color glyphs (emoji) keep their own colors; faint text still fades them.
+        SwashContent::Color => target.blend_rgba_image(origin, size, &image.data, color.a()),
+        SwashContent::SubpixelMask => {}
     }
 }
 

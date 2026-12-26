@@ -54,6 +54,7 @@ shell-words.workspace = true
 tiny-skia.workspace = true
 tracing.workspace = true
 webp-animation = { version = "0.10", default-features = false, features = ["static"] }
+zeno.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true

@@ -99,7 +99,8 @@ commands follow the same ordering rule as the rest of the tape.
 
 Betamax uses its own renderer, so output can differ from Ghostty and VHS. Known limitations:
 
-- no ligature shaping parity guarantee with Ghostty;
+- ligatures are off unless a tape has `Set Ligatures true`, and are fitted to Betamax's cells, so
+  they can differ slightly from Ghostty's;
 - inline images cover the kitty graphics protocol (including unicode placeholders), sixel, and
   iTerm2 `OSC 1337 File=inline=1`; iTerm2 multipart transfers are not rendered;
 - possible differences in wide glyphs, combining marks, emoji, and fallback fonts.

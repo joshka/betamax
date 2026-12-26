@@ -138,6 +138,8 @@ requirement to preserve these exact files when a better boundary becomes clear.
   run did not write, told apart as old files or missing ones by comparing the disk before and after.
 - `ghostty/prompt.rs`: OSC 133 prompt markers and whether the prompt is empty. `runner/pty/prompt.rs`
   waits on that for `Wait+Prompt`, and `shell.rs` adds the markers to shell prompts.
+- `ghostty/renderer/ligatures.rs`: which neighboring cells a font may join, and shaping, fitting, and
+  caching the joined shapes. The renderer owns drawing order and which rows repaint.
 - `ghostty/title.rs`: ordered OSC callbacks, event-boundary raster capture, hidden observation,
   and deferred callback errors. The session owns callback installation and PTY integration.
 - `ghostty/unsupported.rs`: which unsupported sequences are counted, how they are named without

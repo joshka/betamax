@@ -40,6 +40,7 @@ Betamax {version}
 #   Set Columns <number>            Size the output to fit this many columns, instead of Width
 #   Set Rows <number>               Size the output to fit this many rows, instead of Height
 #   Set LetterSpacing <float>       Set the font letter spacing (tracking)
+#   Set Ligatures <bool>            Join characters such as => when the font can
 #   Set LineHeight <float>          Set the font line height
 #   Set LoopOffset <float>%         Set the starting frame offset for the GIF loop
 #   Set Theme <json|string>         Set the theme of the terminal

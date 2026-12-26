@@ -21,6 +21,7 @@
 #   Set Height <number>             Set the height of the terminal
 #   Set Width <number>              Set the width of the terminal
 #   Set LetterSpacing <float>       Set the font letter spacing (tracking)
+#   Set Ligatures <bool>            Join characters such as => when the font can
 #   Set LineHeight <float>          Set the font line height
 #   Set LoopOffset <float>%         Set the starting frame offset for the GIF loop
 #   Set Theme <json|string>         Set the theme of the terminal

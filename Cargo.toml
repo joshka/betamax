@@ -52,6 +52,7 @@ tiny-skia = { version = "0.12", default-features = false, features = ["std", "si
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.18", features = ["env-filter"] }
 vergen = { version = "10.0.0", features = ["build", "cargo"] }
+zeno = "0.3.3"
 
 [workspace.lints.rust]
 missing_debug_implementations = "warn"

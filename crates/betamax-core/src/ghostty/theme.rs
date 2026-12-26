@@ -73,6 +73,11 @@ pub struct TextSettings {
     /// Large padding values can leave no room for terminal cells; the runner clamps the resulting
     /// grid to at least one row and column before opening libghostty-vt.
     pub padding: u32,
+    /// Whether the font may join neighboring characters, such as `=>`, into ligatures.
+    ///
+    /// Joined shapes are fitted to the cells they cover. The cell under a visible cursor is never
+    /// joined.
+    pub ligatures: bool,
 }
 
 impl Default for TextSettings {
@@ -83,6 +88,7 @@ impl Default for TextSettings {
             letter_spacing: DEFAULT_LETTER_SPACING,
             line_height: DEFAULT_LINE_HEIGHT,
             padding: DEFAULT_PADDING,
+            ligatures: false,
         }
     }
 }

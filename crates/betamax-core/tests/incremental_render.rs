@@ -81,6 +81,28 @@ fn changing_one_row_keeps_ink_at_every_row_edge() {
     assert_incremental_matches_full(&tight, &steps);
 }
 
+/// A ligature is repainted whole when one of its cells changes, and when the cursor moves onto or
+/// off it, which changes no cell.
+#[test]
+fn changing_part_of_a_ligature_repaints_all_of_it() {
+    let steps: &[&[u8]] = &[
+        b"a ==> b != c\r\n--> x",
+        b"\x1b[1;4H",
+        b"\x1b[1;3H",
+        b"\x1b[2;2H",
+        b"\x1b[?25l",
+        b"\x1b[?25h",
+        b"\x1b[1;4H=",
+        b"\x1b[1;5H\x1b[31m>\x1b[0m",
+        b"\x1b[1;1H\x1b[K=>",
+    ];
+    let text = TextSettings {
+        ligatures: true,
+        ..TextSettings::default()
+    };
+    assert_incremental_matches_full(&text, steps);
+}
+
 fn assert_incremental_matches_full(text: &TextSettings, steps: &[&[u8]]) {
     let mut incremental = session(text.clone());
     let mut so_far = Vec::new();

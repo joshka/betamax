@@ -191,8 +191,13 @@ comparison; the tests also emit `faint-*.png` checkpoints with `BETAMAX_FIDELITY
 Betamax uses its existing software alpha blending; this does not claim pixel parity with Ghostty's
 GPU shaders, font rasterization, or configurable blending modes.
 
+Ligatures have their own suite, `tests/ligatures.rs`. It uses the bundled JetBrains Mono, so it needs
+no installed fonts, and checks which cells join and that joined shapes line up with the cells they
+cover. `incremental_render.rs` checks that partial repaints match full ones. The `ligatures-off`
+and `ligatures-on` checkpoints show them in the gallery.
+
 Emoji presentation/ZWJ sequences, Nerd Font symbols outside sprite coverage, broader font fallback,
-ligatures, bar/hollow/underline cursors,
+bar/hollow/underline cursors,
 resizing, graphics protocols, and actual app integration remain outside this suite. Unsupported
 graphics behavior is not specified here.
 A future backend should pass the state/geometry and wide-glyph tests. The current
