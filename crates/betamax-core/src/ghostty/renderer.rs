@@ -10,7 +10,7 @@ use libghostty_vt::color::Rgb as RgbColor;
 use libghostty_vt::render::{CellIteration, CellIterator, Colors, Dirty, RowIterator, Snapshot};
 use libghostty_vt::screen::CellWide;
 use libghostty_vt::style::{Style, StyleColor, Underline};
-use libghostty_vt::terminal::ScrollViewport;
+use libghostty_vt::terminal::{CursorStyle, ScrollViewport};
 use libghostty_vt::{RenderState, Terminal};
 use miette::miette;
 
@@ -98,7 +98,7 @@ impl RasterRenderer {
     ///
     /// libghostty-vt provides rows, cells, styles, resolved colors, and cursor metadata. This
     /// method paints all cell backgrounds, draws supported sprites or cosmic-text glyphs, and
-    /// overlays the cursor when requested.
+    /// overlays the cursor when requested, redrawing the text under a block cursor.
     ///
     /// The result is the raw terminal canvas only. Runner-level decoration such as margins,
     /// rounded corners, and synthetic window bars is applied after this method returns.
@@ -291,14 +291,41 @@ impl RasterRenderer {
                 let style = snapshot
                     .cursor_visual_style()
                     .map_err(vt_error("failed to read libghostty-vt cursor style"))?;
-                target.draw_cursor(
-                    self.request.text.padding + u32::from(cursor.x) * self.cell_width,
+                // On either half of a wide character, the cursor covers both, as in Ghostty.
+                let column = cursor.x - u16::from(cursor.at_wide_tail && cursor.x > 0);
+                let cell =
+                    cursor_cell(&mut self.rows, &mut self.cells, &snapshot, column, cursor.y)?;
+                let columns = if cell.as_ref().is_some_and(|cell| cell.wide) {
+                    2
+                } else {
+                    1
+                };
+                let origin = (
+                    self.request.text.padding + u32::from(column) * self.cell_width,
                     self.request.text.padding + u32::from(cursor.y) * self.cell_height,
-                    self.cell_width,
-                    self.cell_height,
+                );
+                target.draw_cursor(
+                    origin,
+                    (self.cell_width, self.cell_height),
+                    columns,
                     color,
                     style,
                 );
+                // Bar, underline, and hollow cursors leave the text visible.
+                let hides_text = !matches!(
+                    style,
+                    CursorStyle::Bar | CursorStyle::Underline | CursorStyle::BlockHollow
+                );
+                if let Some(cell) = cell.filter(|_| hides_text) {
+                    let color = self.request.theme.cursor_text.unwrap_or(colors.background);
+                    self.cell_renderer.draw_under_cursor(
+                        &mut target,
+                        &cell,
+                        origin,
+                        columns,
+                        color,
+                    );
+                }
             }
             tracing::trace!("read libghostty-vt cursor");
         }
@@ -747,6 +774,43 @@ impl CellRenderer {
         }
     }
 
+    /// Redraw a block cursor's text and lines in one color, on top of the cursor.
+    ///
+    /// Nothing is drawn outside the `columns` cells the cursor covers.
+    fn draw_under_cursor(
+        &mut self,
+        target: &mut PixelTarget,
+        cell: &CursorCell,
+        (x, y): (u32, u32),
+        columns: u32,
+        color: RgbColor,
+    ) {
+        if cell.style.invisible {
+            return;
+        }
+        // Like Ghostty, ignore faint here: half-strength text is hard to read on the cursor.
+        let style = Style {
+            faint: false,
+            ..cell.style
+        };
+        let cell_width = self.cell_width;
+        let cells = (0..columns).map(|column| (x + column * cell_width, y));
+        target.set_clip(Some((
+            x,
+            y,
+            x + columns * self.cell_width,
+            y + self.cell_height,
+        )));
+        for origin in cells.clone() {
+            self.draw_lines_below_text(target, origin, color, color, style);
+        }
+        self.draw_cell(target, &cell.text, (x, y), color, style, cell.next_occupied);
+        for origin in cells {
+            self.draw_strikethrough(target, origin, color, style);
+        }
+        target.set_clip(None);
+    }
+
     /// Draw a sprite when supported, otherwise shape the complete grapheme with cosmic-text.
     ///
     /// The buffer width is deliberately wider than one cell to avoid clipping glyphs with
@@ -872,6 +936,79 @@ impl CellRenderer {
             })
             .collect()
     }
+}
+
+/// The content of the cell under the cursor.
+struct CursorCell {
+    text: String,
+    style: Style,
+    /// Whether this is a wide character, which also fills the next cell.
+    wide: bool,
+    /// Whether the next cell holds text, as [`CellRenderer::draw_cell`] expects.
+    next_occupied: bool,
+}
+
+/// Read the cell under the cursor, or `None` when it is outside the grid.
+///
+/// This walks to the row again because a frame that repaints only changed rows may have skipped it.
+fn cursor_cell(
+    rows: &mut RowIterator<'static>,
+    cells: &mut CellIterator<'static>,
+    snapshot: &Snapshot<'static, '_>,
+    x: u16,
+    y: u16,
+) -> Result<Option<CursorCell>> {
+    let mut row_iter = rows
+        .update(snapshot)
+        .map_err(vt_error("failed to iterate libghostty-vt rows"))?;
+    for _ in 0..y {
+        if row_iter.next().is_none() {
+            return Ok(None);
+        }
+    }
+    let Some(row) = row_iter.next() else {
+        return Ok(None);
+    };
+    let mut cell_iter = cells
+        .update(row)
+        .map_err(vt_error("failed to iterate libghostty-vt cells"))?;
+    for _ in 0..x {
+        if cell_iter.next().is_none() {
+            return Ok(None);
+        }
+    }
+    let Some(cell) = cell_iter.next() else {
+        return Ok(None);
+    };
+    let style = cell
+        .style()
+        .map_err(vt_error("failed to read libghostty-vt cell style"))?;
+    let mut graphemes = cell
+        .graphemes()
+        .map_err(vt_error("failed to read libghostty-vt graphemes"))?;
+    // Unicode placeholders are image cells, never glyphs.
+    if graphemes.first() == Some(&PLACEHOLDER) {
+        graphemes.clear();
+    }
+    let wide = cell
+        .raw_cell()
+        .and_then(|raw| raw.wide())
+        .map_err(vt_error("failed to read libghostty-vt cell width"))?
+        == CellWide::Wide;
+    let next_occupied = match cell_iter.next() {
+        Some(next) => next
+            .graphemes()
+            .map_err(vt_error("failed to read libghostty-vt graphemes"))?
+            .iter()
+            .any(|character| !character.is_whitespace()),
+        None => false,
+    };
+    Ok(Some(CursorCell {
+        text: graphemes.into_iter().collect(),
+        style,
+        wide,
+        next_occupied,
+    }))
 }
 
 /// Which rows libghostty-vt marks as changed since the last frame.

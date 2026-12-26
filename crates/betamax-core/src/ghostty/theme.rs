@@ -120,6 +120,8 @@ pub struct TerminalTheme {
     pub foreground: RgbColor,
     /// Cursor color used when the terminal has not supplied one.
     pub cursor: RgbColor,
+    /// Color of the text under a block cursor, or `None` to use the terminal's background.
+    pub cursor_text: Option<RgbColor>,
     /// ANSI 16-color target palette.
     pub palette: [RgbColor; 16],
 }
@@ -138,6 +140,7 @@ impl TerminalTheme {
             background: rgb(0x10, 0x20, 0x40),
             foreground: rgb(0xdd, 0xdd, 0xdd),
             cursor: rgb(0x00, 0x7a, 0xcc),
+            cursor_text: Some(rgb(0xbf, 0xdb, 0xfe)),
             palette: [
                 rgb(0x19, 0x19, 0x19),
                 rgb(0xaa, 0x34, 0x2e),
@@ -226,7 +229,11 @@ impl TerminalTheme {
             .into_diagnostic()
             .wrap_err("invalid theme JSON")
             .map_err(|error| Error::from(error).with_code(DiagnosticCode::InvalidTheme))?;
-        let mut theme = Self::default();
+        let mut theme = Self {
+            // The default theme's text color need not be readable on this theme's cursor.
+            cursor_text: None,
+            ..Self::default()
+        };
         if let Some(name) = json.name.as_ref() {
             theme.name = name.clone();
         }
@@ -256,6 +263,7 @@ impl TerminalTheme {
     fn from_ghostty_source(name: &str, source: &str) -> Result<Self> {
         let mut theme = Self {
             name: name.to_string(),
+            cursor_text: None,
             ..Self::default()
         };
 
@@ -284,6 +292,8 @@ impl TerminalTheme {
                 "background" => theme.background = parse_hex_color(value)?,
                 "foreground" => theme.foreground = parse_hex_color(value)?,
                 "cursor-color" | "cursor" => theme.cursor = parse_hex_color(value)?,
+                // Ghostty also accepts names such as `cell-background`; those use the default.
+                "cursor-text" => theme.cursor_text = parse_hex_color(value).ok(),
                 _ => {}
             }
         }
@@ -607,6 +617,19 @@ mod tests {
 
         assert!(report.contains("theme was not found: Drakula"), "{report}");
         assert!(report.contains("did you mean \"Dracula\""), "{report}");
+    }
+
+    #[test]
+    fn cursor_text_comes_from_the_theme_or_stays_unset() {
+        let parse = |source| TerminalTheme::from_ghostty_source("test", source).unwrap();
+        assert_eq!(
+            parse("cursor-text = #010203").cursor_text,
+            Some(rgb(1, 2, 3))
+        );
+        assert_eq!(parse("cursor-text = cell-background").cursor_text, None);
+        assert_eq!(parse("background = #ffffff").cursor_text, None);
+        let json = TerminalTheme::from_name(r##"{"background":"#ffffff"}"##).unwrap();
+        assert_eq!(json.cursor_text, None);
     }
 
     #[test]

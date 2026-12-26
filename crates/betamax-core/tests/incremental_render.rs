@@ -41,6 +41,26 @@ fn incremental_frames_match_full_renders() {
     assert_incremental_matches_full(&TextSettings::default(), steps);
 }
 
+/// A block cursor redraws the text under it. Moving on must restore that text, and the row it moves
+/// to may be one that this frame does not repaint.
+#[test]
+fn moving_a_block_cursor_restores_the_text_it_covered() {
+    let steps: &[&[u8]] = &[
+        "\x1b[2 q\x1b[Hfirst g\u{301}\r\n\x1b[4:3;31mstyled\x1b[0m 界🙂\r\n╱╲ last\x1b[H"
+            .as_bytes(),
+        b"\x1b[1;3H",
+        b"\x1b[2;2H",
+        b"\x1b[2;8H",
+        b"\x1b[2;9H",
+        b"\x1b[2;11H",
+        b"\x1b[3;1H",
+        b"\x1b]12;#e0b040\x1b\\",
+        b"\x1b[6 q",
+        b"\x1b[2 q\x1b[12;1H",
+    ];
+    assert_incremental_matches_full(&TextSettings::default(), steps);
+}
+
 /// Changing one row clears the ink its neighbors' neighbors hang into the repainted band, and must
 /// not draw the band's own ink twice where it hangs out. Dense rows of tall glyphs, descenders, and
 /// underscores leave ink at every row edge, including in the padding above and below the grid.
