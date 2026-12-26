@@ -15,6 +15,18 @@
   },
   "packageRules": [
     {
+      "description": "config:best-practices sets 3 days for npm, which overrides the top-level minimumReleaseAge. Keep in step with minimumReleaseAge in pnpm-workspace.yaml, or pnpm refuses to update the lockfile",
+      "matchDatasources": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "7 days"
+    },
+    {
       "description": "Merge non-major Rust, docs and tool updates once required checks pass; Actions bumps get a human review (docs/github-actions.md)",
       "matchUpdateTypes": [
         "minor",
