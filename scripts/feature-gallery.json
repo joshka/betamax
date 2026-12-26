@@ -12,8 +12,8 @@
   {
     "slug": "text-and-unicode",
     "title": "Text with character",
-    "description": "A compact specimen of emphasis, truecolor, indexed color, combining accents, CJK, box drawing and block graphics. Underline and strikethrough currently do not render; see https://github.com/joshka/betamax/issues/151.",
-    "expected": "Style spans preserve emphasis and colors; combining/CJK cells remain intact; mint glyphs render. Known gap: underline and strike are state-only (issue #151).",
+    "description": "A compact specimen of emphasis, truecolor, indexed color, combining accents, CJK, box drawing and block graphics.",
+    "expected": "Style spans preserve emphasis and colors; combining/CJK cells remain intact; mint glyphs render. Underline and strike are drawn.",
     "checkpoints": [
       "text-and-unicode"
     ]

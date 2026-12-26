@@ -127,14 +127,11 @@ The Unicode state assertion includes continuation-cell spaces after CJK characte
 text follows terminal cell occupancy; it does not strip whitespace to conceal differences. Rendered
 CJK correctness still depends on the specialized wide-glyph assertions and human inspection.
 
-**Known visual defect:** [underline and strikethrough do not render][styles], despite correct style
-spans. A minimal plain/underline/strike reproduction produced byte-identical PNGs. The specimen
-keeps
-those labels and the gallery calls out the gap. It asserts their state only; it does not bless their
-missing pixels as a baseline. The independent fix must add pixel assertions when it lands. Faint,
-overline, text blink, every cursor shape, all modified/function keys, every theme, shell and
-keyboard
-layout are also outside this scene set; existing focused tests are not a claim of complete fidelity.
+The specimen asserts only the state of its underline and strikethrough. The
+[renderer fidelity tests](renderer-fidelity.md) check the pixels of every underline style, overline
+and strikethrough. Text blink, every cursor shape, all modified/function keys, every theme, shell
+and keyboard layout are outside this scene set; existing focused tests are not a claim of complete
+fidelity.
 
 Native PR attachment names currently depend on the pinned action reporter. Meaningful basename
 captions are being added in [betamax-action PR 8][names]; until that separately reviewed reporter
@@ -177,6 +174,5 @@ smoke. The protected reporter, PAT and environment configuration stay unchanged;
 [PR-built CLI previews](action-previews.md#trust-boundary).
 
 [speed]: https://github.com/joshka/betamax/issues/149
-[styles]: https://github.com/joshka/betamax/issues/151
 [names]: https://github.com/joshka/betamax-action/pull/8
 [tape-reference]: https://www.joshka.net/betamax/reference/tape-reference/

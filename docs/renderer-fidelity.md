@@ -172,10 +172,14 @@ missing coverage as an actionable setup error rather than accepting that box as 
 
 Single underline (SGR 4) and strikethrough (SGR 9) have pixel assertions covering ordinary glyphs,
 spaces, wide-character continuations, sprites, combined decorations, SGR reset, invisible text,
-and inverse colors. Lines use the resolved foreground color and approximate cell metrics; their
-thickness scales with font size. Set `BETAMAX_FIDELITY_OUTPUT` to inspect the `decorations-*.png`
-checkpoints alongside their state JSON. Run `examples/text-decorations.tape` for a GIF, screenshot,
-and state snapshot showing plain text and each decoration.
+and inverse colors. Double, curly, dotted and dashed underlines (SGR 4:2 to 4:5), underline colors
+(SGR 58) and overline (SGR 53) have their own. The shapes come from `qwertty-term-sprite`, a port of
+Ghostty's. As in Ghostty, underlines and overlines are drawn below the text and strikethrough above
+it. An underline without its own color, and the other lines, use the resolved foreground color.
+Line positions come from approximate cell metrics rather than the font, so they can differ from
+Ghostty's; thickness scales with font size. Set `BETAMAX_FIDELITY_OUTPUT` to inspect the
+`decorations-*.png` checkpoints alongside their state JSON. Run `examples/text-decorations.tape`
+for a GIF, screenshot, and state snapshot showing each decoration.
 
 Faint/dim (SGR 2) uses foreground alpha 128/255, matching Ghostty's default
 [`faint-opacity` of 0.5](https://ghostty.org/docs/config/reference#faint-opacity).
@@ -188,7 +192,7 @@ Betamax uses its existing software alpha blending; this does not claim pixel par
 GPU shaders, font rasterization, or configurable blending modes.
 
 Emoji presentation/ZWJ sequences, Nerd Font symbols outside sprite coverage, broader font fallback,
-ligatures, other underline styles and explicit underline colors, bar/hollow/underline cursors,
+ligatures, bar/hollow/underline cursors,
 resizing, graphics protocols, and actual app integration remain outside this suite. Unsupported
 graphics behavior is not specified here.
 A future backend should pass the state/geometry and wide-glyph tests. The current

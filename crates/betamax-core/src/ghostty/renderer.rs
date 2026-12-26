@@ -9,7 +9,7 @@ use cosmic_text::{
 use libghostty_vt::color::Rgb as RgbColor;
 use libghostty_vt::render::{CellIteration, CellIterator, Colors, Dirty, RowIterator, Snapshot};
 use libghostty_vt::screen::CellWide;
-use libghostty_vt::style::{Style, Underline};
+use libghostty_vt::style::{Style, StyleColor, Underline};
 use libghostty_vt::terminal::ScrollViewport;
 use libghostty_vt::{RenderState, Terminal};
 use miette::miette;
@@ -18,7 +18,7 @@ use super::engine::{CaptureRequest, PixelSize};
 use super::fonts;
 use super::graphics::placeholder::{PlaceholderCell, PlaceholderRow};
 use super::graphics::{GridGeometry, ImageCompositor};
-use super::sprites::SpriteRenderer;
+use super::sprites::{Decoration, SpriteRenderer};
 use super::state::{
     compact_row, default_style, full_state_style, pending_rows_text, state_style, trim_empty_rows,
     PendingStateSpan, StateCellSnapshot, StateCursor, StyleTable, TerminalCell, TerminalState,
@@ -199,9 +199,16 @@ impl RasterRenderer {
                     let y_px = self.request.text.padding + u32::from(y) * self.cell_height;
                     target.fill_rect(x_px, y_px, self.cell_width, self.cell_height, background);
                     if !style.invisible
-                        && (style.underline == Underline::Single || style.strikethrough)
+                        && (style.underline != Underline::None
+                            || style.overline
+                            || style.strikethrough)
                     {
-                        decorations.push((x_px, y_px, foreground, style));
+                        let underline = match style.underline_color {
+                            StyleColor::None => foreground,
+                            StyleColor::Palette(index) => colors.palette[usize::from(index.0)],
+                            StyleColor::Rgb(color) => color,
+                        };
+                        decorations.push(((x_px, y_px), foreground, underline, style));
                     }
                     // Kitty unicode placeholders are image cells, never glyphs.
                     let is_placeholder = placeholder_row.push(
@@ -234,6 +241,18 @@ impl RasterRenderer {
             };
             let images = self.images.prepare(terminal, geometry, &placeholders)?;
             images.draw_below_text(&mut target, geometry);
+            // Decorate every styled cell, including spaces and wide-glyph continuations. Like
+            // Ghostty, draw underlines and overlines below the text, so a colored underline does
+            // not cross descenders, and strikethrough above it.
+            for (origin, foreground, underline, style) in &decorations {
+                self.cell_renderer.draw_lines_below_text(
+                    &mut target,
+                    *origin,
+                    *foreground,
+                    *underline,
+                    *style,
+                );
+            }
             // Wide text and sprite diagonals can extend into neighboring cells, including
             // other rows. Paint all backgrounds first so none can erase that overhang.
             for (index, (text, x_px, y_px, foreground, style)) in frame_text.iter().enumerate() {
@@ -250,11 +269,9 @@ impl RasterRenderer {
                     next_occupied,
                 );
             }
-            // Decorate every occupied cell, including spaces and wide-glyph continuations.
-            // Draw after glyphs so sprite fills and glyph overhang cannot erase the lines.
-            for (x_px, y_px, foreground, style) in decorations {
+            for (origin, foreground, _, style) in decorations {
                 self.cell_renderer
-                    .draw_decorations(&mut target, x_px, y_px, foreground, style);
+                    .draw_strikethrough(&mut target, origin, foreground, style);
             }
             images.draw_above_text(&mut target, geometry, &placeholders);
             tracing::trace!(rows = y, "iterated libghostty-vt render rows");
@@ -633,6 +650,12 @@ fn face_index(style: Style) -> usize {
     usize::from(style.bold) | usize::from(style.italic) << 1
 }
 
+/// A foreground color with the opacity that SGR 2 (faint) gives it.
+fn text_color(color: RgbColor, style: Style) -> Color {
+    let alpha = if style.faint { FAINT_ALPHA } else { 255 };
+    Color::rgba(color.r, color.g, color.b, alpha)
+}
+
 struct CellRenderer {
     /// Text metrics and font choice used for every terminal cell in this session.
     settings: TextSettings,
@@ -673,6 +696,7 @@ impl CellRenderer {
             Family::Name(name) => Some(name.to_owned()),
             _ => None,
         };
+        let font_size = settings.font_size;
         Self {
             family,
             emoji_family: fonts::emoji_family(&font_system),
@@ -682,44 +706,52 @@ impl CellRenderer {
             font_system,
             swash_cache: SwashCache::new(),
             shaped: HashMap::new(),
-            sprites: SpriteRenderer::new(cell_width, cell_height),
+            sprites: SpriteRenderer::new(cell_width, cell_height, font_size),
         }
     }
 
-    /// Draw SGR 4 and SGR 9 using the same approximate cell metrics as the glyph renderer.
-    /// Line thickness scales with font size; positions and thickness stay inside the cell even
-    /// when a caller requests a very small line height.
-    fn draw_decorations(
-        &self,
+    /// Draw the underline (SGR 4) in its own color and the overline (SGR 53) in the text's.
+    fn draw_lines_below_text(
+        &mut self,
         target: &mut PixelTarget,
-        x: u32,
-        y: u32,
-        color: RgbColor,
+        origin: (u32, u32),
+        foreground: RgbColor,
+        underline: RgbColor,
         style: Style,
     ) {
-        let alpha = if style.faint { FAINT_ALPHA } else { 255 };
-        let color = Color::rgba(color.r, color.g, color.b, alpha);
-        let thickness = (self.settings.font_size / 14.0).round().max(1.0) as u32;
-        let thickness = thickness.min(self.cell_height);
-        if style.underline == Underline::Single {
-            let offset = (self.cell_height * 9 / 10).min(self.cell_height - thickness);
-            target.blend_rect(
-                x as i32,
-                (y + offset) as i32,
-                self.cell_width,
-                thickness,
-                color,
-            );
+        let decoration = match style.underline {
+            Underline::Single => Some(Decoration::Underline),
+            Underline::Double => Some(Decoration::UnderlineDouble),
+            Underline::Curly => Some(Decoration::UnderlineCurly),
+            Underline::Dotted => Some(Decoration::UnderlineDotted),
+            Underline::Dashed => Some(Decoration::UnderlineDashed),
+            // `None`, and any style a later engine adds.
+            _ => None,
+        };
+        if let Some(decoration) = decoration {
+            let color = text_color(underline, style);
+            self.sprites
+                .draw_decoration(target, decoration, origin, color);
         }
+        if style.overline {
+            let color = text_color(foreground, style);
+            self.sprites
+                .draw_decoration(target, Decoration::Overline, origin, color);
+        }
+    }
+
+    /// Draw SGR 9.
+    fn draw_strikethrough(
+        &mut self,
+        target: &mut PixelTarget,
+        origin: (u32, u32),
+        foreground: RgbColor,
+        style: Style,
+    ) {
         if style.strikethrough {
-            let offset = (self.cell_height / 2).min(self.cell_height - thickness);
-            target.blend_rect(
-                x as i32,
-                (y + offset) as i32,
-                self.cell_width,
-                thickness,
-                color,
-            );
+            let color = text_color(foreground, style);
+            self.sprites
+                .draw_decoration(target, Decoration::Strikethrough, origin, color);
         }
     }
 
