@@ -3,12 +3,11 @@
 //! A program using virtual placements (`U=1`) draws an image by printing U+10EEEE in each cell the
 //! image should cover. The foreground color carries the low 24 bits of the image id, the underline
 //! color carries an optional placement id, and up to three combining diacritics carry the image
-//! row, image column, and the high 8 bits of the image id. Missing diacritics continue the run to
-//! their left, so a program may only mark the first cell of each row.
+//! row, image column, and the high 8 bits of the image id. libghostty-vt resolves those cells into
+//! image slices; Betamax only needs the codepoint, to skip drawing it as a glyph, and the
+//! diacritics, to write placeholders for sixel and iTerm2 images.
 //!
 //! See <https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders>.
-
-use libghostty_vt::style::StyleColor;
 
 /// Codepoint printed in every cell covered by a virtual placement.
 pub(crate) const PLACEHOLDER: char = '\u{10EEEE}';
@@ -49,14 +48,6 @@ const DIACRITICS: [u32; 297] = [
     0x1D1AA, 0x1D1AB, 0x1D1AC, 0x1D1AD, 0x1D242, 0x1D243, 0x1D244,
 ];
 
-/// Return the value a row/column diacritic encodes.
-fn diacritic_index(ch: char) -> Option<u32> {
-    DIACRITICS
-        .binary_search(&u32::from(ch))
-        .ok()
-        .and_then(|index| u32::try_from(index).ok())
-}
-
 /// Return the diacritic that encodes `index`, if the table is long enough.
 pub(crate) fn diacritic(index: u32) -> Option<char> {
     DIACRITICS
@@ -64,239 +55,18 @@ pub(crate) fn diacritic(index: u32) -> Option<char> {
         .and_then(|&code| char::from_u32(code))
 }
 
-/// One placeholder cell with its run inheritance resolved.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PlaceholderCell {
-    /// Viewport column of the cell.
-    pub(crate) x: u16,
-    /// Viewport row of the cell.
-    pub(crate) y: u16,
-    /// Full image id, including the high byte from the third diacritic.
-    pub(crate) image_id: u32,
-    /// Placement id from the underline color, or zero for "any virtual placement".
-    pub(crate) placement_id: u32,
-    /// Image row this cell shows, in cells.
-    pub(crate) row: u32,
-    /// Image column this cell shows, in cells.
-    pub(crate) column: u32,
-}
-
-/// Placeholder fields read directly from one cell, before run inheritance.
-#[derive(Debug, Clone, Copy)]
-struct RawPlaceholder {
-    x: u16,
-    id_low: u32,
-    placement_id: u32,
-    row: Option<u32>,
-    column: Option<u32>,
-    id_high: Option<u32>,
-}
-
-/// Collects the placeholder cells of one row and resolves inherited diacritics.
-///
-/// Cells must be pushed left to right. Call [`PlaceholderRow::finish`] at the end of each row.
-#[derive(Debug, Default)]
-pub(crate) struct PlaceholderRow {
-    previous: Option<PlaceholderCell>,
-    cells: Vec<PlaceholderCell>,
-}
-
-impl PlaceholderRow {
-    /// Record a cell if its graphemes start with the placeholder codepoint.
-    ///
-    /// Returns `true` when the cell is a placeholder, so the caller can skip drawing its glyph.
-    pub(crate) fn push(
-        &mut self,
-        x: u16,
-        y: u16,
-        graphemes: &[char],
-        foreground: StyleColor,
-        underline: StyleColor,
-    ) -> bool {
-        let Some(raw) = RawPlaceholder::parse(x, graphemes, foreground, underline) else {
-            self.previous = None;
-            return false;
-        };
-        let cell = match self.previous {
-            Some(previous) if raw.continues(&previous) => PlaceholderCell {
-                x,
-                y,
-                image_id: raw.image_id(previous.image_id >> 24),
-                placement_id: raw.placement_id,
-                row: raw.row.unwrap_or(previous.row),
-                column: raw.column.unwrap_or(previous.column + 1),
-            },
-            _ => PlaceholderCell {
-                x,
-                y,
-                image_id: raw.image_id(0),
-                placement_id: raw.placement_id,
-                row: raw.row.unwrap_or(0),
-                column: raw.column.unwrap_or(0),
-            },
-        };
-        self.previous = Some(cell);
-        self.cells.push(cell);
-        true
-    }
-
-    /// End the current row, moving its cells into `out`.
-    pub(crate) fn finish(&mut self, out: &mut Vec<PlaceholderCell>) {
-        self.previous = None;
-        out.append(&mut self.cells);
-    }
-}
-
-impl RawPlaceholder {
-    fn parse(
-        x: u16,
-        graphemes: &[char],
-        foreground: StyleColor,
-        underline: StyleColor,
-    ) -> Option<Self> {
-        let (&first, marks) = graphemes.split_first()?;
-        if first != PLACEHOLDER {
-            return None;
-        }
-        // Kitty ignores invalid diacritics rather than rejecting the cell.
-        let mut marks = marks.iter().map(|&mark| diacritic_index(mark));
-        Some(Self {
-            x,
-            id_low: color_id(foreground),
-            placement_id: color_id(underline),
-            row: marks.next().flatten(),
-            column: marks.next().flatten(),
-            id_high: marks.next().flatten().filter(|high| *high <= 0xff),
-        })
-    }
-
-    /// Whether this cell extends the run ending at `previous`, following kitty's rules.
-    fn continues(&self, previous: &PlaceholderCell) -> bool {
-        previous.x.checked_add(1) == Some(self.x)
-            && previous.image_id & 0x00ff_ffff == self.id_low
-            && previous.placement_id == self.placement_id
-            && self.row.is_none_or(|row| row == previous.row)
-            && self
-                .column
-                .is_none_or(|column| column == previous.column + 1)
-            && self
-                .id_high
-                .is_none_or(|high| high == previous.image_id >> 24)
-    }
-
-    fn image_id(&self, inherited_high: u32) -> u32 {
-        (self.id_high.unwrap_or(inherited_high) << 24) | self.id_low
-    }
-}
-
-/// Decode an id from a placeholder color: 24-bit RGB, or a 256-color palette index.
-fn color_id(color: StyleColor) -> u32 {
-    match color {
-        StyleColor::Rgb(rgb) => {
-            (u32::from(rgb.r) << 16) | (u32::from(rgb.g) << 8) | u32::from(rgb.b)
-        }
-        StyleColor::Palette(index) => u32::from(index.0),
-        StyleColor::None => 0,
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use libghostty_vt::color::{PaletteIndex, Rgb as RgbColor};
-
     use super::*;
-
-    fn rgb(id: u32) -> StyleColor {
-        StyleColor::Rgb(RgbColor {
-            r: (id >> 16) as u8,
-            g: (id >> 8) as u8,
-            b: id as u8,
-        })
-    }
-
-    fn cell(marks: &[u32]) -> Vec<char> {
-        std::iter::once(PLACEHOLDER)
-            .chain(marks.iter().map(|&mark| diacritic(mark).unwrap()))
-            .collect()
-    }
 
     #[test]
     fn diacritic_table_round_trips() {
         assert_eq!(DIACRITICS.len(), 297);
         assert!(DIACRITICS.is_sorted());
         for index in [0, 1, 42, 255, 296] {
-            assert_eq!(diacritic_index(diacritic(index).unwrap()), Some(index));
+            let mark = u32::from(diacritic(index).unwrap());
+            assert_eq!(DIACRITICS.binary_search(&mark), Ok(index as usize));
         }
         assert_eq!(diacritic(297), None);
-    }
-
-    #[test]
-    fn explicit_diacritics_set_row_column_and_high_byte() {
-        let mut row = PlaceholderRow::default();
-        assert!(row.push(3, 7, &cell(&[2, 5, 0x12]), rgb(0x00_3456), StyleColor::None));
-        let mut cells = Vec::new();
-        row.finish(&mut cells);
-        assert_eq!(
-            cells,
-            [PlaceholderCell {
-                x: 3,
-                y: 7,
-                image_id: 0x1200_3456,
-                placement_id: 0,
-                row: 2,
-                column: 5,
-            }]
-        );
-    }
-
-    #[test]
-    fn bare_placeholders_continue_the_run_to_their_left() {
-        let mut row = PlaceholderRow::default();
-        row.push(0, 0, &cell(&[4, 0, 1]), rgb(9), rgb(3));
-        row.push(1, 0, &cell(&[]), rgb(9), rgb(3));
-        row.push(2, 0, &cell(&[4]), rgb(9), rgb(3));
-        let mut cells = Vec::new();
-        row.finish(&mut cells);
-        let resolved: Vec<_> = cells
-            .iter()
-            .map(|cell| (cell.image_id, cell.placement_id, cell.row, cell.column))
-            .collect();
-        assert_eq!(
-            resolved,
-            [
-                (0x0100_0009, 3, 4, 0),
-                (0x0100_0009, 3, 4, 1),
-                (0x0100_0009, 3, 4, 2)
-            ]
-        );
-    }
-
-    #[test]
-    fn gaps_and_id_changes_start_a_new_run() {
-        let mut row = PlaceholderRow::default();
-        row.push(0, 0, &cell(&[1, 3]), rgb(9), StyleColor::None);
-        assert!(!row.push(1, 0, &['x'], rgb(9), StyleColor::None));
-        row.push(2, 0, &cell(&[]), rgb(9), StyleColor::None);
-        row.push(
-            3,
-            0,
-            &cell(&[]),
-            StyleColor::Palette(PaletteIndex(7)),
-            StyleColor::None,
-        );
-        let mut cells = Vec::new();
-        row.finish(&mut cells);
-        let resolved: Vec<_> = cells
-            .iter()
-            .map(|cell| (cell.x, cell.image_id, cell.row, cell.column))
-            .collect();
-        assert_eq!(resolved, [(0, 9, 1, 3), (2, 9, 0, 0), (3, 7, 0, 0)]);
-    }
-
-    #[test]
-    fn ordinary_text_is_not_a_placeholder() {
-        let mut row = PlaceholderRow::default();
-        assert!(!row.push(0, 0, &['a'], rgb(1), StyleColor::None));
-        assert!(!row.push(1, 0, &[], rgb(1), StyleColor::None));
     }
 }
