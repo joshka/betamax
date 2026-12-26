@@ -349,6 +349,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "Unix shell lookup")]
     fn only_relative_paths_gain_a_dot_prefix() {
         for (program, expected) in [
             ("target/debug/app", "./target/debug/app"),
@@ -366,6 +367,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "Unix shell lookup")]
     fn shell_lookup_uses_tape_path() {
         let dir = std::env::temp_dir();
         let env = [("PATH".to_string(), "/nonexistent-betamax-dir".to_string())];

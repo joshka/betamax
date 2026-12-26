@@ -287,6 +287,45 @@ jobs:
           - macos-15
     steps: *test-steps
 
+  # Windows isn't supported. This job shows what breaks the build there, and is left out of `required`
+  # so it can't block merging. Tests that start a terminal are ignored on Windows.
+  test-windows:
+    name: Test (windows-latest, not required)
+    if: *check-source
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@v2.9.3
+
+      # Remove once betamax depends on a published qwertty-term-vt-compat that compiles on Windows.
+      - name: Use the unreleased engine
+        shell: bash
+        run: |
+          cat >> Cargo.toml <<'TOML'
+
+          [patch.crates-io]
+          qwertty-term-vt-compat = { git = "https://github.com/joshka/qwertty-term", rev = "b8608a4ca13a5dbbbdae6fc41964fb044cbcdc8c" }
+          TOML
+
+      - name: Check workspace
+        run: cargo check --workspace --all-targets
+
+      - name: Test without a terminal
+        run: cargo test --workspace --lib --bins --no-fail-fast
+
   package:
     name: Package and smoke (${{ matrix.os }})
     if: *check-source
@@ -522,7 +561,7 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-    # The macOS jobs are left out for now; see `test-macos`.
+    # The macOS jobs are left out for now; see `test-macos`. `test-windows` is left out on purpose.
     needs:
       - lint
       - test
