@@ -40,10 +40,10 @@ jobs:
           components: clippy
 
       - name: Install nightly rustfmt
-        run: rustup toolchain install nightly --component rustfmt
+        run: rustup toolchain install nightly --profile minimal --component rustfmt
 
       - name: Install beta clippy
-        run: rustup toolchain install beta --component clippy
+        run: rustup toolchain install beta --profile minimal --component clippy
 
       - name: Install mise tools
         uses: jdx/mise-action@v5.6.2
@@ -311,9 +311,6 @@ jobs:
         with:
           toolchain: stable
 
-      - name: Install nightly rustfmt
-        run: rustup toolchain install nightly --component rustfmt
-
       - name: Install mise tools
         uses: jdx/mise-action@v5.6.2
         with:
@@ -335,7 +332,7 @@ jobs:
 
       - name: Render smoke tape
         if: runner.os == 'macOS'
-        run: mise run smoke
+        run: target/release/betamax run examples/basic.tape
 
       # Build scripts and the resulting CLI can compromise this whole disposable runner.
       # Never give this job publication credentials.
@@ -472,10 +469,12 @@ jobs:
             command: mise run feature-check
             allow-failure: false
           - name: minimal versions
+            nightly: true
             tools: ""
             command: mise run minimal-versions
             allow-failure: false
           - name: unused dependencies
+            nightly: true
             tools: cargo-udeps
             command: mise run udeps
             allow-failure: true
@@ -492,7 +491,8 @@ jobs:
           toolchain: stable
 
       - name: Install nightly Rust
-        run: rustup toolchain install nightly
+        if: matrix.nightly
+        run: rustup toolchain install nightly --profile minimal
 
       - name: Install mise tools
         uses: jdx/mise-action@v5.6.2
