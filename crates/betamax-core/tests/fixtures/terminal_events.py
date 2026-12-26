@@ -78,10 +78,14 @@ try:
                 emit(f"clipboard [{base64.b64decode(clipboard[1]).decode()}]")
                 pending = pending[clipboard.end():]
             elif pending.startswith(b"\x1b"):
-                kitty = re.match(rb"\x1b\[(\d+);(\d+)u", pending)
+                kitty = re.match(rb"\x1b\[(\d+)(?:;(\d+)(?::(\d))?)?u", pending)
                 if kitty is not None:
-                    emit(f"key code {int(kitty[1])} modifiers {int(kitty[2])}")
+                    action = "release" if kitty[3] == b"3" else "code"
+                    emit(f"key {action} {int(kitty[1])} modifiers {int(kitty[2] or 1)}")
                     pending = pending[kitty.end():]
+                    if int(kitty[1]) == ord("q") and action == "code":
+                        emit("bye")
+                        sys.exit(0)
                     continue
                 keys = {b"\x1b[A": "up", b"\x1b[B": "down", b"\x1b[C": "right", b"\x1b[D": "left", b"\x1bOA": "application up"}
                 if len(pending) < 3:
@@ -119,6 +123,15 @@ try:
                 elif key == b"k":
                     write("\x1b[>1u")
                     emit("kitty on")
+                elif key == b"e":
+                    write("\x1b[>3u")
+                    emit("kitty events on")
+                elif key == b"E":
+                    write("\x1b[>11u")
+                    emit("kitty all on")
+                elif key == b"p":
+                    write("\x1b[<9u")
+                    emit("kitty popped")
                 elif key == b"K":
                     write("\x1b[<u")
                     emit("kitty off")

@@ -26,7 +26,7 @@ use super::renderer::RasterRenderer;
 use super::state::TerminalState;
 use super::theme::{TerminalTheme, TextSettings};
 use super::title::TitleCapture;
-use crate::key::key_bytes;
+use crate::key::{key_bytes, key_release_bytes, text_bytes};
 use crate::media::Frame;
 use crate::runner::{FrameCapture, TerminalSession};
 use crate::tape::{Key, KeyModifiers, MouseEvent};
@@ -350,6 +350,14 @@ impl TerminalSession for GhosttySession {
 
     fn key_input(&mut self, key: &Key) -> Result<Vec<u8>> {
         key_bytes(key, Some(&self.terminal))
+    }
+
+    fn key_release_input(&mut self, key: &Key) -> Result<Vec<u8>> {
+        key_release_bytes(key, &self.terminal)
+    }
+
+    fn text_input(&mut self, ch: char) -> Result<Vec<u8>> {
+        text_bytes(ch, &self.terminal)
     }
 
     fn mouse_input(&mut self, event: MouseEvent, modifiers: KeyModifiers) -> Result<Vec<u8>> {

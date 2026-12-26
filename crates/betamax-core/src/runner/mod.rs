@@ -87,7 +87,7 @@ use unwritten::DeclaredOutputs;
 use self::capture::{assign_title, collect_title_changes, protect_title_holds};
 use self::decorator::{DecorateMode, Decorator};
 use crate::ghostty::{CaptureRequest, GhosttyFrameCapture, PixelSize, TerminalGrid};
-use crate::key::key_bytes;
+use crate::key::{key_bytes, typed_key};
 use crate::media::{
     describe_size, write_gif_from, write_json, write_png, write_png_sequence_from,
     write_video_with_progress, write_webp, write_webp_animation_from, Frame, FrameLimits,
@@ -226,15 +226,40 @@ pub trait TerminalSession {
 
     /// Encode a key press using the keyboard modes the application has on now.
     ///
-    /// The runner calls this for each press of a key command; `Type` text does not come through
-    /// here. The default encodes for a terminal with every mode off, so custom backends that track
-    /// modes such as application cursor keys or the kitty keyboard protocol should override it.
+    /// The runner calls this for each press of a key command; `Type` text goes through
+    /// [`TerminalSession::text_input`]. The default encodes for a terminal with every mode off, so
+    /// custom backends that track modes such as application cursor keys or the kitty keyboard
+    /// protocol should override it.
     ///
     /// # Errors
     ///
     /// Returns an error when the key cannot be encoded.
     fn key_input(&mut self, key: &Key) -> Result<Vec<u8>> {
         key_bytes(key, None)
+    }
+
+    /// Encode the release of a key, for programs that asked to be told about releases.
+    ///
+    /// The runner calls this after a key command or a `Type` character that a key types. An empty
+    /// result, which the default always returns, means the program does not want this release.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the key cannot be encoded.
+    fn key_release_input(&mut self, _key: &Key) -> Result<Vec<u8>> {
+        Ok(Vec::new())
+    }
+
+    /// Encode one character of `Type` text using the keyboard modes the application has on now.
+    ///
+    /// The default returns the character as UTF-8, which suits every terminal mode except the
+    /// kitty keyboard protocol's request to report all keys as escape codes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the character cannot be encoded.
+    fn text_input(&mut self, ch: char) -> Result<Vec<u8>> {
+        Ok(ch.to_string().into_bytes())
     }
 
     /// Encode mouse input using the application's current tracking mode and protocol.
@@ -1075,15 +1100,28 @@ where
                 let mut deadline = Instant::now();
                 let mut chars = text.chars().peekable();
                 while let Some(ch) = chars.next() {
-                    let mut buf = [0u8; 4];
-                    let bytes = ch.encode_utf8(&mut buf).as_bytes();
-                    session.send_input(terminal, bytes, settings, capture)?;
+                    session.apply_queued(terminal)?;
+                    let bytes = terminal.text_input(ch)?;
+                    session.send_input(terminal, &bytes, settings, capture)?;
+                    let pressed = Instant::now();
                     deadline += delay;
                     if chars.peek().is_none() {
                         // When pacing has fallen behind, the last deadline has already passed.
                         // Give the final key its full delay to echo so the next command (and text
                         // output snapshots) see the whole typed line.
                         deadline = deadline.max(Instant::now() + delay);
+                    }
+                    if let Some(key) = typed_key(ch) {
+                        if session.reports_release(terminal, &key)? {
+                            let mut release = pressed + settings.capture_interval();
+                            if chars.peek().is_some() {
+                                // Keep the typing speed. The last key gets the whole frame, so
+                                // the program can react to it, perhaps by quitting.
+                                release = release.min(deadline);
+                            }
+                            session.drain_until(terminal, release, settings, capture)?;
+                            session.release_key(terminal, &key)?;
+                        }
                     }
                     session.drain_until(terminal, deadline, settings, capture)?;
                 }
@@ -1096,12 +1134,16 @@ where
                     session.apply_queued(terminal)?;
                     let bytes = terminal.key_input(key)?;
                     session.send_input(terminal, &bytes, settings, capture)?;
-                    session.drain_for(
-                        terminal,
-                        delay.unwrap_or(settings.capture_interval()),
-                        settings,
-                        capture,
-                    )?;
+                    let mut delay = delay.unwrap_or(settings.capture_interval());
+                    if session.reports_release(terminal, key)? {
+                        // Hold for a whole frame even if `delay` is shorter, so the program can
+                        // react to the press, perhaps by quitting, before the release.
+                        let hold = settings.capture_interval();
+                        session.drain_for(terminal, hold, settings, capture)?;
+                        session.release_key(terminal, key)?;
+                        delay = delay.saturating_sub(hold);
+                    }
+                    session.drain_for(terminal, delay, settings, capture)?;
                 }
             }
             Command::Assert { assertion, timeout } => match assertion {
