@@ -220,7 +220,7 @@ pub enum Command {
         /// Optional per-character delay from `Type@duration`; runner defaults apply when absent.
         delay: Option<Duration>,
     },
-    /// Wait until terminal text matches a pattern.
+    /// Wait until terminal text matches a pattern, or the shell returns to a prompt.
     ///
     /// Waits require capture because matching is performed against libghostty-vt terminal state,
     /// not raw PTY bytes.
@@ -228,7 +228,7 @@ pub enum Command {
         /// Text scope to inspect while waiting.
         target: WaitTarget,
         /// Optional command-specific pattern. When absent, the runner's default wait pattern is
-        /// used, currently a VHS-style prompt regex.
+        /// used, currently a VHS-style prompt regex. [`WaitTarget::Prompt`] ignores it.
         pattern: Option<WaitPattern>,
         /// Optional timeout from `Wait@duration`; runner defaults apply when absent.
         timeout: Option<Duration>,
@@ -422,13 +422,15 @@ pub struct KeyModifiers {
     pub shift: bool,
 }
 
-/// Terminal text region inspected by a wait command.
+/// What a wait command inspects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaitTarget {
     /// Match only the cursor's current viewport line.
     Line,
     /// Match all visible screen text.
     Screen,
+    /// Wait for the shell to be at an empty prompt. Uses no pattern.
+    Prompt,
 }
 
 /// Pattern used by a wait command.

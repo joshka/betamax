@@ -136,6 +136,8 @@ requirement to preserve these exact files when a better boundary becomes clear.
   coalescing, recorded durations, title-transition holds, and snapshots of presentation metadata.
 - [`unwritten.rs`](../crates/betamax-core/src/runner/unwritten.rs): the declared outputs a failed
   run did not write, told apart as old files or missing ones by comparing the disk before and after.
+- `ghostty/prompt.rs`: OSC 133 prompt markers and whether the prompt is empty. `runner/pty/prompt.rs`
+  waits on that for `Wait+Prompt`, and `shell.rs` adds the markers to shell prompts.
 - `ghostty/title.rs`: ordered OSC callbacks, event-boundary raster capture, hidden observation,
   and deferred callback errors. The session owns callback installation and PTY integration.
 

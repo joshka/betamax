@@ -117,6 +117,7 @@ suggestions. Theme JSON works quoted, or unquoted on one line:
 Smaller differences:
 
 - **Key repeats.** `Enter 3` and similar repeats wait one frame between presses, not `TypingSpeed`.
+- **Prompt waits.** `Wait+Prompt` waits for the shell to finish a command. VHS rejects it.
 - **Waits.** A bare `Wait` pattern is a substring match; `/…/` is a regular expression.
 - **Clipboard.** `Copy` and `Paste` use a clipboard private to the recording, which programs can
   read and replace with OSC 52. Betamax never reads or writes your system clipboard.

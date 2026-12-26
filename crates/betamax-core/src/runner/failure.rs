@@ -23,7 +23,7 @@ use super::unwritten::UnwrittenOutputs;
 use super::{describe_command, TerminalSession};
 use crate::ghostty::TerminalState;
 use crate::media::{write_json, write_png};
-use crate::tape::{Command, Tape, WaitPattern};
+use crate::tape::{Command, Tape, WaitPattern, WaitTarget};
 use crate::wait::wait_target_name;
 use crate::DiagnosticCode;
 
@@ -118,10 +118,10 @@ impl Failure<'_> {
 /// Wait details resolved from the tape's defaults, so the report shows what was really awaited.
 #[derive(Debug, Clone, Serialize)]
 pub(super) struct WaitReport {
-    /// `screen` or `current line`.
+    /// `screen`, `current line`, or `prompt`.
     target: &'static str,
-    /// The pattern the wait matched against.
-    pattern: PatternReport,
+    /// The pattern the wait matched against, or `None` for a prompt.
+    pattern: Option<PatternReport>,
     /// Effective timeout in milliseconds.
     timeout_ms: u128,
 }
@@ -137,10 +137,12 @@ impl WaitReport {
         else {
             return None;
         };
-        let pattern = match pattern.as_ref().unwrap_or(&settings.wait_pattern) {
-            WaitPattern::Contains(text) => PatternReport::Text(text.clone()),
-            WaitPattern::Regex(regex) => PatternReport::Regex(regex.clone()),
-        };
+        let pattern = (*target != WaitTarget::Prompt).then(|| {
+            match pattern.as_ref().unwrap_or(&settings.wait_pattern) {
+                WaitPattern::Contains(text) => PatternReport::Text(text.clone()),
+                WaitPattern::Regex(regex) => PatternReport::Regex(regex.clone()),
+            }
+        });
         Some(Self {
             target: wait_target_name(*target),
             pattern,
@@ -150,11 +152,12 @@ impl WaitReport {
 
     fn describe(&self) -> String {
         let pattern = match &self.pattern {
-            PatternReport::Text(text) => format!("text {text:?}"),
-            PatternReport::Regex(regex) => format!("regex /{regex}/"),
+            Some(PatternReport::Text(text)) => format!(" to match text {text:?}"),
+            Some(PatternReport::Regex(regex)) => format!(" to match regex /{regex}/"),
+            None => String::new(),
         };
         let timeout = seconds(Duration::from_millis(self.timeout_ms as u64));
-        format!("{} to match {pattern} within {timeout}", self.target)
+        format!("{}{pattern} within {timeout}", self.target)
     }
 }
 

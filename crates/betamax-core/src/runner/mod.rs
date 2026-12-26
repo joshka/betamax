@@ -78,7 +78,7 @@ use failure::{failure_root, location, Failure, FailureBundle, WaitReport};
 use mouse_pointer::PointerSettings;
 #[doc(inline)]
 use presentation::WindowContent;
-use pty::{PtySession, ShellStatus};
+use pty::{key_submits, text_submits, PtySession, ShellStatus};
 use requirements::validate_required_programs;
 use settings::Settings;
 use text_output::TextOutput;
@@ -108,6 +108,21 @@ pub struct TitleChange {
     pub frame: Option<Frame>,
 }
 
+/// The shell's prompt, as reported by OSC 133 markers.
+///
+/// The default describes a terminal that has received no markers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ShellPrompt {
+    /// How many times a shell has finished drawing a prompt.
+    pub count: u64,
+    /// Whether the cursor is where the latest prompt's input starts, so nothing is typed after it.
+    ///
+    /// False while a command runs or a full-screen program is showing.
+    pub empty: bool,
+    /// Whether a program is using the alternate screen.
+    pub full_screen: bool,
+}
+
 /// Terminal session used by the runner's capture path.
 ///
 /// This trait is the narrow testability seam around terminal rendering and state capture. The
@@ -130,6 +145,13 @@ pub trait TerminalSession {
     /// background that a program sets reaches the edge. The default, `None`, uses the theme's.
     fn frame_background(&self) -> Option<libghostty_vt::color::Rgb> {
         None
+    }
+
+    /// Return what the shell has reported about its prompt, for `Wait+Prompt`.
+    ///
+    /// The default reports no prompts, so `Wait+Prompt` times out on backends without this method.
+    fn shell_prompt(&self) -> ShellPrompt {
+        ShellPrompt::default()
     }
 
     /// Whether this backend can follow app titles when enabled by a presentation default.
@@ -1102,6 +1124,9 @@ where
                 while let Some(ch) = chars.next() {
                     session.apply_queued(terminal)?;
                     let bytes = terminal.text_input(ch)?;
+                    if text_submits(ch.encode_utf8(&mut [0; 4])) {
+                        session.expect_new_prompt(terminal);
+                    }
                     session.send_input(terminal, &bytes, settings, capture)?;
                     let pressed = Instant::now();
                     deadline += delay;
@@ -1133,6 +1158,9 @@ where
                     // Output that has arrived may switch the modes that decide this key's bytes.
                     session.apply_queued(terminal)?;
                     let bytes = terminal.key_input(key)?;
+                    if key_submits(key) {
+                        session.expect_new_prompt(terminal);
+                    }
                     session.send_input(terminal, &bytes, settings, capture)?;
                     let mut delay = delay.unwrap_or(settings.capture_interval());
                     if session.reports_release(terminal, key)? {
@@ -1276,6 +1304,14 @@ where
                 }
             }
             Command::Wait {
+                target: WaitTarget::Prompt,
+                timeout,
+                ..
+            } => {
+                let timeout = timeout.unwrap_or(settings.wait_timeout);
+                session.wait_for_prompt(terminal, timeout, settings, capture)?;
+            }
+            Command::Wait {
                 target,
                 pattern,
                 timeout,
@@ -1302,6 +1338,9 @@ where
                     *clipboard = text;
                 }
                 terminal.scroll_viewport_to_bottom();
+                if text_submits(clipboard) {
+                    session.expect_new_prompt(terminal);
+                }
                 session.send_input(terminal, clipboard.as_bytes(), settings, capture)?;
                 session.drain_for(terminal, settings.capture_interval(), settings, capture)?;
             }
@@ -1623,20 +1662,20 @@ fn describe_command(command: &Command) -> String {
             pattern,
             timeout,
         } => {
-            let target = match target {
+            let name = match target {
                 WaitTarget::Line => "Line",
                 WaitTarget::Screen => "Screen",
+                WaitTarget::Prompt => "Prompt",
             };
-            let pattern = pattern
-                .as_ref()
-                .map(describe_wait_pattern)
-                .unwrap_or_else(|| "default prompt".to_string());
-            match timeout {
-                Some(timeout) => {
-                    format!("Wait+{target}@{} {pattern}", describe_duration(*timeout))
-                }
-                None => format!("Wait+{target} {pattern}"),
-            }
+            let limit = timeout
+                .map(|timeout| format!("@{}", describe_duration(timeout)))
+                .unwrap_or_default();
+            let pattern = match pattern {
+                Some(pattern) => format!(" {}", describe_wait_pattern(pattern)),
+                None if *target == WaitTarget::Prompt => String::new(),
+                None => " default prompt".to_string(),
+            };
+            format!("Wait+{name}{limit}{pattern}")
         }
         Command::Key { key, delay, count } => {
             let key = describe_key(key);

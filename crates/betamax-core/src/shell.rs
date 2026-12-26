@@ -16,6 +16,40 @@ use crate::{DiagnosticCode, Error, Result};
 /// This matches VHS, so tape commands behave the same regardless of the host user's `$SHELL`.
 pub(crate) const DEFAULT_SHELL: &str = "bash";
 
+/// Invisible marker at the end of a prompt, so `Wait+Prompt` can tell that the shell is ready.
+///
+/// OSC 133 `B` says input starts here and `D` that no command is running. The pair matters: after
+/// `B` alone the terminal takes everything up to the next marker for typed input, including command
+/// output, and `clear` then moves rows into scrollback instead of erasing them.
+///
+/// `PS1` and fish's `printf` expand these escapes themselves; zsh prompts need [`ZSH_PROMPT_MARK`].
+macro_rules! prompt_mark {
+    () => {
+        r"\e]133;B\a\e]133;D\a"
+    };
+}
+
+/// The prompt marker as raw bytes, in the brackets zsh uses for text that takes no space.
+const ZSH_PROMPT_MARK: &str = "%{\x1b]133;B\x07\x1b]133;D\x07%}";
+
+/// Adds the prompt marker to `PS1` before each prompt, unless it is already there.
+///
+/// Setting `PS1` alone would lose the marker when a tape changes it, with `Env PS1` or by typing.
+/// The hook stops exporting itself so programs the tape runs do not see it, and discards stderr so
+/// `set -x` does not trace it.
+const BASH_PROMPT_COMMAND: &str = concat!(
+    r#"{ export -n PROMPT_COMMAND; [[ ${PS1-} == *"133;B"* ]] || PS1+='\["#,
+    prompt_mark!(),
+    r"\]'; } 2>/dev/null"
+);
+
+/// Defines fish's prompt. Current fish sends its own markers, but older versions do not.
+const FISH_PROMPT: &str = concat!(
+    r#"function fish_prompt; set_color 5B56E0; echo -n "> "; set_color normal; printf '"#,
+    prompt_mark!(),
+    "'; end"
+);
+
 /// Shell family that Betamax knows how to make deterministic for examples.
 ///
 /// The distinction matters because each shell has a different mechanism for disabling startup
@@ -88,7 +122,7 @@ impl ShellLaunch {
                         "-C",
                         "function fish_greeting; end",
                         "-C",
-                        "function fish_prompt; set_color 5B56E0; echo -n \"> \"; set_color normal; end",
+                        FISH_PROMPT,
                     ]
                     .map(OsString::from),
                 );
@@ -185,7 +219,8 @@ fn shell_kind(shell: &OsString) -> ShellKind {
 /// Betamax defaults to truecolor terminal behavior and removes `NO_COLOR` so examples render with
 /// color by default. `inherited` decides what else happens to variables from Betamax's own
 /// environment. Tape-provided `Env` entries are applied last, so a tape can deliberately opt back
-/// into `NO_COLOR`, override `TERM`, or replace the prompt environment.
+/// into `NO_COLOR`, override `TERM`, or replace the prompt environment. Prompts for bash and zsh
+/// also get an invisible marker that `Wait+Prompt` waits for.
 ///
 /// Returns the names of inherited variables the shell does not get, excluding any the tape sets.
 pub(crate) fn apply_terminal_environment(
@@ -212,8 +247,22 @@ pub(crate) fn apply_terminal_environment(
         }
     }
 
+    if shell == ShellKind::Bash {
+        command.env("PROMPT_COMMAND", BASH_PROMPT_COMMAND);
+    }
+
     for (key, value) in env {
         command.env(key, value);
+    }
+    if shell == ShellKind::Zsh {
+        // zsh treats PS1 as another name for PROMPT, so a tape may set either.
+        for name in ["PROMPT", "PS1"] {
+            if let Some(prompt) = command.get_env(name) {
+                let mut prompt = prompt.to_os_string();
+                prompt.push(ZSH_PROMPT_MARK);
+                command.env(name, prompt);
+            }
+        }
     }
     removed.retain(|name| command.get_env(name).is_none());
     removed
