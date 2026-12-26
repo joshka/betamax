@@ -244,8 +244,9 @@ names or flags also needs a formula change.
 
 ## Platform and tooling notes
 
-Betamax supports macOS and Linux. Windows is not supported because `betamax-core` uses Unix terminal
-and file APIs.
+Betamax supports macOS and Linux. Windows is not supported: the code compiles there, but running a tape
+returns an error because `betamax-core` relies on Unix terminal behavior. CI's Windows job checks the
+build and the tests that need no terminal, and does not block merging.
 
 Betamax writes GIF, PNG, screenshots, and state JSON in process. MP4 and WebM require
 [ffmpeg][ffmpeg] on `PATH`. Video output fails at runtime if ffmpeg is missing.

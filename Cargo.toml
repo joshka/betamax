@@ -36,7 +36,7 @@ interpolator = "0.5"
 indicatif = "0.18.4"
 indoc = "2"
 insta = { version = "1.49.0", features = ["json"] }
-libghostty-vt = { package = "qwertty-term-vt-compat", version = "=0.5.0-alpha.1", features = ["tracing"] }
+libghostty-vt = { package = "qwertty-term-vt-compat", version = "=0.5.0-alpha.2", features = ["tracing"] }
 lz4_flex = { version = "0.14", default-features = false, features = ["alloc", "safe-encode", "safe-decode"] }
 miette = "7"
 nix = { version = "0.32", default-features = false, features = ["term"] }

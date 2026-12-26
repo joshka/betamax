@@ -79,7 +79,7 @@ rectangular border. Both use geometric assertions rather than font-dependent ima
 
 ## Procedural sprite integration
 
-Betamax uses the published `qwertty-term-sprite` 0.5.0 rasterizer for its supported single-codepoint
+Betamax uses the published `qwertty-term-sprite` 0.5.1 rasterizer for its supported single-codepoint
 characters. Coverage includes the complete box-drawing and block-element ranges, Braille, and
 selected geometric shapes, Powerline separators, branch symbols, and legacy-computing symbols.
 The dependency's dispatch table defines coverage, including gaps; Betamax does not duplicate it.
