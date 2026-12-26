@@ -147,9 +147,10 @@ pub trait TerminalSession {
         None
     }
 
-    /// Return what the shell has reported about its prompt, for `Wait+Prompt`.
+    /// Return what the shell has reported about its prompt, for `Wait+Prompt` and shell startup.
     ///
-    /// The default reports no prompts, so `Wait+Prompt` times out on backends without this method.
+    /// The default reports no prompts, so on backends without this method `Wait+Prompt` times
+    /// out and startup always takes its full 250 ms limit.
     fn shell_prompt(&self) -> ShellPrompt {
         ShellPrompt::default()
     }

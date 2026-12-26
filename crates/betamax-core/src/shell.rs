@@ -77,6 +77,8 @@ pub(crate) struct ShellLaunch {
     pub(crate) argv: Vec<OsString>,
     /// Shell family inferred from `argv[0]`.
     pub(crate) kind: ShellKind,
+    /// Whether Betamax chose the arguments, so it knows how the shell starts.
+    managed: bool,
 }
 
 impl ShellLaunch {
@@ -103,8 +105,13 @@ impl ShellLaunch {
         }
 
         let kind = shell_kind(&argv[0]);
+        let managed = argv.len() == 1 && kind != ShellKind::Other;
         if argv.len() != 1 {
-            return Self { argv, kind };
+            return Self {
+                argv,
+                kind,
+                managed,
+            };
         }
 
         match kind {
@@ -133,7 +140,20 @@ impl ShellLaunch {
             ShellKind::Other => {}
         }
 
-        Self { argv, kind }
+        Self {
+            argv,
+            kind,
+            managed,
+        }
+    }
+
+    /// Whether the shell is sure to report its first prompt.
+    ///
+    /// Startup files or other arguments of the tape's own can remove the marker, as can a tape
+    /// that sets `PROMPT_COMMAND` in bash.
+    pub(crate) fn reports_prompt(&self, env: &[(String, String)]) -> bool {
+        self.managed
+            && !(self.kind == ShellKind::Bash && env.iter().any(|(key, _)| key == "PROMPT_COMMAND"))
     }
 }
 
@@ -454,6 +474,22 @@ mod tests {
             launch.argv,
             ["/bin/zsh", "--histnostore", "--no-rcs"].map(OsString::from)
         );
+    }
+
+    #[test]
+    fn only_shells_set_up_by_betamax_are_sure_to_report_a_prompt() {
+        let reports = |argv: &[&str], env: &[(String, String)]| {
+            let argv: Vec<_> = argv.iter().map(OsString::from).collect();
+            ShellLaunch::from_argv(&argv).reports_prompt(env)
+        };
+        let hook = [("PROMPT_COMMAND".to_string(), "date".to_string())];
+
+        assert!(reports(&[], &[]));
+        assert!(reports(&["fish"], &[]));
+        assert!(reports(&["zsh"], &hook));
+        assert!(!reports(&["bash"], &hook));
+        assert!(!reports(&["bash", "-i"], &[]));
+        assert!(!reports(&["sh"], &[]));
     }
 
     #[test]

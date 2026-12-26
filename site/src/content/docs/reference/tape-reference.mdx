@@ -224,6 +224,8 @@ run `app` from the current directory, write `./app`.
 
 Before the first command, Betamax waits for the shell to be ready for typing: for its line editor
 to take over the terminal (leave canonical mode), so typed text does not echo ahead of the prompt.
+When bash, zsh, or fish runs without arguments of your own, Betamax also waits for the shell to
+draw its first prompt, for at most 250 ms in all.
 Built-in shells are ready within tens of milliseconds. A program that never takes over, such as
 `dash` or a custom program reading whole lines, starts the tape after 250 ms. Betamax does not
 wait for startup output to stop; output after the shell is ready is recorded as it arrives. To
