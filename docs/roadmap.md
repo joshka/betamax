@@ -30,8 +30,6 @@ raster rendering, terminal-state compaction, frame decoration, and GIF encoding.
 
 The terminal engine offers more than Betamax uses. Adopt:
 
-- **Prompt detection at startup.** Shell startup could wait for the first OSC 133 prompt marker, as
-  `Wait+Prompt` does, so a tape cannot start typing before fish draws its prompt.
 - **Replies to more queries.** `set_terminfo_name` lets programs that detect features read terminal
   capabilities.
 - **Unknown sequences in failure reports** (`on_unknown_sequence`). Failure bundles could list the

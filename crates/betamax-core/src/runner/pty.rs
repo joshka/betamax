@@ -88,6 +88,8 @@ pub(super) struct PtySession {
     pub(super) grid: (u16, u16),
     /// Press and wheel commands that sent nothing because mouse reporting was off.
     pub(super) mouse_ignored: usize,
+    /// Whether startup should wait for the shell to report its first prompt.
+    reports_prompt: bool,
     /// Prompts received before the tape last submitted a line, which `Wait+Prompt` ignores.
     prompts_before_submit: u64,
     /// Names of inherited variables the shell did not get.
@@ -136,6 +138,7 @@ impl PtySession {
                 )
             })?;
 
+        let reports_prompt = shell.reports_prompt(&settings.env);
         let mut command = CommandBuilder::from_argv(shell.argv);
         // portable-pty falls back to $HOME without an explicit cwd.
         let cwd = std::env::current_dir()
@@ -195,6 +198,7 @@ impl PtySession {
             pointer: (0, 0),
             grid: (settings.columns, settings.rows),
             mouse_ignored: 0,
+            reports_prompt,
             prompts_before_submit: 0,
             removed_environment,
         })
@@ -344,15 +348,18 @@ impl PtySession {
     /// `Ctrl+C` itself. Typing then would echo ahead of the prompt, or signal a shell that has not
     /// set up its handlers yet. Line editors leave canonical mode once they are ready, after
     /// drawing the prompt; zsh draws it several milliseconds before, so output alone is not a
-    /// signal. Startup output is not recorded, so nothing waits for it to stop: output after the
-    /// shell is ready is recorded as it arrives.
+    /// signal. Fish leaves canonical mode first, so a shell that Betamax set up must also report
+    /// its prompt. Startup output is not recorded, so nothing waits for it to stop: output after
+    /// the shell is ready is recorded as it arrives.
     pub(super) fn drain_startup(
         &mut self,
         terminal: &mut impl TerminalSession,
         limit: Duration,
     ) -> Result<()> {
         let deadline = Instant::now() + limit;
-        while !self.line_editor_ready() {
+        while !self.line_editor_ready()
+            || (self.reports_prompt && terminal.shell_prompt().count == 0)
+        {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
                 break;
@@ -1118,6 +1125,24 @@ mod tests {
         );
         assert!(elapsed < Duration::from_secs(2), "startup took {elapsed:?}");
         assert!(terminal.screen_text().unwrap().contains("ready"));
+    }
+
+    #[test]
+    fn startup_waits_for_the_first_prompt_from_a_shell_that_reports_it() {
+        let (mut pty, mut terminal, started) =
+            spawn_shell(r#"sh -c 'stty -icanon; sleep 0.3; printf "\033]133;B\007"; sleep 5'"#);
+        pty.reports_prompt = true;
+
+        pty.drain_startup(&mut terminal, Duration::from_secs(3))
+            .unwrap();
+
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed >= Duration::from_millis(300),
+            "startup took {elapsed:?}"
+        );
+        assert!(elapsed < Duration::from_secs(2), "startup took {elapsed:?}");
+        assert_eq!(terminal.shell_prompt().count, 1);
     }
 
     #[test]
