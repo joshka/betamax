@@ -105,8 +105,9 @@ Betamax uses its own renderer, so output can differ from Ghostty and VHS. Known 
 - possible differences in wide glyphs, combining marks, emoji, and fallback fonts.
 
 Key commands follow the keyboard modes the program has on, such as application cursor keys,
-modifyOtherKeys, and the kitty keyboard protocol. Betamax sends key presses only, without the release
-events that a program can ask for through the kitty protocol, and `Type` always sends plain text.
+modifyOtherKeys, and the kitty keyboard protocol. Programs that ask for key releases
+through the kitty protocol get one a frame after each press. Betamax cannot hold a key longer, and
+does not report presses of `Shift`, `Ctrl`, or `Alt` themselves.
 
 ## Betamax-only features
 

@@ -8,7 +8,7 @@
 
 use libghostty_vt::key::{
     Action as GhosttyKeyAction, Encoder as GhosttyKeyEncoder, Event as GhosttyKeyEvent,
-    Key as GhosttyKey, Mods as GhosttyMods, OptionAsAlt,
+    Key as GhosttyKey, KittyKeyFlags, Mods as GhosttyMods, OptionAsAlt,
 };
 use libghostty_vt::Terminal;
 use miette::miette;
@@ -25,8 +25,7 @@ const MODIFY_OTHER_KEYS_PREFIX: &[u8] = b"\x1b[27;";
 /// The bytes follow the modes `terminal` has on now, so call this for each press. Without a
 /// terminal, every mode has its default.
 ///
-/// `Type` commands bypass this function and write text directly. This function is only for named
-/// key commands, where terminal key encoding rules and modifiers matter.
+/// This is for named key commands; [`text_bytes`] encodes the characters of `Type`.
 pub(crate) fn key_bytes(key: &Key, terminal: Option<&Terminal<'_>>) -> Result<Vec<u8>> {
     let Key::Press { key, modifiers } = *key;
     let span = tracing::trace_span!(
@@ -35,21 +34,11 @@ pub(crate) fn key_bytes(key: &Key, terminal: Option<&Terminal<'_>>) -> Result<Ve
         modifiers = ?modifiers,
     );
     let _enter = span.enter();
-    let mut encoder = GhosttyKeyEncoder::new()
-        .map_err(|error| miette!("failed to create key encoder: {error}"))?;
-    let mut kitty = false;
-    if let Some(terminal) = terminal {
-        encoder.set_options_from_terminal(terminal);
-        kitty = !terminal
-            .kitty_keyboard_flags()
-            .map_err(|error| miette!("failed to read keyboard modes: {error}"))?
-            .is_empty();
-    }
-    // Reading the terminal resets the Option setting. A tape's `Alt` always means Alt, on macOS
-    // too, and always sends an ESC prefix in the legacy encoding.
-    encoder
-        .set_alt_esc_prefix(true)
-        .set_macos_option_as_alt(OptionAsAlt::True);
+    let mut encoder = encoder_for(terminal)?;
+    let kitty = match terminal {
+        Some(terminal) => !kitty_flags(terminal)?.is_empty(),
+        None => false,
+    };
 
     let typed = encode(&mut encoder, &character_event(key, modifiers)?)?;
     let mut bytes = if kitty || typed.starts_with(MODIFY_OTHER_KEYS_PREFIX) {
@@ -68,6 +57,61 @@ pub(crate) fn key_bytes(key: &Key, terminal: Option<&Terminal<'_>>) -> Result<Ve
         "encoded key bytes",
     );
     Ok(bytes)
+}
+
+/// Encode the release of a key pressed earlier, if the program asked for release events.
+///
+/// Empty unless the kitty keyboard protocol's event reporting is on now.
+pub(crate) fn key_release_bytes(key: &Key, terminal: &Terminal<'_>) -> Result<Vec<u8>> {
+    if !kitty_flags(terminal)?.contains(KittyKeyFlags::REPORT_EVENTS) {
+        return Ok(Vec::new());
+    }
+    let Key::Press { key, modifiers } = *key;
+    let mut event = character_event(key, modifiers)?;
+    event.set_action(GhosttyKeyAction::Release);
+    encode(&mut encoder_for(Some(terminal))?, &event)
+}
+
+/// Encode one character of `Type`.
+///
+/// This is the character itself unless the kitty keyboard protocol is on and a key types it.
+pub(crate) fn text_bytes(ch: char, terminal: &Terminal<'_>) -> Result<Vec<u8>> {
+    match typed_key(ch) {
+        Some(key) if !kitty_flags(terminal)?.is_empty() => key_bytes(&key, Some(terminal)),
+        _ => Ok(ch.to_string().into_bytes()),
+    }
+}
+
+/// The key that types a character, for printable ASCII.
+///
+/// Other text has no key on a US keyboard, so it goes to the program as an input method sends it:
+/// as plain text, with no release.
+pub(crate) fn typed_key(ch: char) -> Option<Key> {
+    (ch == ' ' || ch.is_ascii_graphic()).then(|| Key::Press {
+        key: KeyCode::Char(ch),
+        modifiers: KeyModifiers::default(),
+    })
+}
+
+/// Create an encoder for the modes `terminal` has on.
+fn encoder_for(terminal: Option<&Terminal<'_>>) -> Result<GhosttyKeyEncoder<'static>> {
+    let mut encoder = GhosttyKeyEncoder::new()
+        .map_err(|error| miette!("failed to create key encoder: {error}"))?;
+    if let Some(terminal) = terminal {
+        encoder.set_options_from_terminal(terminal);
+    }
+    // Reading the terminal resets the Option setting. A tape's `Alt` always means Alt, on macOS
+    // too, and always sends an ESC prefix in the legacy encoding.
+    encoder
+        .set_alt_esc_prefix(true)
+        .set_macos_option_as_alt(OptionAsAlt::True);
+    Ok(encoder)
+}
+
+fn kitty_flags(terminal: &Terminal<'_>) -> Result<KittyKeyFlags> {
+    Ok(terminal
+        .kitty_keyboard_flags()
+        .map_err(|error| miette!("failed to read keyboard modes: {error}"))?)
 }
 
 fn encode(encoder: &mut GhosttyKeyEncoder<'_>, event: &GhosttyKeyEvent<'_>) -> Result<Vec<u8>> {
@@ -477,6 +521,61 @@ mod tests {
                 ("Space", r"\x1b[32u"),
             ],
         );
+    }
+
+    fn terminal(modes: &str) -> Terminal<'static> {
+        let mut terminal = Terminal::new(20, 5).unwrap();
+        terminal.vt_write(modes.as_bytes());
+        terminal
+    }
+
+    fn release(modes: &str, key: KeyCode, ctrl: bool) -> String {
+        let key = Key::Press {
+            key,
+            modifiers: KeyModifiers {
+                ctrl,
+                ..KeyModifiers::default()
+            },
+        };
+        let bytes = key_release_bytes(&key, &terminal(modes)).unwrap();
+        bytes.escape_ascii().to_string()
+    }
+
+    #[test]
+    fn releases_need_event_reporting() {
+        for modes in ["", "\x1b[>1u", "\x1b[>13u", "\x1b[>3u\x1b[<u"] {
+            assert_eq!(release(modes, KeyCode::Up, false), "", "{modes:?}");
+        }
+        let events = "\x1b[>3u";
+        assert_eq!(release(events, KeyCode::Up, false), r"\x1b[1;1:3A");
+        assert_eq!(release(events, KeyCode::Char('w'), false), r"\x1b[119;1:3u");
+        assert_eq!(release(events, KeyCode::Char('W'), false), r"\x1b[119;2:3u");
+        assert_eq!(release(events, KeyCode::Char('C'), true), r"\x1b[99;5:3u");
+        // Enter, Tab, and Backspace report releases only when every key is an escape code.
+        assert_eq!(release(events, KeyCode::Enter, false), "");
+        assert_eq!(release("\x1b[>11u", KeyCode::Enter, false), r"\x1b[13;1:3u");
+    }
+
+    #[test]
+    fn typed_text_becomes_escape_codes_only_when_asked() {
+        let typed = |modes: &str, text: &str| -> String {
+            let terminal = terminal(modes);
+            let bytes: Vec<u8> = text
+                .chars()
+                .flat_map(|ch| text_bytes(ch, &terminal).unwrap())
+                .collect();
+            String::from_utf8(bytes).unwrap()
+        };
+        let text = "aB ?~é界\n\t";
+        for modes in ["", "\x1b[>1u", "\x1b[>3u", "\x1b[>4;2m"] {
+            assert_eq!(typed(modes, text), text, "{modes:?}");
+        }
+        assert_eq!(
+            typed("\x1b[>9u", text),
+            "\x1b[97u\x1b[98;2u\x1b[32u\x1b[47;2u\x1b[96;2ué界\n\t"
+        );
+        // Flag 16 adds the text, so a program need not know the keyboard layout.
+        assert_eq!(typed("\x1b[>25u", "?"), "\x1b[47;2;63u");
     }
 
     #[test]

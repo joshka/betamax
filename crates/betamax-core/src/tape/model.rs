@@ -354,13 +354,12 @@ pub enum Value {
 
 /// Parsed key command.
 ///
-/// Betamax models only key presses because terminal input ultimately becomes byte sequences sent
-/// to the PTY. Key release events, scan codes, and platform keyboard layouts are outside the tape
+/// A command names a key to press and release. The runner sends the release only to programs that
+/// ask for it. Holding a key, scan codes, and platform keyboard layouts are outside the tape
 /// language.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Key {
-    /// A key press event. Release/repeat events are not represented because the tape language only
-    /// needs terminal input bytes.
+    /// A key press, followed by its release.
     Press {
         /// Logical key code.
         key: KeyCode,

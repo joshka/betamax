@@ -20,7 +20,7 @@ use super::capture::{
 use super::settings::Settings;
 use crate::runner::TerminalSession;
 use crate::shell::{apply_terminal_environment, ensure_shell_exists, ShellLaunch};
-use crate::tape::{WaitPattern, WaitTarget};
+use crate::tape::{Key, WaitPattern, WaitTarget};
 use crate::trace::ByteSample;
 use crate::wait::{wait_pattern_name, wait_target_name, wait_target_text, WaitMatcher};
 use crate::{DiagnosticCode, Error, Result};
@@ -301,6 +301,36 @@ impl PtySession {
                 }
             }
         }
+    }
+
+    /// Whether the program wants to know when `key`, just pressed, is released.
+    pub(super) fn reports_release(
+        &self,
+        terminal: &mut impl TerminalSession,
+        key: &Key,
+    ) -> Result<bool> {
+        Ok(!terminal.key_release_input(key)?.is_empty())
+    }
+
+    /// Release a key, if the program still wants to know after reacting to the press.
+    ///
+    /// A key that quits a program turns reporting off before its release, which would otherwise
+    /// show up as stray text at the shell prompt. A program that exited without turning it off
+    /// cannot be told, and that is not a tape failure, so nothing waits for the write.
+    pub(super) fn release_key(
+        &mut self,
+        terminal: &mut impl TerminalSession,
+        key: &Key,
+    ) -> Result<()> {
+        self.apply_queued(terminal)?;
+        let bytes = terminal.key_release_input(key)?;
+        if !bytes.is_empty() {
+            log_input(&bytes);
+            if let Err(error) = self.input.queue(&bytes) {
+                tracing::debug!(%error, "failed to send key release");
+            }
+        }
+        Ok(())
     }
 
     /// Apply shell startup output until the shell is ready for typing, for at most `limit`.

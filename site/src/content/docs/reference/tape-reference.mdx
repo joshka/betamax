@@ -708,8 +708,12 @@ modifyOtherKeys, which tell them apart. If a key depends on a mode the program s
 `Wait+Screen` before it.
 
 Letter case matters only without `Ctrl`: `Alt+F` includes Shift and `Alt+f` does not, while `Ctrl+C`
-and `Ctrl+c` are the same key. Shifted symbols such as `?` assume a US keyboard. Betamax sends key
-presses but not the release events that the kitty protocol can also report, and `Type` always sends
+and `Ctrl+c` are the same key. Shifted symbols such as `?` assume a US keyboard.
+
+A program can use the kitty protocol to ask for key releases too. Betamax then releases each key one
+frame after pressing it, or sooner between `Type` characters typed faster than that. There is no way
+to hold a key longer. `Type` characters are released the same way, and become escape codes if the
+program asks for every key as one. Characters that a US keyboard has no key for, such as `é`, stay
 plain text.
 
 ### Mouse commands

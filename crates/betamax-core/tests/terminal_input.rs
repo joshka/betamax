@@ -101,6 +101,36 @@ fn tape_and_program_share_the_clipboard() {
 }
 
 #[test]
+fn releases_and_typed_text_follow_the_kitty_protocol() {
+    let state = run_fixture(
+        "key-releases",
+        r#"
+        Type "e"
+        Wait+Screen@2s "kitty events on"
+        Ctrl+B
+        Wait+Screen@2s "key release 98 modifiers 5"
+        Type "w"
+        Wait+Screen@2s /key 77\s+key release 119 modifiers 1/
+        Type "p"
+        Wait+Screen@2s "kitty popped"
+        Sleep 200ms
+        Type "E"
+        Wait+Screen@2s "kitty all on"
+        Type "Z"
+        Wait+Screen@2s /key code 122 modifiers 2\s+key release 122 modifiers 2/
+        Type "é"
+        Wait+Screen@2s /key c3\s+key a9/
+    "#,
+    );
+    // `p` turned reporting off before its release.
+    assert!(
+        !state.viewport_text.contains("release 112"),
+        "{}",
+        state.viewport_text
+    );
+}
+
+#[test]
 fn resize_reaches_child_and_updates_live_grid() {
     let state = run_fixture(
         "resize",
