@@ -49,9 +49,10 @@ fn styled_screen() -> String {
     screen
 }
 
-fn session() -> GhosttySession {
+fn session(ligatures: bool) -> GhosttySession {
     let text = TextSettings {
         font_size: 14.0,
+        ligatures,
         ..TextSettings::default()
     };
     let canvas = PixelSize::new(
@@ -73,7 +74,7 @@ fn render(c: &mut Criterion) {
     let mut group = c.benchmark_group("styled screen");
 
     // An animated app changes a little of the screen between frames; the rest stays as it was.
-    let mut terminal = session();
+    let mut terminal = session(false);
     terminal.write_vt(screen.as_bytes());
     let mut tick = 0u32;
     group.bench_function("one line changes", |b| {
@@ -85,7 +86,7 @@ fn render(c: &mut Criterion) {
     });
 
     // Scrolling or a full redraw repaints every row.
-    let mut terminal = session();
+    let mut terminal = session(false);
     group.bench_function("every row changes", |b| {
         b.iter(|| {
             terminal.write_vt(screen.as_bytes());
@@ -93,8 +94,16 @@ fn render(c: &mut Criterion) {
         });
     });
 
+    let mut terminal = session(true);
+    group.bench_function("every row changes, ligatures on", |b| {
+        b.iter(|| {
+            terminal.write_vt(screen.as_bytes());
+            black_box(terminal.capture_frame().unwrap())
+        });
+    });
+
     // A paused screen still records frames at the capture rate.
-    let mut terminal = session();
+    let mut terminal = session(false);
     terminal.write_vt(screen.as_bytes());
     group.bench_function("nothing changes", |b| {
         b.iter(|| black_box(terminal.capture_frame().unwrap()));

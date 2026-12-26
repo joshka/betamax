@@ -67,6 +67,7 @@ its values. The table distinguishes representative behavior from exhaustive para
 | `FontFamily`                        | DejaVu Sans Mono; OS fallback/CJK fidelity tests remain separate           |
 | `FontSize`                          | 20px throughout; geometry/grid assertions; extreme sizes are a gap         |
 | `LetterSpacing`                     | Explicit zero; odd cell widths covered by sprite diagnostics               |
+| `Ligatures`                         | `examples/ligatures.tape`; joining rules use renderer tests                |
 | `LineHeight`                        | 1.2 throughout; paired grid and image regions; no parameter sweep          |
 | `Width`, `Height`                   | Every decoded checkpoint and animation is 900×540                          |
 | `Padding`                           | Stable content inset; frame-region checks and manual comparison            |

@@ -297,6 +297,9 @@ impl Settings {
             ("LetterSpacing", Value::Number(letter_spacing)) => {
                 self.presentation.text.letter_spacing = *letter_spacing as f32;
             }
+            ("Ligatures", Value::Bool(ligatures)) => {
+                self.presentation.text.ligatures = *ligatures;
+            }
             ("LineHeight", Value::Number(line_height)) => {
                 self.presentation.text.line_height = *line_height as f32
             }
@@ -584,6 +587,7 @@ const KNOWN_SETTINGS: &[&str] = &[
     "FontSize",
     "FontFamily",
     "LetterSpacing",
+    "Ligatures",
     "LineHeight",
     "Padding",
     "Framerate",
@@ -649,7 +653,7 @@ fn setting_expected_type(key: &str) -> &'static str {
         | "ShadowOffset"
         | "ShadowOpacity" => "number",
         "TypingSpeed" => "duration or number of seconds",
-        "CursorBlink" | "Shadow" | "WindowTitleFromTerminal" => "bool",
+        "CursorBlink" | "Ligatures" | "Shadow" | "WindowTitleFromTerminal" => "bool",
         "Environment" => "Default or Inherit",
         "KeyboardOverlay" => "Off, Keys, Input, or All",
         "KeyboardOverlayLocation" => "CaptionRow, TopLeft, TopRight, BottomLeft, or BottomRight",
@@ -869,6 +873,18 @@ Set Theme "Aardvark Blue""#,
         }
         assert!(grid_error("Set TypingSpeed fast")
             .contains("Set TypingSpeed expects duration or number of seconds"));
+    }
+
+    #[test]
+    fn ligatures_are_opt_in() {
+        for (source, expected) in [
+            ("", false),
+            ("Set Ligatures true", true),
+            ("Set Ligatures true\nSet Ligatures false", false),
+        ] {
+            assert_eq!(grid(source).presentation.text.ligatures, expected);
+        }
+        assert!(grid_error("Set Ligatures on").contains("Set Ligatures expects bool"));
     }
 
     #[test]

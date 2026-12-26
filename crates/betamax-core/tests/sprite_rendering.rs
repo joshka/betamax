@@ -264,6 +264,7 @@ fn session_with_padding(width: u32, height: u32, padding: u32) -> GhosttySession
         letter_spacing: width as f32 - 20.0 * 0.56,
         line_height: height as f32 / 20.0,
         padding,
+        ligatures: false,
     };
     assert_eq!((text.cell_width(), text.cell_height()), (width, height));
     let theme = TerminalTheme {
