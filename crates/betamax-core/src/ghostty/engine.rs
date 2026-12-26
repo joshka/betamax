@@ -22,9 +22,10 @@ use super::renderer::RasterRenderer;
 use super::state::TerminalState;
 use super::theme::{TerminalTheme, TextSettings};
 use super::title::TitleCapture;
+use crate::key::key_bytes;
 use crate::media::Frame;
 use crate::runner::{FrameCapture, TerminalSession};
-use crate::tape::{KeyModifiers, MouseEvent};
+use crate::tape::{Key, KeyModifiers, MouseEvent};
 use crate::trace::ByteSample;
 use crate::Result;
 
@@ -312,6 +313,10 @@ impl TerminalSession for GhosttySession {
         self.mouse.resize(grid)?;
         self.renderer.borrow_mut().set_canvas(self.canvas_for(grid));
         Ok(())
+    }
+
+    fn key_input(&mut self, key: &Key) -> Result<Vec<u8>> {
+        key_bytes(key, Some(&self.terminal))
     }
 
     fn mouse_input(&mut self, event: MouseEvent, modifiers: KeyModifiers) -> Result<Vec<u8>> {

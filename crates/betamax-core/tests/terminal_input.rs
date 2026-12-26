@@ -50,6 +50,33 @@ fn mouse_and_keys_reach_real_pty_with_cell_coordinates() {
 }
 
 #[test]
+fn keys_follow_the_modes_the_program_turns_on() {
+    run_fixture(
+        "key-modes",
+        r#"
+        Up
+        Wait+Screen@2s "key up"
+        Type "a"
+        Wait+Screen@2s "cursor keys application"
+        Up
+        Wait+Screen@2s "key application up"
+        Type "n"
+        Wait+Screen@2s "cursor keys normal"
+        Ctrl+I
+        Wait+Screen@2s "key 09"
+        Type "k"
+        Wait+Screen@2s "kitty on"
+        Ctrl+I
+        Wait+Screen@2s "key code 105 modifiers 5"
+        Type "K"
+        Wait+Screen@2s "kitty off"
+        Ctrl+B
+        Wait+Screen@2s "key 02"
+    "#,
+    );
+}
+
+#[test]
 fn resize_reaches_child_and_updates_live_grid() {
     let state = run_fixture(
         "resize",

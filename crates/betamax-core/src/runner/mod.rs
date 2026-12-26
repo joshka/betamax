@@ -224,6 +224,19 @@ pub trait TerminalSession {
         ))
     }
 
+    /// Encode a key press using the keyboard modes the application has on now.
+    ///
+    /// The runner calls this for each press of a key command; `Type` text does not come through
+    /// here. The default encodes for a terminal with every mode off, so custom backends that track
+    /// modes such as application cursor keys or the kitty keyboard protocol should override it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the key cannot be encoded.
+    fn key_input(&mut self, key: &Key) -> Result<Vec<u8>> {
+        key_bytes(key, None)
+    }
+
     /// Encode mouse input using the application's current tracking mode and protocol.
     ///
     /// An empty result means reporting is disabled or this event is filtered by the active mode.
@@ -1044,7 +1057,9 @@ where
             Command::Key { key, delay, count } => {
                 terminal.scroll_viewport_to_bottom();
                 for _ in 0..*count {
-                    let bytes = key_bytes(key)?;
+                    // Output that has arrived may switch the modes that decide this key's bytes.
+                    session.apply_queued(terminal)?;
+                    let bytes = terminal.key_input(key)?;
                     session.send_input(terminal, &bytes, settings, capture)?;
                     session.drain_for(
                         terminal,
@@ -1321,7 +1336,7 @@ where
                 }
                 Command::Key { key, delay, count } => {
                     for _ in 0..*count {
-                        let bytes = key_bytes(key)?;
+                        let bytes = key_bytes(key, None)?;
                         session.write_all(&bytes, settings.wait_timeout)?;
                         if let Some(delay) = delay {
                             thread::sleep(*delay);

@@ -699,9 +699,18 @@ Supported named keys are `Escape`, `Backspace`, `Delete`, `Insert`, `Down`, `Ent
 `Tab`, `Left`, `Right`, `Up`, `PageUp`, `PageDown`, `Home`, `End`, and `F1` through `F25`.
 Single-character key tokens are accepted for modified combinations such as `Ctrl+C`. Supported
 modifiers are `Ctrl`, `Alt`, and `Shift`, and they come before the key. A token with any other
-part, or with more than one key, is an unsupported command rather than a key press. Betamax
-routes key events through the terminal engine's key encoder, with fallbacks for common terminal control
-sequences.
+part, or with more than one key, is an unsupported command rather than a key press.
+
+Betamax encodes each key for the modes the program has on when the key is pressed, as a terminal
+does. `Up` sends `ESC [ A` by default and `ESC O A` with application cursor keys on. `Ctrl+I` sends
+the same byte as `Tab` unless the program turns on the kitty keyboard protocol or xterm's
+modifyOtherKeys, which tell them apart. If a key depends on a mode the program sets at startup, add
+`Wait+Screen` before it.
+
+Letter case matters only without `Ctrl`: `Alt+F` includes Shift and `Alt+f` does not, while `Ctrl+C`
+and `Ctrl+c` are the same key. Shifted symbols such as `?` assume a US keyboard. Betamax sends key
+presses but not the release events that the kitty protocol can also report, and `Type` always sends
+plain text.
 
 ### Mouse commands
 

@@ -9,11 +9,6 @@ Extend fixtures for wide glyphs, combining marks, emoji sequences, and fallback 
 terminal state and rendered images, then fix differences from expected output. See
 [Renderer fidelity](renderer-fidelity.md) for current coverage.
 
-## Terminal modes and key encoding
-
-Pass live terminal mode state to `libghostty_vt::key::Encoder`. Identify which modes the engine
-exposes and test applications that switch cursor-key, application-keypad, or modifier behavior.
-
 ## In-memory outputs
 
 Decide whether library callers should be able to receive images, frames, state snapshots, and

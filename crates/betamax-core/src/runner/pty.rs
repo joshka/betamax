@@ -436,9 +436,9 @@ impl PtySession {
 
     /// Apply output that has already arrived, without waiting for more.
     ///
-    /// Input commands (`Mouse`, `Resize`, scrolling) and title boundaries (`WindowTitle`, `Show`)
-    /// act on the terminal as it is now. Waiting for the PTY to go quiet would never return while
-    /// an app redraws continuously; tapes that need a particular screen use `Wait`.
+    /// Input commands (keys, `Mouse`, `Resize`, scrolling) and title boundaries (`WindowTitle`,
+    /// `Show`) act on the terminal as it is now. Waiting for the PTY to go quiet would never return
+    /// while an app redraws continuously; tapes that need a particular screen use `Wait`.
     ///
     /// At most [`MAX_QUEUED_CHUNKS`] are applied, so output arriving faster than it parses cannot
     /// keep the queue from emptying; the rest is left for the next command.
