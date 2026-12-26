@@ -200,8 +200,9 @@ fn kitty_animations_play_on_the_capture_clock() {
     let (mut session, text) = session();
     let rgba = |color: [u8; 4]| STANDARD.encode(color);
     // A red frame shown for 200 ms, then a blue one, looping (s=3), each scaled to two cells.
+    // Blue lasts an hour so that a late second capture can't loop back to red.
     session.write_vt(&kitty("a=T,f=32,i=2,s=1,v=1,c=2,r=1,q=2", &rgba(RED)));
-    session.write_vt(&kitty("a=f,f=32,i=2,s=1,v=1,z=200,q=2", &rgba(BLUE)));
+    session.write_vt(&kitty("a=f,f=32,i=2,s=1,v=1,z=3600000,q=2", &rgba(BLUE)));
     session.write_vt(b"\x1b_Ga=a,i=2,r=1,z=200,q=2\x1b\\");
     session.write_vt(b"\x1b_Ga=a,i=2,s=3,q=2\x1b\\");
 
