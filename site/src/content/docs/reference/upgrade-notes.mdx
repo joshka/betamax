@@ -6,6 +6,146 @@ description: What to check in your tapes, scripts, and Rust code when upgrading 
 This page lists changes that can affect tapes, scripts, or Rust code that already work. For
 everything else in a release, see the [changelog][changelog].
 
+## 0.5 to 0.6
+
+Most tapes need no changes. Check these first:
+
+| If you                                                | What to do                                                |
+| ----------------------------------------------------- | --------------------------------------------------------- |
+| Use `Resize`                                          | [Check the new window size](#window-size-after-resize)    |
+| Press keys in Neovim, a Ratatui app, or similar       | [Check the keys the program receives](#keys-and-releases) |
+| Use `Copy` and `Paste` around a program that can copy | [Put `Copy` right before `Paste`](#shared-clipboard)      |
+| Record a program that sets the terminal's colors      | [Check the recording](#program-colors)                    |
+| Compare images or state JSON                          | [Update what you compare against](#other-visual-changes)  |
+| Build Betamax from source                             | [Use Rust 1.96 or later](#building-from-source)           |
+| Use `betamax-core` from Rust                          | [Update changed types](#rust-api)                         |
+
+After upgrading, record your tapes again and compare the results.
+
+A tape can now start with [`Betamax 0.6`][betamax-version] to name the oldest version that can run
+it. Leave the line out if the tape still needs to run on 0.5, which rejects it.
+
+### Window size after `Resize`
+
+The window now shrinks and grows with the terminal: the bar, border, corners, and shadow are drawn
+at the new size. In 0.5 the window kept its starting size, with empty space around the program. The
+image or video keeps its size, and the margin fill shows where the window was.
+
+There is no setting for the old look. The window never grows past its starting size, so to record a
+window that grows, start large and shrink it while hidden. See [`Resize`][resize].
+
+### Keys and releases
+
+Keys now depend on the keyboard modes the program turns on, as in a real terminal. In 0.5, Betamax
+sent the same bytes whatever the program asked for. Programs that turn on no modes, including most
+shell commands, get the same bytes as before.
+
+| If the program turns on                | 0.6 sends                                                       |
+| -------------------------------------- | --------------------------------------------------------------- |
+| Application cursor keys                | `ESC O A` for `Up` instead of `ESC [ A`, and so on              |
+| The kitty keyboard protocol            | Separate codes for keys such as `Ctrl+I` and `Tab`              |
+| Kitty key releases                     | A release after each key and each `Type` character              |
+| Kitty reporting of all keys as escapes | Escape codes for `Type` characters too, instead of plain text   |
+
+- **A tape that relied on `Ctrl+I` acting as `Tab`** should use `Tab`.
+- **An app that reacts twice to each key** is treating the release as another press. It would do the
+  same in a real terminal. In Ratatui apps, check for `KeyEventKind::Press`.
+- **A key pressed while the program is starting** can arrive before the program sets its modes. Add
+  `Wait+Screen` before it.
+
+See [Key commands][key-commands] for details.
+
+### Shared clipboard
+
+Programs can now read and replace the text that `Copy` stores, using the terminal's clipboard
+sequences (OSC 52). If a program copies something between `Copy` and `Paste`, `Paste` types the
+program's text. To type your own text, put the two commands together:
+
+```tape
+Copy "from the tape"
+Paste
+```
+
+Programs that ask for the clipboard now get an answer instead of waiting for one. Betamax still never
+touches your system clipboard. See [`Copy` and `Paste`][copy-paste].
+
+### Program colors
+
+When a program changes the terminal's background, foreground, cursor, or palette colors, the
+recording now shows them. In 0.5 it kept the theme's colors. `default_style` in state JSON follows
+the program too. The window bar, border, and margin still use the theme.
+
+### Other visual changes
+
+These are mostly fixes, but they can change image comparisons:
+
+- **Underlines.** Curly, double, dotted, and dashed underlines, underline colors, and overlines are
+  now drawn. Underlines go below the text, so a full block (`█`) hides the one under it.
+- **Block cursor.** The character under a block cursor is now readable instead of hidden, in the
+  theme's `cursor-text` color. Cursors other than a thin bar also cover both halves of a wide
+  character.
+- **Letter edges.** Stray marks and clipped letters that appeared when only part of the screen
+  changed are gone. Many recordings differ by a few pixels because of this.
+- **Inline images.** Animated kitty images now play, and overlapping images follow their z-index.
+- **Continuous drawing.** Programs that draw one synchronized update after another are now recorded
+  one finished frame at a time.
+- **After `State`.** Saving state no longer stops the view from following new output, so later
+  screenshots and `Wait+Screen` see the newest lines.
+- **Start of the recording.** Betamax waits for the first prompt before typing, for at most 250 ms.
+  Recordings that use fish now open on an empty prompt.
+- **Prompt marker.** Betamax adds an invisible marker to bash, zsh, and fish prompts for
+  [`Wait+Prompt`][wait-prompt]. It shows only if a tape prints the prompt, as `echo $PS1` does.
+
+Ligatures are off by default, so text such as `=>` looks the same as before. To join it, use
+[`Set Ligatures true`][ligatures].
+
+### Building from source
+
+Building needs Rust 1.96 or later; 0.5 needed 1.93. It no longer needs Zig, because the terminal
+engine is now [qwertty-term][qwertty-term], a Rust port of Ghostty's terminal code. To see engine
+logs, use `RUST_LOG=qwertty_term_vt=info`.
+
+### Action version
+
+`joshka/betamax-action@v3` stays on Betamax 0.5.0, so workflows that use it don't change until you
+switch to a newer version of the action.
+
+### Rust API
+
+Update the dependency:
+
+```toml title="Cargo.toml"
+[dependencies]
+betamax-core = "0.6"
+```
+
+Code that only parses and runs tapes should compile unchanged. Code that uses these types needs an
+update:
+
+| 0.5                                         | 0.6                                                      |
+| ------------------------------------------- | -------------------------------------------------------- |
+| `Command::Resize { columns, rows }`         | `Command::Resize { columns, rows, duration }`            |
+| Exhaustive `WaitTarget` match               | Handle the new `WaitTarget::Prompt`                      |
+| `libghostty_vt::style::RgbColor` in a theme | `color::Rgb` from [`qwertty-term-vt-compat`][vt-compat]  |
+
+Two structs gain a public field. Code that fills in every field must add it, or end with
+`..Default::default()`:
+
+- `TerminalTheme` gains `cursor_text`. Use `None` to draw the character under the cursor in the
+  background color.
+- `TextSettings` gains `ligatures`. Use `false` to keep ligatures off.
+
+To keep the 0.5 behavior when building a resize, use `duration: None`. The color type has the same
+`r`, `g`, and `b` fields and is used by the public color fields of `TerminalTheme`.
+
+After `Resize` shrinks the terminal, `GhosttySession` returns frames smaller than its starting size.
+
+A custom `TerminalSession` still compiles, because the new methods have defaults. Until it implements
+them, it keeps the 0.5 behavior for keys and `Paste`, and:
+
+- `Wait+Prompt` times out without `shell_prompt`.
+- Tapes that run bash, zsh, or fish take the full 250 ms to start without `shell_prompt`.
+
 ## 0.4 to 0.5
 
 Most tapes need no changes. Check these first:
@@ -121,3 +261,11 @@ To keep the 0.4 behavior when building commands, use `timeout: None` and `mouse:
 [environment]: ../tape-reference/#shell-environment
 [mouse-pointer]: ../tape-reference/#mouse-pointer
 [stalled-input]: ../tape-reference/#programs-that-stop-reading-input
+[betamax-version]: ../tape-reference/#betamax-version
+[copy-paste]: ../tape-reference/#copy-text-and-paste
+[key-commands]: ../tape-reference/#key-commands
+[ligatures]: ../tape-reference/#ligatures
+[qwertty-term]: https://github.com/joshka/qwertty-term
+[resize]: ../tape-reference/#resize-columns-rows
+[vt-compat]: https://crates.io/crates/qwertty-term-vt-compat
+[wait-prompt]: ../tape-reference/#waitpromptduration
