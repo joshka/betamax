@@ -21,7 +21,7 @@ use super::pty::ShellStatus;
 use super::settings::Settings;
 use super::unwritten::UnwrittenOutputs;
 use super::{describe_command, TerminalSession};
-use crate::ghostty::TerminalState;
+use crate::ghostty::{TerminalState, UnsupportedSequences};
 use crate::media::{write_json, write_png};
 use crate::tape::{Command, Tape, WaitPattern, WaitTarget};
 use crate::wait::wait_target_name;
@@ -174,6 +174,7 @@ pub(super) struct FailureBundle {
     directory: PathBuf,
     files: Files,
     terminal: Option<TerminalState>,
+    unsupported: UnsupportedSequences,
     /// Evidence that could not be written; the bundle keeps whatever else succeeded.
     errors: Vec<String>,
 }
@@ -200,18 +201,20 @@ impl FailureBundle {
             directory,
             files: Files::default(),
             terminal: None,
+            unsupported: UnsupportedSequences::default(),
             errors: Vec::new(),
         })
     }
 
     /// Save the terminal as it is now: decorated screenshot, state JSON, and cells when the
-    /// backend provides them.
+    /// backend provides them. Also note the unsupported sequences it received.
     pub(super) fn add_terminal(
         &mut self,
         terminal: &mut impl TerminalSession,
         settings: &Settings,
         capture: &CaptureState,
     ) {
+        self.unsupported = terminal.unsupported_sequences();
         match terminal.terminal_state() {
             Ok(state) => {
                 self.record(
@@ -304,6 +307,7 @@ impl FailureBundle {
             recent_commands: (first..=failure.index)
                 .map(|index| CommandReport::new(failure.tape, index))
                 .collect(),
+            unsupported_sequences: self.unsupported.clone(),
             files: self.files.clone(),
             unwritten_outputs: failure.unwritten.clone(),
             artifact_errors: self.errors.clone(),
@@ -399,6 +403,19 @@ impl FailureBundle {
             }
         }
 
+        let unsupported = &report.unsupported_sequences;
+        if !unsupported.kinds.is_empty() {
+            text.push_str(
+                "\nUnsupported escape sequences (ignored by the terminal; may be unrelated):\n",
+            );
+            for kind in &unsupported.kinds {
+                writeln!(text, "  {kind}").unwrap();
+            }
+            if unsupported.omitted > 0 {
+                writeln!(text, "  and {} more sent", unsupported.omitted).unwrap();
+            }
+        }
+
         text.push_str("\nFiles:\n");
         for (file, description) in [
             (report.files.screenshot, "screenshot at the failure"),
@@ -436,6 +453,7 @@ struct Report {
     /// Names only, so the report never holds a credential's value.
     removed_environment: Vec<&'static str>,
     recent_commands: Vec<CommandReport>,
+    unsupported_sequences: UnsupportedSequences,
     files: Files,
     unwritten_outputs: UnwrittenOutputs,
     artifact_errors: Vec<String>,

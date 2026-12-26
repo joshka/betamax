@@ -42,6 +42,7 @@ mod state;
 mod target;
 mod theme;
 mod title;
+mod unsupported;
 
 #[doc(inline)]
 pub use engine::{CaptureRequest, GhosttyFrameCapture, GhosttySession, PixelSize, TerminalGrid};
@@ -51,3 +52,5 @@ pub use state::{
 };
 #[doc(inline)]
 pub use theme::{theme_names, TerminalTheme, TextSettings};
+#[doc(inline)]
+pub use unsupported::{UnsupportedSequence, UnsupportedSequences};

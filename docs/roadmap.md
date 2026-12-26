@@ -34,9 +34,6 @@ The terminal engine offers more than Betamax uses. Adopt:
   `Wait+Prompt` does, so a tape cannot start typing before fish draws its prompt.
 - **Replies to more queries.** `set_terminfo_name` lets programs that detect features read terminal
   capabilities.
-- **Unknown sequences in failure reports** (`on_unknown_sequence`). Failure bundles could list the
-  escape sequences Ghostty ignored, so a report can say a program sent something the terminal does
-  not support.
 
 ## Video encoding
 
