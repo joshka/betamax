@@ -522,6 +522,8 @@ give the assertion a longer duration, such as `AssertText@30s "Ready"`.
 > timed out waiting for screen to match text `Ready`
 >
 > timed out waiting for current line to match regex />$/
+>
+> timed out waiting for the shell prompt: the shell has not returned to an empty prompt
 
 A [`Wait`](../tape-reference/#waitduration-regextext) did not match in time.
 
@@ -532,6 +534,9 @@ plain `Wait` was used for text elsewhere on the screen. `Wait` checks only the l
 screen. Compare the pattern with the screen in the failure bundle, and see
 [Regex patterns](../tape-reference/#regex-patterns) for how rows are matched. If the program is only
 slow, allow more time with `Wait@30s` or [`Set WaitTimeout`](../tape-reference/#settings).
+
+For [`Wait+Prompt`](../tape-reference/#waitpromptduration), the message says what the shell was doing.
+If the shell has not reported a prompt, use `Wait+Line` or `Wait+Screen` instead.
 
 ### `wrong-exit-status`
 

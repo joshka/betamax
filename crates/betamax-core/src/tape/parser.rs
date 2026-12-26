@@ -505,6 +505,19 @@ fn parse_tokens(
             _ if name == "Wait" || name.starts_with("Wait+") => {
                 let target = parse_wait_target(line_number, name)?;
                 let pattern = match tokens.get(cursor) {
+                    Some(token)
+                        if target == WaitTarget::Prompt
+                            && (is_regex_pattern(token) || !is_command_token(token)) =>
+                    {
+                        return Err(Error::new(
+                            DiagnosticCode::InvalidSyntax,
+                            format!(
+                                "line {line_number}: Wait+Prompt takes no pattern, got \
+                                 `{}`; use Wait+Line to wait for text",
+                                &**token
+                            ),
+                        ));
+                    }
                     Some(token) if is_regex_pattern(token) || !is_command_token(token) => {
                         cursor += 1;
                         warn_trailing_flags(token, warnings);
@@ -1277,15 +1290,16 @@ fn is_mouse_command(name: &str) -> bool {
     name != "Screenshot+Mouse" && name.split('+').any(|part| part.starts_with("Mouse"))
 }
 
-/// Parse the optional `+Line` or `+Screen` suffix from a wait command name.
+/// Parse the optional `+Line`, `+Screen`, or `+Prompt` suffix from a wait command name.
 fn parse_wait_target(line_number: usize, name: &str) -> Result<WaitTarget> {
     match name.split_once('+').map(|(_, target)| target) {
         None => Ok(WaitTarget::Line),
         Some("Line") => Ok(WaitTarget::Line),
         Some("Screen") => Ok(WaitTarget::Screen),
+        Some("Prompt") => Ok(WaitTarget::Prompt),
         Some(target) => Err(Error::new(
             DiagnosticCode::InvalidArgument,
-            format!("line {line_number}: Wait+ expects Line or Screen, got `{target}`"),
+            format!("line {line_number}: Wait+ expects Line, Screen, or Prompt, got `{target}`"),
         )),
     }
 }
@@ -1818,6 +1832,25 @@ Wait+Screen ready WindowTitle final"#,
                 },
             ]
         );
+    }
+
+    #[test]
+    fn wait_prompt_takes_a_timeout_but_no_pattern() {
+        let tape = Tape::parse("Wait+Prompt@2s Enter").unwrap();
+        assert_eq!(
+            tape.commands[0],
+            Command::Wait {
+                target: WaitTarget::Prompt,
+                pattern: None,
+                timeout: Some(Duration::from_secs(2)),
+            }
+        );
+        assert!(matches!(tape.commands[1], Command::Key { .. }));
+
+        for tape in [r#"Wait+Prompt "$ ""#, r"Wait+Prompt />$/"] {
+            let error = Tape::parse(tape).unwrap_err();
+            assert!(error.to_string().contains("takes no pattern"), "{error}");
+        }
     }
 
     #[test]

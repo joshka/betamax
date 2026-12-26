@@ -126,6 +126,7 @@ Betamax [version]
 #                                   Wait for the current line to match
 #   Wait+Screen[@<time>] [/regex/|text]
 #                                   Wait for the screen to match
+#   Wait+Prompt[@<time>]            Wait for the shell to finish a command and show its prompt
 #
 # Keys:
 #   Escape[@<time>] [number]        Press the Escape key

@@ -930,7 +930,7 @@ add sleeps after waits to give viewers time to read the output.
 Waits for terminal text while continuing to drain output and capture frames. A bare `Wait` checks
 the current cursor line.
 
-Waits are assertions and synchronization points. Put `Wait`, `Wait+Line`, or `Wait+Screen` before
+Waits are assertions and synchronization points. Put a wait before
 any sleep that only exists to make a GIF, video, or review artifact readable.
 
 Pattern forms:
@@ -995,6 +995,39 @@ and it is useful when the tape should make the target obvious.
 
 Waits against all visible viewport text. Use this for command output, full-screen TUIs, status
 lines, or any situation where cursor position should not matter.
+
+### `Wait+Prompt[@duration]`
+
+Waits until the shell is at an empty prompt, whatever the prompt looks like. Use it after a command
+to wait for the command to finish:
+
+```tape
+Type "cargo build"
+Enter
+Wait+Prompt@60s
+```
+
+A plain `Wait` checks only that the line ends in `>`, so output that pauses after `<html>` ends it
+too early. `Wait+Prompt` relies on the shell reporting its prompt instead of on text. It takes no
+pattern and ignores `WaitPattern`.
+
+The shell reports its prompt with an invisible marker, the `OSC 133` sequence:
+
+- Betamax adds the marker to bash, zsh, and fish. It does not change recordings, but `echo $PS1`
+  shows it, and so does `set -v` in bash.
+- Other shells work if they send the marker themselves, as Nushell does.
+- In bash, the marker stays when the tape changes `PS1`. In zsh, set the prompt with `Env PROMPT`;
+  typing `PROMPT=...` removes the marker.
+- `Env PROMPT_COMMAND` replaces the hook that adds the marker in bash.
+
+The wait times out, and says why, when:
+
+- the program never reports a prompt, such as `sh` or a Python prompt. Use `Wait+Line` there;
+- a full-screen program is open;
+- text is typed at the prompt, or the shell is waiting for the rest of a command.
+
+Put a wait after each command. If a tape types a second command while the first is still running,
+the prompt between them can end the wait early.
 
 ### Checkpoint assertions
 
@@ -1315,9 +1348,9 @@ starts, so its bundle has only the reports and `diff.txt`.
 - `error`: the error message.
 - `elapsed_ms`: how long the failed command ran, or `null` if the shell had not started.
 - `run_elapsed_ms`: time since the shell started, or `null`.
-- `wait`: for a failed wait, its `target` (`screen` or `current line`), `pattern`
-  (`{"text": …}` or `{"regex": …}`), and `timeout_ms`, with `WaitPattern` and `WaitTimeout`
-  defaults resolved. Otherwise `null`.
+- `wait`: for a failed wait, its `target` (`screen`, `current line`, or `prompt`), `pattern`
+  (`{"text": …}`, `{"regex": …}`, or `null` for `prompt`), and `timeout_ms`, with `WaitPattern` and
+  `WaitTimeout` defaults resolved. Otherwise `null`.
 - `shell`: `{"status": "running"}`, `{"status": "exited", "code": 3}`,
   `{"status": "signaled", "signal": …}`, or `{"status": "not_started"}`.
 - `removed_environment`: names of inherited variables the shell

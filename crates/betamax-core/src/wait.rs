@@ -1,8 +1,8 @@
 //! Wait command matching.
 //!
-//! Waits are expressed in tape terms (`Line` or `Screen`, contains or regex). This module converts
-//! those terms into terminal-state text and match results while keeping the runner's wait loop
-//! focused on timing and frame capture.
+//! Text waits are expressed in tape terms (`Line` or `Screen`, contains or regex). This module
+//! converts those terms into terminal-state text and match results while keeping the runner's wait
+//! loop focused on timing and frame capture.
 
 use regex::Regex;
 
@@ -19,7 +19,8 @@ pub(crate) fn wait_target_text(
     target: WaitTarget,
 ) -> Result<String> {
     match target {
-        WaitTarget::Screen => terminal.screen_text(),
+        // The runner waits for prompts without text; see `PtySession::wait_for_prompt`.
+        WaitTarget::Prompt | WaitTarget::Screen => terminal.screen_text(),
         WaitTarget::Line => {
             let state = terminal.terminal_state()?;
             Ok(state
@@ -90,6 +91,7 @@ pub(crate) fn wait_target_name(target: WaitTarget) -> &'static str {
     match target {
         WaitTarget::Line => "current line",
         WaitTarget::Screen => "screen",
+        WaitTarget::Prompt => "prompt",
     }
 }
 

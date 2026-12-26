@@ -48,6 +48,7 @@ its values. The table distinguishes representative behavior from exhaustive para
 | `Type`, `Type@duration`            | Input: paced text, exact edited result; launch uses zero delay               |
 | `Copy`, `Paste`                    | Input: `candidate-X` becomes `candidate-1`; OSC 52 in `terminal_input.rs`    |
 | `Wait`, `Wait+Line`, `Wait+Screen` | Scenes use real app markers; smoke uses prompt/regex waits                   |
+| `Wait+Prompt`                      | `examples/waits.tape`; each installed shell in `tests/wait_prompt.rs`        |
 | `Sleep`                            | Readable holds only after waits; playback smoke measures unequal holds       |
 | Keys, modifiers, repeats, delays   | Input: Backspace, Enter, Down ×2, Tab, Ctrl+P, key delays                    |
 | `Hide`, `Show`                     | Magenta hidden checkpoint is absent from every decoded GIF frame             |

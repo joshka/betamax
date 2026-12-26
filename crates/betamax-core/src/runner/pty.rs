@@ -2,6 +2,7 @@
 
 mod exit;
 mod input;
+mod prompt;
 
 use std::io::Read;
 use std::sync::mpsc::{self, Receiver};
@@ -13,6 +14,7 @@ use nix::sys::termios::LocalFlags;
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 
 use self::input::{InputProgress, InputWriter, PendingInput};
+pub(super) use self::prompt::{key_submits, text_submits};
 use super::capture::{
     append_visible_frame, capture_frame, collect_title_changes, extend_unchanged_frame,
     CaptureState,
@@ -86,6 +88,8 @@ pub(super) struct PtySession {
     pub(super) grid: (u16, u16),
     /// Press and wheel commands that sent nothing because mouse reporting was off.
     pub(super) mouse_ignored: usize,
+    /// Prompts received before the tape last submitted a line, which `Wait+Prompt` ignores.
+    prompts_before_submit: u64,
     /// Names of inherited variables the shell did not get.
     removed_environment: Vec<&'static str>,
 }
@@ -191,6 +195,7 @@ impl PtySession {
             pointer: (0, 0),
             grid: (settings.columns, settings.rows),
             mouse_ignored: 0,
+            prompts_before_submit: 0,
             removed_environment,
         })
     }

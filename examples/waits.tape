@@ -26,6 +26,11 @@ Type "printf 'regex marker: item-42\n'"
 Enter
 Wait+Screen /item-[0-9]+/
 
+Type "printf 'not a prompt>'; sleep 1; echo ' finished'"
+Enter
+Wait+Prompt
+AssertText "prompt> finished"
+
 Sleep 700ms
 Hide
 Type "exit"

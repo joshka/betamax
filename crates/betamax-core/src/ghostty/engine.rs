@@ -8,8 +8,8 @@ use libghostty_vt::color::PaletteIndex;
 use libghostty_vt::effect::{
     ClipboardRead, ClipboardWrite, ConformanceLevel, DeviceAttributeFeature, DeviceAttributes,
     DeviceType, OnClipboardRead, OnClipboardWrite, OnColorScheme, OnDeviceAttributes, OnPtyWrite,
-    OnRenderHold, OnSize, OnTitleChanged, PrimaryDeviceAttributes, Replied,
-    SecondaryDeviceAttributes, TertiaryDeviceAttributes,
+    OnRenderHold, OnSemanticPrompt, OnSize, OnTitleChanged, PrimaryDeviceAttributes, Replied,
+    SecondaryDeviceAttributes, SemanticPrompt, TertiaryDeviceAttributes,
 };
 use libghostty_vt::mode::Mode;
 use libghostty_vt::report::{ColorScheme, SizeReportSize};
@@ -21,6 +21,7 @@ use super::color::relative_luminance;
 use super::graphics;
 use super::inline_image::{Extent, InlineImages};
 use super::mouse::MouseInput;
+use super::prompt::PromptMarks;
 use super::render_hold::RenderHold;
 use super::renderer::RasterRenderer;
 use super::state::TerminalState;
@@ -28,7 +29,7 @@ use super::theme::{TerminalTheme, TextSettings};
 use super::title::TitleCapture;
 use crate::key::{key_bytes, key_release_bytes, text_bytes};
 use crate::media::Frame;
-use crate::runner::{FrameCapture, TerminalSession};
+use crate::runner::{FrameCapture, ShellPrompt, TerminalSession};
 use crate::tape::{Key, KeyModifiers, MouseEvent};
 use crate::trace::ByteSample;
 use crate::Result;
@@ -146,6 +147,7 @@ pub struct GhosttySession {
     /// Software renderer and reusable render iterators.
     renderer: Rc<RefCell<RasterRenderer>>,
     title_capture: Rc<TitleCapture>,
+    prompt_marks: Rc<PromptMarks>,
     /// Frame left on screen by the current synchronized update.
     render_hold: Rc<RenderHold>,
     /// Clock for kitty image animations, which libghostty-vt plays only when ticked.
@@ -225,6 +227,7 @@ impl GhosttySession {
             cell_height,
         )));
         let title_capture = Rc::<TitleCapture>::default();
+        let prompt_marks = Rc::<PromptMarks>::default();
         let render_hold = Rc::<RenderHold>::default();
         let clipboard = Rc::<Clipboard>::default();
         tracing::debug!("installing libghostty-vt callbacks");
@@ -235,6 +238,7 @@ impl GhosttySession {
                 color_scheme,
                 renderer: Rc::clone(&renderer),
                 title_capture: Rc::clone(&title_capture),
+                prompt_marks: Rc::clone(&prompt_marks),
                 render_hold: Rc::clone(&render_hold),
                 clipboard: Rc::clone(&clipboard),
             })
@@ -246,6 +250,7 @@ impl GhosttySession {
                     .with_on_color_scheme()?
                     .with_on_render_hold()?
                     .with_on_title_changed()?
+                    .with_on_semantic_prompt()?
                     .with_on_clipboard_read()?
                     .with_on_clipboard_write()?;
                 Ok(())
@@ -260,6 +265,7 @@ impl GhosttySession {
             mouse: MouseInput::new(grid, cell_width, cell_height)?,
             renderer,
             title_capture,
+            prompt_marks,
             render_hold,
             animation_clock: Instant::now(),
             next_animation_frame: None,
@@ -279,6 +285,10 @@ impl TerminalSession for GhosttySession {
         log_pty_write_start(bytes);
         self.inline_images.write(&mut self.terminal, bytes);
         log_pty_write_finish(bytes);
+    }
+
+    fn shell_prompt(&self) -> ShellPrompt {
+        self.prompt_marks.status(&self.terminal)
     }
 
     fn supports_title_capture(&self) -> bool {
@@ -340,8 +350,13 @@ impl TerminalSession for GhosttySession {
                 miette::miette!("terminal resize requires positive columns and rows").into(),
             );
         }
-        self.terminal
-            .resize(grid.columns, grid.rows, self.cell_size.0, self.cell_size.1)
+        let (cell_width, cell_height) = self.cell_size;
+        self.prompt_marks
+            .follow_resize(&mut self.terminal, |terminal| {
+                terminal
+                    .resize(grid.columns, grid.rows, cell_width, cell_height)
+                    .map(drop)
+            })
             .map_err(vt_error("failed to resize libghostty-vt terminal"))?;
         self.mouse.resize(grid)?;
         self.renderer.borrow_mut().set_canvas(self.canvas_for(grid));
@@ -585,6 +600,7 @@ struct SessionEffects {
     color_scheme: ColorScheme,
     renderer: Rc<RefCell<RasterRenderer>>,
     title_capture: Rc<TitleCapture>,
+    prompt_marks: Rc<PromptMarks>,
     render_hold: Rc<RenderHold>,
     clipboard: Rc<Clipboard>,
 }
@@ -656,6 +672,14 @@ impl OnClipboardWrite for SessionEffects {
         write: ClipboardWrite<'t>,
     ) -> Replied {
         self.clipboard.accept_write(write)
+    }
+}
+
+impl OnSemanticPrompt for SessionEffects {
+    fn on_semantic_prompt<'t>(&mut self, terminal: &'t Terminal<'_>, event: SemanticPrompt<'t>) {
+        if let Ok(kind) = event.kind() {
+            self.prompt_marks.marked(terminal, kind);
+        }
     }
 }
 

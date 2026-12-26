@@ -13,6 +13,7 @@ For test-oriented tapes, prefer:
 
 - `Require` for external programs the test depends on.
 - `Wait+Screen@<duration> "<text>"` to synchronize with application output.
+- `Wait+Prompt@<duration>` to wait for a shell command to finish.
 - `AssertText`, `AssertCells`, `AssertStyle`, `AssertAbsent`, and `AssertState` for checkpoint
   assertions; they pass on the first matching frame within `WaitTimeout`, or within `@<duration>`
   when one is given, as in `AssertText@3s "ready"`. Use

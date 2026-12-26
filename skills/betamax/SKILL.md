@@ -182,7 +182,8 @@ Full reference: <https://www.joshka.net/betamax/reference/tape-reference/>
 
 - **Wait for what the input changes.** Text that was already on screen matches at once and proves
   nothing. The command you typed is on screen too.
-- **Bare `Wait` reads only the cursor's line.** Use `Wait+Screen` for a TUI.
+- **Bare `Wait` reads only the cursor's line.** Use `Wait+Screen` for a TUI, and `Wait+Prompt` for a
+  shell command to finish.
 - **A failed run leaves the previous outputs in place**, so an old GIF can look like a new one.
   Check the exit status before showing anything. The error lists the files that show an earlier run.
 - **Read the failure bundle first.** The error prints its path. `report.txt` there has the failed
