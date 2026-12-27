@@ -59,6 +59,8 @@ upcoming lint changes.
 
 ## Checks
 
+See [Measuring capture performance](capture-performance.md) for workloads and comparison methods.
+
 Useful targeted checks:
 
 ```sh

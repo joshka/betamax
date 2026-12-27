@@ -290,6 +290,7 @@ fn window_title_pixels_are_reused_between_outputs() {
                 (captured.clone(), Duration::from_millis(20)),
                 (captured, Duration::from_millis(20)),
             ],
+            vec![],
             &crate::media::FrameMemory::default(),
         )
         .unwrap()

@@ -26,7 +26,7 @@ use super::mouse_pointer::{draw_pointer, PointerFrame, PointerSettings};
 use super::window::WindowStyle;
 use super::window_layer::WindowLayer;
 use crate::ghostty::{PixelSize, TerminalTheme, TextSettings};
-use crate::media::{Frame, FrameMemory, FrameSource, PackedFrames};
+use crate::media::{Frame, FrameMemory, FrameSource, PackedFrame, PackedFrames};
 use crate::{DiagnosticCode, Error, Result};
 
 /// Default final output width in pixels.
@@ -385,11 +385,22 @@ impl Presentation {
     pub(super) fn decorate_captured_frames(
         &self,
         frames: impl IntoIterator<Item = (super::capture::CapturedFrame, Duration)>,
+        worker_frames: Vec<PackedFrame>,
         memory: &FrameMemory,
     ) -> Result<PackedFrames> {
+        // Loop offsets can reorder both kinds of frame after capture.
+        let mut worker_frames: Vec<_> = worker_frames.into_iter().map(Some).collect();
         let mut caption_renderer = CaptionRenderer::new();
         let mut decorated = PackedFrames::new(memory.clone());
         for (captured, delay) in frames {
+            if let super::capture::KeptFrame::Sent(index) = captured.frame {
+                let frame = worker_frames
+                    .get_mut(index)
+                    .and_then(Option::take)
+                    .ok_or_else(|| miette::miette!("missing or reused decorated frame"))?;
+                decorated.push_packed(frame, delay);
+                continue;
+            }
             decorated.push(
                 self.decorate_frame_with_overlay_renderer(
                     &captured.frame.unpack()?,
