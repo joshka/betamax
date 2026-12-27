@@ -911,6 +911,7 @@ mod tests {
         CaptureRequest, GhosttyFrameCapture, GhosttySession, PixelSize, TerminalGrid,
         TerminalTheme, TextSettings,
     };
+    use crate::runner::Frame;
     use crate::tape::Tape;
 
     #[test]
@@ -1314,14 +1315,61 @@ mod tests {
         );
     }
 
+    /// A real session that notes when an update arrives and when the runner gives up on it.
+    struct TimedUpdate {
+        session: GhosttySession,
+        began: Option<Instant>,
+        ended: Option<Instant>,
+    }
+
+    impl TerminalSession for TimedUpdate {
+        fn write_vt(&mut self, bytes: &[u8]) {
+            self.began.get_or_insert_with(Instant::now);
+            self.session.write_vt(bytes);
+        }
+
+        fn capture_frame_with_cursor(&mut self, cursor_visible: bool) -> Result<Frame> {
+            self.session.capture_frame_with_cursor(cursor_visible)
+        }
+
+        fn screen_text(&mut self) -> Result<String> {
+            self.session.screen_text()
+        }
+
+        fn terminal_state(&mut self) -> Result<crate::ghostty::TerminalState> {
+            self.session.terminal_state()
+        }
+
+        fn synchronized_update_active(&self) -> bool {
+            self.session.synchronized_update_active()
+        }
+
+        fn held_frame_ready(&self) -> bool {
+            self.session.held_frame_ready()
+        }
+
+        fn end_synchronized_update(&mut self) {
+            self.ended.get_or_insert_with(Instant::now);
+            self.session.end_synchronized_update();
+        }
+    }
+
+    /// The hold is timed at the session, not from frame delays. A frame's delay is the time since
+    /// the capture before it, so the frame that ends the hold also takes the last part of it, and
+    /// a runner stalled there would make the hold look too short.
     #[test]
     fn unfinished_synchronized_updates_stop_holding_after_a_second() {
         // Built first: loading settings can outlast the paced output's first delay.
         let settings = fast_capture_settings();
-        let (mut pty, mut terminal, start) = paced_output(
+        let (mut pty, session, start) = paced_output(
             GREEN_CELLS,
             vec![(Duration::from_millis(100), SYNC_RED_CELLS)],
         );
+        let mut terminal = TimedUpdate {
+            session,
+            began: None,
+            ended: None,
+        };
         let mut capture = CaptureState::default();
 
         record_capture(&mut terminal, &settings, &mut capture, true).unwrap();
@@ -1334,19 +1382,19 @@ mod tests {
         )
         .unwrap();
 
-        let colors = first_cell_colors(&capture);
-        let green = colors[0].0;
-        assert_ne!(
-            colors.last().unwrap().0,
-            green,
-            "the update was held forever"
+        let ended = terminal.ended.expect("the update was held forever");
+        let held = ended.duration_since(terminal.began.unwrap());
+        assert!(held >= MAX_SYNC_HOLD, "the hold ended after {held:?}");
+        let mut colors: Vec<_> = first_cell_colors(&capture)
+            .into_iter()
+            .map(|(color, _)| color)
+            .collect();
+        colors.dedup();
+        assert_eq!(
+            colors.len(),
+            2,
+            "expected the held frame, then the unfinished update, got {colors:?}"
         );
-        let shown: Duration = colors
-            .iter()
-            .take_while(|(color, _)| *color == green)
-            .map(|(_, delay)| *delay)
-            .sum();
-        assert!(shown >= MAX_SYNC_HOLD, "the hold ended after {shown:?}");
     }
 
     #[test]
