@@ -33,17 +33,24 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Rust
+      - name: Install nightly rustfmt
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly
+          components: rustfmt
+
+      - name: Install beta clippy
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: beta
+          components: clippy
+
+      # The action sets the default toolchain, so install stable last.
+      - name: Install stable Rust
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
           components: clippy
-
-      - name: Install nightly rustfmt
-        run: rustup toolchain install nightly --component rustfmt
-
-      - name: Install beta clippy
-        run: rustup toolchain install beta --component clippy
 
       - name: Install mise tools
         uses: jdx/mise-action@v5.6.2
@@ -311,9 +318,6 @@ jobs:
         with:
           toolchain: stable
 
-      - name: Install nightly rustfmt
-        run: rustup toolchain install nightly --component rustfmt
-
       - name: Install mise tools
         uses: jdx/mise-action@v5.6.2
         with:
@@ -335,7 +339,7 @@ jobs:
 
       - name: Render smoke tape
         if: runner.os == 'macOS'
-        run: mise run smoke
+        run: target/release/betamax run examples/basic.tape
 
       # Build scripts and the resulting CLI can compromise this whole disposable runner.
       # Never give this job publication credentials.
@@ -472,10 +476,12 @@ jobs:
             command: mise run feature-check
             allow-failure: false
           - name: minimal versions
+            nightly: true
             tools: ""
             command: mise run minimal-versions
             allow-failure: false
           - name: unused dependencies
+            nightly: true
             tools: cargo-udeps
             command: mise run udeps
             allow-failure: true
@@ -486,13 +492,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Rust
+      - name: Install nightly Rust
+        if: matrix.nightly
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly
+
+      # The action sets the default toolchain, so install stable last.
+      - name: Install stable Rust
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
-
-      - name: Install nightly Rust
-        run: rustup toolchain install nightly
 
       - name: Install mise tools
         uses: jdx/mise-action@v5.6.2
