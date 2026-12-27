@@ -8,6 +8,56 @@ git_release_body = """
 {{ changelog | replace(from=" by @", to=" by ") }}
 """
 
+[changelog]
+# Release-plz lists groups in name order, so the numbers set it. The template removes them.
+# The template also hides the Internal group. Don't use `skip` for those commits: a release with only
+# skipped commits gets no changelog entry, and its GitHub release repeats the previous notes.
+commit_parsers = [
+  { message = "^feat", group = "<!-- 0 -->Added" },
+  { message = "^fix", group = "<!-- 1 -->Fixed" },
+  { message = "^perf", group = "<!-- 2 -->Performance" },
+  { message = "^(build|chore|ci|docs|refactor|style|test)[(!:]", group = "Internal" },
+  { message = ".*", group = "<!-- 3 -->Other" },
+]
+# RELEASE_INTRO holds .github/release-intro.md, set by the release-plz workflow. It is used only when
+# its first line names the version being released. See "Release introductions" in docs/development.md.
+body = """
+
+## [{{ version }}]{% if release_link %}({{ release_link }}){% endif %} - {{ timestamp | date(format="%Y-%m-%d") }}
+{% set intro = get_env(name="RELEASE_INTRO", default="") -%}
+{% set marker = "<!-- " ~ version ~ " -->" -%}
+{% set has_intro = intro is starting_with(marker) -%}
+{% if has_intro %}
+{{ intro | replace(from=marker, to="") | trim }}
+{% endif -%}
+{% set breaking = commits | filter(attribute="breaking", value=true) -%}
+{% set_global has_entries = breaking | length > 0 -%}
+{% if breaking %}
+### Breaking changes
+
+{% for commit in breaking -%}
+- {{ commit.message }}
+{% endfor -%}
+{% endif -%}
+{% for group, commits in commits | group_by(attribute="group") -%}
+{% set_global in_section = false -%}
+{% for commit in commits -%}
+{% if group != "Internal" and not commit.breaking -%}
+{% if not in_section %}
+### {{ group | striptags | trim }}
+
+{% set_global in_section = true -%}
+{% set_global has_entries = true -%}
+{% endif -%}
+- {{ commit.message }}
+{% endif -%}
+{% endfor -%}
+{% endfor -%}
+{% if not has_entries and not has_intro %}
+Internal changes only.
+{% endif -%}
+"""
+
 [[package]]
 name = "betamax"
 changelog_update = true

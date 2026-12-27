@@ -222,6 +222,39 @@ To retry a refresh without publishing, dispatch the workflow with `operation=rel
 gh workflow run release-plz.yml --repo joshka/betamax --field operation=release-pr
 ```
 
+### Writing release notes
+
+- **Every PR:** say in the title what changed for a user, and choose the commit type to match. The
+  title becomes the changelog line.
+- **Breaking PRs:** mark the title with `!` and add an entry to the
+  [upgrade notes](../site/src/content/docs/reference/upgrade-notes.mdx) in the same PR.
+- **Minor releases:** merge an introduction (below) before the release PR.
+- **Patch releases:** nothing extra is needed.
+
+### Release introductions
+
+Release-plz writes the changelog entry from commit titles: breaking changes first, then what was
+added, fixed, or made faster. It leaves out `build`, `chore`, `ci`, `docs`, `refactor`, `style`, and
+`test` commits unless they are breaking. A release with nothing else says "Internal changes only."
+
+To open an entry with a few sentences of your own, add `.github/release-intro.md` to `main`. The
+first line must name the version:
+
+```markdown
+<!-- 0.7.0 -->
+Recordings can now do something new. Write each paragraph on one line.
+
+- **Highlight:** what it does for the reader.
+```
+
+The release PR shows the text at the top of the entry, and the GitHub release copies it from there.
+Other versions ignore the file, so it can be merged early and left in place after the release.
+Replace it when you write the next one.
+
+Don't edit the changelog on the release PR's branch: when `main` moves, release-plz closes that PR
+and opens a new one without the edit. After a release, correct `CHANGELOG.md` with an ordinary PR
+and edit the GitHub release separately.
+
 The release PR runs the full CI suite. Its final required check also verifies that the PR includes
 current `main`; a stale release must wait for release-plz's next refresh. After merging a release
 PR, the duplicate push-triggered CI and CodeQL jobs are skipped to leave runners available for

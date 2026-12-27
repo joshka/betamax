@@ -24,3 +24,5 @@ aligned-delimiter = true
 "site/src/content/docs/**" = ["existing-relative-links"]
 # release-plz generates the changelog.
 "CHANGELOG.md" = ["line-length", "list-item-spacing"]
+# GitHub release pages keep line breaks inside paragraphs, and the first line names a version.
+".github/release-intro.md" = ["line-length", "first-line-heading"]
