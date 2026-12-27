@@ -60,8 +60,9 @@ three together.
 
 ### Review a Renovate PR
 
-Renovate updates the workflow and regenerates `actions.lock` in the same PR. It doesn't automerge
-Actions updates, so review each one. Before merging, check:
+Renovate updates the workflow and regenerates `actions.lock` in the same PR. Once a
+month, it merges compatible Actions updates on its own after CI passes. Major versions wait for a
+person. Before merging one, check:
 
 - the release notes for the new version.
 - that only the commit for the action being bumped changed in `actions.lock`.

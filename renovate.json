@@ -27,7 +27,7 @@
       "minimumReleaseAge": "7 days"
     },
     {
-      "description": "Merge non-major Rust, docs and tool updates once required checks pass; Actions bumps get a human review (docs/github-actions.md)",
+      "description": "Merge non-major Rust, docs and tool updates once required checks pass",
       "matchUpdateTypes": [
         "minor",
         "patch",
@@ -41,6 +41,13 @@
         "npm",
         "mise"
       ]
+    },
+    {
+      "description": "Actions release often, so take compatible updates once a month",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "pinDigest", "digest"],
+      "automerge": true,
+      "schedule": ["* * 1 * *"]
     },
     {
       "description": "One PR per ecosystem for non-major updates; CI is slow",
