@@ -40,7 +40,7 @@ fn public_runner_returns_final_state_and_output_paths() {
     let output = temp_output("betamax-public-api-state.json");
     let tape = Tape::parse(&format!(
         r#"
-        Output {}
+        Output '{}'
         Set Shell "bash"
         Copy "printf 'api ok\n'"
         Paste
@@ -68,7 +68,7 @@ fn runner_accepts_custom_capture_backend() {
     let output = temp_output("betamax-public-api-fake-capture.json");
     let tape = Tape::parse(&format!(
         r#"
-        Output {}
+        Output '{}'
         Set Shell "bash"
         Type "printf 'fake capture ok\n'"
         Enter
@@ -104,8 +104,8 @@ fn screenshot_and_state_finish_while_app_redraws_continuously() {
         Type "while :; do printf '\\r%s%s %s' bu sy $RANDOM; sleep 0.01; done"
         Enter
         Wait+Screen "busy"
-        Screenshot {screenshot}
-        State {state}
+        Screenshot '{screenshot}'
+        State '{state}'
         Ctrl+C
         "#,
         screenshot = screenshot.display(),
@@ -137,19 +137,19 @@ fn captions_affect_screenshots_not_state_json() {
     let caption = "Review-only caption";
     let tape = Tape::parse(&format!(
         r#"
-        Output {final_state}
+        Output '{final_state}'
         Set Shell "bash"
         Set Preset Bare
         Set Width 180
         Set Height 120
         Set Padding 0
-        Screenshot {plain_screenshot}
+        Screenshot '{plain_screenshot}'
         Caption "{caption}"
-        Screenshot {captioned_screenshot}
+        Screenshot '{captioned_screenshot}'
         Type "printf 'terminal only\n'"
         Enter
         Wait+Screen "terminal only"
-        State {checkpoint_state}
+        State '{checkpoint_state}'
         "#,
         final_state = final_state.display(),
         plain_screenshot = plain_screenshot.display(),
@@ -190,7 +190,7 @@ fn runner_writes_webp_animation_and_static_checkpoint() {
     let screenshot = temp_output("betamax-public-api-checkpoint.WEBP");
     let tape = Tape::parse(&format!(
         r#"
-        Output {}
+        Output '{}'
         Set Shell "bash"
         Set Preset Bare
         Set Width 80
@@ -199,7 +199,7 @@ fn runner_writes_webp_animation_and_static_checkpoint() {
         Set Framerate 10
         Show
         Sleep 300ms
-        Screenshot {}
+        Screenshot '{}'
         Hide
         "#,
         output.display(),

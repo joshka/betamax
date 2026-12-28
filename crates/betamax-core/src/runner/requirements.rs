@@ -1,8 +1,6 @@
 //! Preflight checks for tape-level requirements.
 
-use std::env;
-use std::path::PathBuf;
-
+use crate::program::find_on_path;
 use crate::tape::{Command, Tape};
 use crate::{DiagnosticCode, Error};
 
@@ -24,15 +22,4 @@ pub(super) fn validate_required_programs(tape: &Tape) -> Result<(), (usize, crat
         }
     }
     Ok(())
-}
-
-/// Search `PATH` for an executable-looking file.
-///
-/// This intentionally checks only `is_file`; platform-specific executable-bit semantics are left to
-/// the eventual process spawn, matching the loose behavior expected from tape preflight checks.
-fn find_on_path(program: &str) -> Option<PathBuf> {
-    let paths = env::var_os("PATH")?;
-    env::split_paths(&paths)
-        .map(|path| path.join(program))
-        .find(|path| path.is_file())
 }

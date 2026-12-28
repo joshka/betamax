@@ -1,3 +1,7 @@
+# Tapes, scripts and test fixtures are read as they are, so Windows checkouts keep LF too.
+* text=auto eol=lf
+*.vt -text
+
 site/public/assets/betamax-hero-terminal.png filter=lfs diff=lfs merge=lfs -text
 site/public/assets/betamax-hero-quick-start.gif filter=lfs diff=lfs merge=lfs -text
 site/public/assets/betamax-captions.gif filter=lfs diff=lfs merge=lfs -text

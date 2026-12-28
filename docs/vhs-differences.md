@@ -83,6 +83,11 @@ header, so a `Set` after it still applies, where VHS ignores it. `Type "a" "b"` 
 VHS, and warns. See
 [Startup commands after runtime commands][startup-order].
 
+## Shells on Windows
+
+Tapes run in `cmd` by default, as in VHS. `Set Shell "bash"` uses the bash in Git for Windows and never
+the one that starts WSL.
+
 ## Intentional omissions
 
 These VHS features are not implemented:

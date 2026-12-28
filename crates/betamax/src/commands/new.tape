@@ -30,7 +30,7 @@ Betamax {version}
 #   Source <path>.tape              Run the commands of another tape at this point
 #
 # Settings (put these before the first command that types, waits, or captures):
-#   Set Shell <string>              Set the shell to record. Default is bash
+#   Set Shell <string>              Set the shell to record. Default is bash, or cmd on Windows
 #   Set Environment <mode>          Default removes CI and agent variables. Inherit keeps them
 #   Set Preset <name>               Set the baseline look: Default, Framed, Bare, Inset, Default-0.1
 #   Set FontSize <number>           Set the font size of the terminal
@@ -175,12 +175,12 @@ Betamax {version}
 
 Output {output}
 
-Require echo
+Require {program}
 
-Set Shell "bash"
+Set Shell "{shell}"
 Set Preset Default
 
-Type "echo 'Welcome to Betamax!'"
+Type "echo {greeting}"
 Sleep 500ms
 Enter
 

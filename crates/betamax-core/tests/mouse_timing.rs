@@ -1,4 +1,7 @@
 //! A drag made of many short mouse commands records the time the tape gives it.
+//!
+//! Unix only, because the Python program it runs uses `termios`.
+#![cfg(unix)]
 
 use std::fmt::Write as _;
 use std::fs;

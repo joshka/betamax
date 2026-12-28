@@ -118,7 +118,7 @@ fn captured_videos_scale_transitions_and_final_holds() {
 fn capture(stem: &Path, speed: f64, extensions: &[&str]) {
     let outputs = extensions
         .iter()
-        .map(|extension| format!("Output {}.{extension}\n", stem.display()))
+        .map(|extension| format!("Output '{}.{extension}'\n", stem.display()))
         .collect::<String>();
     let tape = format!(
         r#"

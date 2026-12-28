@@ -41,6 +41,10 @@ fn unsupported_mode_is_logged_only_on_request() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "the console host in Windows handles some sequences itself"
+)]
 fn malformed_sequence_still_warns() {
     let stderr = stderr("malformed", r"\033[1;2K", None);
     assert!(stderr.contains("invalid erase line command"), "{stderr}");

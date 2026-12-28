@@ -2,6 +2,7 @@
 # `Set Environment Inherit` would keep them, and `Env CI true` would set one everywhere.
 Output examples/output/environment.gif
 
+Set Shell "bash"
 Set Environment Default
 Set Columns 60
 Set Rows 8

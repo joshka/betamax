@@ -283,9 +283,10 @@ names or flags also needs a formula change.
 
 ## Platform and tooling notes
 
-Betamax supports macOS and Linux. Windows is not supported: the code compiles there, but running a tape
-returns an error because `betamax-core` relies on Unix terminal behavior. CI's Windows job checks the
-build and the tests that need no terminal, and does not block merging.
+Betamax supports macOS, Linux, and Windows. On Windows a console host sits between the shell and
+Betamax. CI runs the tests with the host built into Windows and with the newer one Microsoft
+publishes as a [package][conpty-package], which `scripts/fetch-conpty.sh` downloads. Betamax uses the
+packaged host when `conpty.dll` and `OpenConsole.exe` are beside `betamax.exe`.
 
 Betamax writes GIF, PNG, screenshots, and state JSON in process. MP4 and WebM require
 [ffmpeg][ffmpeg] on `PATH`. Video output fails at runtime if ffmpeg is missing.
@@ -317,3 +318,4 @@ limits, refreshing the hero recording, and uploading example media.
 [typescript]: https://www.typescriptlang.org/
 [zig]: https://ziglang.org/
 [site-development]: https://www.joshka.net/betamax/reference/development/
+[conpty-package]: https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY

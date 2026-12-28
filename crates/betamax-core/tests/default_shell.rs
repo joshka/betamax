@@ -1,9 +1,25 @@
-//! Tapes without `Set Shell` run in bash, like VHS, whatever the host user's `$SHELL` is.
+//! Tapes without `Set Shell` run in bash, or cmd on Windows, like VHS, whatever the host user's
+//! `$SHELL` is.
 
 use betamax_core::{Runner, Tape};
 use indoc::indoc;
 
 #[test]
+#[cfg(windows)]
+fn tape_without_set_shell_runs_cmd() {
+    let tape = Tape::parse(indoc! {r#"
+        Set TypingSpeed 0ms
+        Hide
+        Type "echo shell:%CMDCMDLINE%"
+        Enter
+        Wait+Screen /shell:.*cmd/
+        "#})
+    .unwrap();
+    Runner::new().run_artifacts(&tape).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
 fn tape_without_set_shell_runs_bash() {
     let tape = Tape::parse(indoc! {r#"
         Set Width 1200

@@ -12,7 +12,7 @@
 
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -494,7 +494,7 @@ pub(crate) fn write_video_with_progress(
             "video framerate must be finite".to_string(),
         ));
     }
-    let ffmpeg = which("ffmpeg").ok_or_else(|| {
+    let ffmpeg = crate::program::find_on_path("ffmpeg").ok_or_else(|| {
         Error::new(
             DiagnosticCode::FfmpegNotFound,
             format!(
@@ -652,20 +652,10 @@ fn write_video_timeline(path: &Path, frames: &(impl FrameSource + ?Sized)) -> Re
     Ok(())
 }
 
-/// Search `PATH` for a program.
-///
-/// This helper intentionally mirrors the loose preflight checks elsewhere in the crate: it only
-/// checks for a file at the joined path and leaves platform-specific executability failures to the
-/// eventual process spawn.
-fn which(program: &str) -> Option<PathBuf> {
-    let paths = std::env::var_os("PATH")?;
-    std::env::split_paths(&paths)
-        .map(|path| path.join(program))
-        .find(|path| path.is_file())
-}
-
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     #[test]
@@ -729,7 +719,7 @@ mod tests {
 
     #[test]
     fn missing_program_lookup_returns_none() {
-        assert!(which("betamax-definitely-not-installed").is_none());
+        assert!(crate::program::find_on_path("betamax-definitely-not-installed").is_none());
     }
 
     #[test]

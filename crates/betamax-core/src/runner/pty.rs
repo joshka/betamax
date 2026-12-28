@@ -3,6 +3,8 @@
 mod exit;
 mod input;
 mod prompt;
+#[cfg(windows)]
+mod windows;
 
 use std::io::Read;
 use std::sync::mpsc::{self, Receiver};
@@ -22,7 +24,7 @@ use super::capture::{
 };
 use super::settings::Settings;
 use crate::runner::TerminalSession;
-use crate::shell::{apply_terminal_environment, ensure_shell_exists, ShellLaunch};
+use crate::shell::{apply_terminal_environment, find_shell, ShellKind, ShellLaunch};
 use crate::tape::{Key, WaitPattern, WaitTarget};
 use crate::trace::ByteSample;
 use crate::wait::{wait_pattern_name, wait_target_name, wait_target_text, WaitMatcher};
@@ -44,6 +46,11 @@ const MAX_SYNC_HOLD: Duration = Duration::from_secs(1);
 
 /// How often startup checks whether the shell has left canonical mode, which produces no output.
 const STARTUP_POLL: Duration = Duration::from_millis(1);
+
+/// Longest startup wait for a shell whose first prompt is the only sign that it is ready.
+///
+/// PowerShell alone can take over a second to start, and longer on a busy machine.
+const FIRST_PROMPT_LIMIT: Duration = Duration::from_secs(10);
 
 /// Most PTY reads an input command applies before acting.
 ///
@@ -91,6 +98,14 @@ pub(super) struct PtySession {
     pub(super) mouse_ignored: usize,
     /// Whether startup should wait for the shell to report its first prompt.
     reports_prompt: bool,
+    /// Whether that prompt may take longer than the usual startup limit.
+    waits_for_prompt: bool,
+    /// When the shell was first seen to have exited, with no output since.
+    #[cfg(windows)]
+    exited_at: Option<Instant>,
+    /// Whether the console host has the cursor position it asks for before starting the shell.
+    #[cfg(windows)]
+    console_host_answered: bool,
     /// Prompts received before the tape last submitted a line, which `Wait+Prompt` ignores.
     prompts_before_submit: u64,
     /// Names of inherited variables the shell did not get.
@@ -127,14 +142,8 @@ impl PtySession {
     /// The PTY reader runs on a background thread so command execution can drain output with idle
     /// timeouts instead of blocking forever on reads.
     pub(super) fn spawn(settings: &Settings) -> Result<Self> {
-        if cfg!(windows) {
-            return Err(Error::new(
-                DiagnosticCode::TerminalStartFailed,
-                "running tapes is not supported on Windows",
-            ));
-        }
-        let shell = ShellLaunch::from_argv(&settings.shell);
-        ensure_shell_exists(&shell.argv[0], &settings.env)?;
+        let mut shell = ShellLaunch::from_argv(&settings.shell);
+        shell.argv[0] = find_shell(&shell.argv[0], &settings.env)?;
         let pty_system = native_pty_system();
         let pair = pty_system
             .openpty(pty_size(settings.columns, settings.rows, settings))
@@ -146,6 +155,8 @@ impl PtySession {
             })?;
 
         let reports_prompt = shell.reports_prompt(&settings.env);
+        let waits_for_prompt =
+            reports_prompt && (cfg!(windows) || shell.kind == ShellKind::PowerShell);
         let mut command = CommandBuilder::from_argv(shell.argv);
         // portable-pty falls back to $HOME without an explicit cwd.
         let cwd = std::env::current_dir()
@@ -159,6 +170,8 @@ impl PtySession {
             &settings.env,
         );
 
+        #[cfg(windows)]
+        windows::let_ctrl_c_interrupt_children();
         let child = pair
             .slave
             .spawn_command(command)
@@ -188,7 +201,9 @@ impl PtySession {
                 if len == 0 {
                     break;
                 }
-                if output_tx.send(buf[..len].to_vec()).is_err() {
+                // Closing a terminal on older Windows waits until its output has been read, so keep
+                // reading there even when nothing wants the output.
+                if output_tx.send(buf[..len].to_vec()).is_err() && cfg!(unix) {
                     break;
                 }
             }
@@ -206,6 +221,11 @@ impl PtySession {
             grid: (settings.columns, settings.rows),
             mouse_ignored: 0,
             reports_prompt,
+            waits_for_prompt,
+            #[cfg(windows)]
+            exited_at: None,
+            #[cfg(windows)]
+            console_host_answered: false,
             prompts_before_submit: 0,
             removed_environment,
         })
@@ -363,9 +383,10 @@ impl PtySession {
         terminal: &mut impl TerminalSession,
         limit: Duration,
     ) -> Result<()> {
-        let deadline = Instant::now() + limit;
-        while !self.line_editor_ready()
-            || (self.reports_prompt && terminal.shell_prompt().count == 0)
+        let deadline = Instant::now() + self.startup_limit(limit);
+        while !self.output_closed
+            && (!self.line_editor_ready()
+                || (self.reports_prompt && terminal.shell_prompt().count == 0))
         {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
@@ -373,7 +394,21 @@ impl PtySession {
             }
             self.read_once_into(terminal, remaining.min(STARTUP_POLL))?;
         }
-        self.apply_queued(terminal)
+        self.apply_queued(terminal)?;
+        // The console host makes the shell's own path the title, which says nothing about the tape.
+        // cmd sets it again after each command, as it does in any terminal.
+        if cfg!(windows) && self.reports_prompt {
+            terminal.write_vt(b"\x1b]2;\x07");
+        }
+        Ok(())
+    }
+
+    fn startup_limit(&self, limit: Duration) -> Duration {
+        if self.waits_for_prompt {
+            limit.max(FIRST_PROMPT_LIMIT)
+        } else {
+            limit
+        }
     }
 
     /// Whether the program on the PTY has left canonical mode, as a line editor does when it is
@@ -387,10 +422,13 @@ impl PtySession {
         })
     }
 
-    /// Windows has no canonical mode to watch, so nothing says when a line editor is ready.
-    #[cfg(not(unix))]
+    /// Whether the shell's first prompt is enough to say that it is ready.
+    ///
+    /// Windows does not show another process's console mode. It also echoes input only when a
+    /// program reads it, so text typed early still appears in the right place.
+    #[cfg(windows)]
     fn line_editor_ready(&self) -> bool {
-        false
+        self.reports_prompt
     }
 
     /// Check absence after each received chunk and at the end of a bounded observation period.
@@ -419,10 +457,18 @@ impl PtySession {
     ) -> Result<bool> {
         match self.reader.recv_timeout(wait) {
             Ok(bytes) => {
+                #[cfg(windows)]
+                {
+                    self.exited_at = None;
+                }
                 self.feed(terminal, &bytes)?;
                 Ok(true)
             }
-            Err(mpsc::RecvTimeoutError::Timeout) => Ok(false),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                #[cfg(windows)]
+                self.close_after_exit();
+                Ok(false)
+            }
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 // A completed child has stable final output. Avoid spinning on a closed channel.
                 self.output_closed = true;
@@ -504,9 +550,16 @@ impl PtySession {
     /// Replies are not waited for: a program that sends queries without reading the answers would
     /// otherwise block a `Wait` past its timeout.
     fn feed(&mut self, terminal: &mut impl TerminalSession, bytes: &[u8]) -> Result<()> {
+        log_pty_drain("applying PTY bytes", bytes);
+        #[cfg(windows)]
+        let bytes = self.without_window_request(bytes);
         terminal.write_vt(bytes);
-        let reply = terminal.take_pending_pty_reply();
+        #[cfg_attr(unix, expect(unused_mut))]
+        let mut reply = terminal.take_pending_pty_reply();
+        #[cfg(windows)]
+        self.answer_console_host(bytes, &mut reply);
         if !reply.is_empty() {
+            log_input(&reply);
             self.input.queue(&reply).into_diagnostic()?;
         }
         Ok(())
@@ -525,7 +578,6 @@ impl PtySession {
             let Ok(bytes) = self.reader.try_recv() else {
                 break;
             };
-            log_pty_drain("applying queued PTY bytes", &bytes);
             self.feed(terminal, &bytes)?;
         }
         Ok(())
@@ -566,6 +618,7 @@ impl PtySession {
     ///
     /// This is used only for tapes that do not need screenshots, waits, or state output, so no
     /// terminal model is available to interpret the bytes. See [`Self::drain_startup`].
+    #[cfg(unix)]
     pub(super) fn drain_startup_output(&mut self, limit: Duration) {
         let deadline = Instant::now() + limit;
         while !self.line_editor_ready() {
@@ -833,6 +886,8 @@ impl Drop for PtySession {
         // Reap it before releasing the control handle so test failures do not leak processes.
         let _ = self.child.kill();
         let _ = self.child.wait();
+        #[cfg(windows)]
+        self.release_console_host();
     }
 }
 
@@ -928,12 +983,19 @@ mod tests {
     use crate::runner::Frame;
     use crate::tape::Tape;
 
+    /// A program for sessions whose output comes from the test instead.
+    const IDLE_PROGRAM: &str = if cfg!(windows) {
+        "cmd"
+    } else {
+        "/usr/bin/true"
+    };
+
     #[test]
-    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn padding_does_not_change_the_reported_pixel_size() {
-        let tape =
-            Tape::parse("Set Shell \"/usr/bin/true\"\nSet Columns 80\nSet Rows 24\nSet Padding 60")
-                .unwrap();
+        let tape = Tape::parse(&format!(
+            "Set Shell \"{IDLE_PROGRAM}\"\nSet Columns 80\nSet Rows 24\nSet Padding 60"
+        ))
+        .unwrap();
         let settings = Settings::from_tape(&tape).unwrap();
         let mut pty = PtySession::spawn(&settings).unwrap();
 
@@ -948,7 +1010,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn checkpoint_consumes_queued_output_before_accepting_a_matching_screen() {
         let (mut pty, mut terminal) = queued_output(b"TRANSIENT", b"\x1b[2J\x1b[HFINAL");
 
@@ -961,7 +1022,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn bounded_absence_checks_output_received_after_the_initial_screen() {
         let (mut pty, mut terminal) = queued_output(b"armed", b"\r\nFORBIDDEN");
         crate::assertion::check_absent(&mut terminal, "FORBIDDEN").unwrap();
@@ -979,7 +1039,6 @@ mod tests {
     /// placeholder cells. The recording must keep up. Frames caught between the delete and the
     /// replacement show no image, as a terminal would.
     #[test]
-    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn rapidly_replaced_images_do_not_stall_the_recording() {
         use base64::engine::general_purpose::STANDARD;
         use base64::Engine as _;
@@ -992,7 +1051,7 @@ mod tests {
             ['\u{0305}', '\u{030D}', '\u{030E}', '\u{0310}'];
         let colors = [[255u8, 0, 0, 255], [0, 0, 255, 255]];
 
-        let tape = Tape::parse(r#"Set Shell "/usr/bin/true""#).unwrap();
+        let tape = Tape::parse(&format!("Set Shell \"{IDLE_PROGRAM}\"")).unwrap();
         let settings = Settings::from_tape(&tape).unwrap();
         let mut pty = PtySession::spawn(&settings).unwrap();
         let (sender, reader) = mpsc::channel::<Vec<u8>>();
@@ -1102,7 +1161,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn queued_output_beyond_the_limit_is_left_for_later_without_failing() {
         let (mut pty, mut terminal) = queued_output(b"", b"");
         let (sender, reader) = mpsc::channel();
@@ -1121,6 +1179,7 @@ mod tests {
     ///
     /// Returns when the spawn began, so elapsed times include anything the child did before the
     /// test thread resumed.
+    #[cfg(unix)]
     fn spawn_shell(shell: &str) -> (PtySession, GhosttySession, Instant) {
         let (_, terminal) = queued_output(b"", b"");
         let settings =
@@ -1131,7 +1190,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "starts a terminal")]
+    #[cfg(unix)]
     fn startup_ends_when_the_shell_leaves_canonical_mode() {
         let (mut pty, mut terminal, started) =
             spawn_shell("sh -c 'sleep 0.3; printf ready; stty -icanon; sleep 5'");
@@ -1149,7 +1208,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "starts a terminal")]
+    #[cfg(unix)]
     fn startup_waits_for_the_first_prompt_from_a_shell_that_reports_it() {
         let (mut pty, mut terminal, started) =
             spawn_shell(r#"sh -c 'stty -icanon; sleep 0.3; printf "\033]133;B\007"; sleep 5'"#);
@@ -1168,7 +1227,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "starts a terminal")]
+    #[cfg(unix)]
     fn startup_that_stays_in_canonical_mode_ends_at_the_limit() {
         let (mut pty, mut terminal, started) =
             spawn_shell("sh -c 'while :; do printf spinning; sleep 0.005; done'");
@@ -1238,7 +1297,6 @@ mod tests {
     /// renders when its update ends, not at the next capture slot, which would land inside the
     /// next update too.
     #[test]
-    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn synchronized_updates_record_the_previous_frame_until_they_finish() {
         // Built first: loading settings can outlast the paced output's first delay.
         let settings = Settings::from_tape(&Tape::parse("Set Framerate 1").unwrap()).unwrap();
@@ -1292,7 +1350,6 @@ mod tests {
     /// half-drawn red never shown, and the hold must not time out while the program keeps
     /// finishing frames.
     #[test]
-    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn updates_that_end_and_restart_within_one_read_record_each_finished_frame() {
         // Built first: loading settings can outlast the paced output's first delay.
         let settings = Settings::from_tape(&Tape::parse("Set Framerate 2").unwrap()).unwrap();
@@ -1382,7 +1439,6 @@ mod tests {
     /// the capture before it, so the frame that ends the hold also takes the last part of it, and
     /// a runner stalled there would make the hold look too short.
     #[test]
-    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn unfinished_synchronized_updates_stop_holding_after_a_second() {
         // Built first: loading settings can outlast the paced output's first delay.
         let settings = fast_capture_settings();
@@ -1423,7 +1479,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "starts a terminal")]
     fn checkpoints_finish_a_synchronized_update_in_progress() {
         let (mut pty, mut terminal, start) = paced_output(
             b"\x1b[?2026hHALF",
@@ -1438,7 +1493,7 @@ mod tests {
     }
 
     fn queued_output(initial: &[u8], output: &[u8]) -> (PtySession, GhosttySession) {
-        let tape = Tape::parse(r#"Set Shell "/usr/bin/true""#).unwrap();
+        let tape = Tape::parse(&format!("Set Shell \"{IDLE_PROGRAM}\"")).unwrap();
         let settings = Settings::from_tape(&tape).unwrap();
         let mut pty = PtySession::spawn(&settings).unwrap();
         let (sender, reader) = mpsc::channel();

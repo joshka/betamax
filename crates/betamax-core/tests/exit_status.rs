@@ -70,6 +70,7 @@ fn zero_duration_does_not_wait_for_exit() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_program_killed_by_a_signal_matches_no_status() {
     // 1 is the code portable-pty reports alongside a signal, and 143 is how a shell reports it.
     for status in [0, 1, 143] {

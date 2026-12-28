@@ -77,7 +77,7 @@ brew install joshka/tap/betamax
 ```
 
 `cargo install betamax` also works, and builds everything from source. Betamax
-runs on macOS and Linux. See [Install][install] for details, including `ffmpeg` for
+runs on macOS, Linux, and Windows. See [Install][install] for details, including `ffmpeg` for
 video output.
 
 Homebrew also installs shell completions and man pages. Otherwise, generate them with

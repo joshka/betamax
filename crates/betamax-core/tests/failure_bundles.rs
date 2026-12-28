@@ -139,6 +139,10 @@ AssertText "total: 42"
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "the console host in Windows handles some sequences itself"
+)]
 fn unsupported_escape_sequences_are_listed_without_their_contents() {
     let (error, bundle) = fail(
         "unsupported",
@@ -180,8 +184,13 @@ AssertState betamax-test-missing-baseline.json
 "#,
     );
     assert!(error.contains("failed to read baseline"), "{error}");
-    assert!(error.contains("No such file"), "{error}");
-    assert!(read(&bundle, "diff.txt").contains("No such file"));
+    let cause = if cfg!(windows) {
+        "cannot find the file"
+    } else {
+        "No such file"
+    };
+    assert!(error.contains(cause), "{error}");
+    assert!(read(&bundle, "diff.txt").contains(cause));
 }
 
 #[test]
@@ -238,6 +247,7 @@ Wait+Screen@10s "READY"
 "#;
 
 #[test]
+#[cfg_attr(windows, ignore = "the console host holds any amount of unread input")]
 fn input_the_program_never_reads_fails_after_the_wait_timeout() {
     let started = Instant::now();
     let text = "a".repeat(100_000);
@@ -259,6 +269,7 @@ fn input_the_program_never_reads_fails_after_the_wait_timeout() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "the console host holds any amount of unread input")]
 fn input_stalls_fail_without_capture_outputs() {
     let text = "a".repeat(100_000);
     let tape = Tape::parse(&format!(
