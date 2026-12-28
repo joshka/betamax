@@ -249,6 +249,7 @@ impl Settings {
         preset.resolve_surfaces(&mut settings.presentation);
         settings.apply_terminal_grid();
         settings.presentation.check_terminal_room()?;
+        settings.make_decoration_room()?;
         Ok(settings)
     }
 
@@ -472,6 +473,51 @@ impl Settings {
             .saturating_sub(self.presentation.text.padding.saturating_mul(2));
         self.columns = fit_cells(inner_width, self.presentation.text.cell_width());
         self.rows = fit_cells(inner_height, self.presentation.text.cell_height());
+    }
+
+    /// Raise `Padding` to the least that keeps the border and rounded corners off the cells.
+    ///
+    /// They normally sit in the margin, so this changes nothing unless the margin is too narrow.
+    /// The grid is derived again: pixel sizes keep the output size, cell sizes grow it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if decoration that needs room would leave less than one cell.
+    fn make_decoration_room(&mut self) -> Result<()> {
+        let Err(no_room) = self.presentation.check_decoration_room() else {
+            return Ok(());
+        };
+        // Padding past the border and the corners' reach always clears them, and padding past half
+        // the output leaves no cells, so the least that fits is within both.
+        let style = &self.presentation.style;
+        let clear = (style.border.width).saturating_add(style.border_radius.saturating_mul(2));
+        let half = self.presentation.width.min(self.presentation.height) / 2;
+        let mut low = self.presentation.text.padding.saturating_add(1);
+        let mut high = clear.min(half).max(low);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            self.set_padding(middle);
+            if self.presentation.check_decoration_room().is_ok() {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        self.set_padding(low);
+        self.presentation.check_decoration_room()?;
+        let text = &self.presentation.text;
+        let inside = |canvas: u32| canvas.saturating_sub(low.saturating_mul(2));
+        if inside(self.presentation.terminal_canvas_width()) < text.cell_width()
+            || inside(self.presentation.terminal_canvas_height()) < text.cell_height()
+        {
+            return Err(no_room);
+        }
+        Ok(())
+    }
+
+    fn set_padding(&mut self, padding: u32) {
+        self.presentation.text.padding = padding;
+        self.apply_terminal_grid();
     }
 
     /// How GIF outputs show colors that do not fit their palette.
@@ -906,6 +952,44 @@ Set Theme "Aardvark Blue""#,
             assert_eq!(settings.presentation.width % 2, 0, "{source:?}");
             assert_eq!(settings.presentation.height % 2, 0, "{source:?}");
         }
+    }
+
+    #[test]
+    fn narrow_margins_pad_the_terminal_to_fit_the_decoration() {
+        let settings = |source: &str| Settings::from_tape(&Tape::parse(source).unwrap()).unwrap();
+        let padding = |source: &str| settings(source).presentation.text.padding;
+        // Room is made for what the tape leaves on, even over an explicit `Padding 0`.
+        assert_eq!(padding("Set Margin 0\nSet BorderRadius 0"), 1);
+        assert_eq!(
+            padding("Set Margin 0\nSet BorderRadius 0\nSet Padding 0"),
+            1
+        );
+        assert_eq!(
+            padding("Set Margin 0\nSet BorderRadius 0\nSet WindowBorder 0"),
+            0
+        );
+        let rounded = padding("Set Margin 0");
+        assert!((2..=6).contains(&rounded), "{rounded}");
+        // Padding and margins that already fit stay as they are.
+        assert_eq!(padding("Set Margin 0\nSet Padding 20"), 20);
+        assert_eq!(padding("Set Margin 8"), 0);
+        // Style is kept, and each way of sizing keeps its promise.
+        let pixels = settings("Set Margin 0\nSet Width 900\nSet Height 500");
+        assert_eq!(
+            (pixels.presentation.width, pixels.presentation.height),
+            (900, 500)
+        );
+        assert_eq!(pixels.presentation.style.border_radius, 11);
+        assert_eq!(pixels.presentation.style.border.width, 1);
+        let cells = settings("Set Margin 0\nSet Columns 80\nSet Rows 24");
+        assert_eq!((cells.columns, cells.rows), (80, 24));
+    }
+
+    #[test]
+    fn a_border_wider_than_the_output_is_still_an_error() {
+        let tape = Tape::parse("Set Margin 0\nSet WindowBorder 5000").unwrap();
+        let error = Settings::resolve(&tape).unwrap_err();
+        assert_eq!(error.code(), Some(DiagnosticCode::NoRoomForTerminal));
     }
 
     #[test]

@@ -155,8 +155,8 @@ joined by single spaces.
 ## Errors in a tape
 
 Betamax finds these before it starts the shell. `betamax validate` finds them without running the
-tape, except for problems with a `MarginFill`, window decoration that covers the terminal,
-and transparent margins in an MP4. Those show up only with `betamax run`.
+tape, except for problems with a `MarginFill` and transparent margins in an MP4. Those show up only
+with `betamax run`.
 
 ### `betamax-too-old`
 
@@ -268,7 +268,7 @@ transparency.
 > window decoration would cover terminal cells; increase Margin or reduce BorderRadius or
 > WindowBorder
 
-The margin, padding, and window decoration take up the space the terminal needs.
+The margin, window bar, or border is so large that no terminal cell fits in the output.
 
 **Fix:** increase `Width` and `Height`, reduce the decoration, or set the size with
 [`Set Columns` and `Set Rows`](../tape-reference/#sizing-in-cells), which grows the output to fit.
