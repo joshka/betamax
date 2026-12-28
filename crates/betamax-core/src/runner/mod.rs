@@ -71,9 +71,7 @@ mod window_title;
 #[doc(inline)]
 pub use artifacts::RunArtifacts;
 use caption::active_caption;
-use capture::{
-    append_final_gif_frame, append_visible_frame, capture_frame, CaptureState, KeptFrame,
-};
+use capture::{append_final_gif_frame, append_visible_frame, capture_frame, CaptureState};
 use failure::{failure_root, location, Failure, FailureBundle, WaitReport};
 use mouse_pointer::PointerSettings;
 #[doc(inline)]
@@ -928,28 +926,17 @@ where
             None,
         )?;
         let media_frames = if writes_animated_media {
-            let frames = match capture.decorator.take() {
-                Some(decorator) => {
-                    let mut decorated: Vec<_> = decorator.finish()?.into_iter().map(Some).collect();
-                    let frames = capture
-                        .frames
-                        .drain(..)
-                        .map(|(captured, delay)| match captured.frame {
-                            KeptFrame::Sent(index) => decorated[index]
-                                .take()
-                                .map(|frame| (frame, delay))
-                                .ok_or_else(|| miette!("a decorated frame was used twice").into()),
-                            KeptFrame::Raw(_) => {
-                                Err(miette!("a frame missed the decorating thread").into())
-                            }
-                        })
-                        .collect::<Result<Vec<_>>>()?;
-                    PackedFrames::from_frames(frames, frame_memory.clone())
-                }
-                None => settings
-                    .presentation
-                    .decorate_captured_frames(capture.frames.drain(..), &frame_memory)?,
-            };
+            let decorated = capture
+                .decorator
+                .take()
+                .map(Decorator::finish)
+                .transpose()?
+                .unwrap_or_default();
+            let frames = settings.presentation.decorate_captured_frames(
+                capture.frames.drain(..),
+                decorated,
+                &frame_memory,
+            )?;
             self.warn_frames_spilled(&frame_memory, tape, command_count.saturating_sub(1));
             frame_memory.check()?;
             frames
@@ -2144,17 +2131,19 @@ mod tests {
         for (frame, caption, labels) in &frames {
             let labels: Vec<String> = labels.iter().map(ToString::to_string).collect();
             let caption = caption.map(String::from);
-            decorator.send(decorator::Job {
-                frame: std::sync::Arc::new(frame.clone()),
-                caption: caption.clone(),
-                keyboard_overlay_labels: labels.clone(),
-                window_title: Some("title".into()),
-                background: None,
-                pointer: None,
-            });
+            decorator
+                .try_send(decorator::Job {
+                    frame: std::sync::Arc::new(frame.clone()),
+                    caption: caption.clone(),
+                    keyboard_overlay_labels: labels.clone(),
+                    window_title: Some("title".into()),
+                    background: None,
+                    pointer: None,
+                })
+                .unwrap();
             captured.push((
                 CapturedFrame {
-                    frame: KeptFrame::Raw(crate::media::PackedFrame::pack(frame)),
+                    frame: capture::KeptFrame::Raw(crate::media::PackedFrame::pack(frame)),
                     title_transition: false,
                     window_title: Some("title".into()),
                     background: None,
@@ -2168,7 +2157,7 @@ mod tests {
         let during = decorator.finish().unwrap();
         let after = settings
             .presentation
-            .decorate_captured_frames(captured, &memory)
+            .decorate_captured_frames(captured, vec![], &memory)
             .unwrap()
             .to_vec();
         assert_eq!(during.len(), after.len());
@@ -2202,7 +2191,7 @@ mod tests {
         let captured = |labels: &[&str]| {
             (
                 CapturedFrame {
-                    frame: KeptFrame::Raw(crate::media::PackedFrame::pack(&frame)),
+                    frame: capture::KeptFrame::Raw(crate::media::PackedFrame::pack(&frame)),
                     title_transition: false,
                     window_title: None,
                     background: None,
@@ -2219,6 +2208,7 @@ mod tests {
             .presentation
             .decorate_captured_frames(
                 [captured(&["a"]), captured(&["a", "Enter"]), captured(&[])],
+                vec![],
                 &crate::media::FrameMemory::default(),
             )
             .unwrap()
@@ -2437,7 +2427,7 @@ mod tests {
         };
         capture.frames.push((
             CapturedFrame {
-                frame: KeptFrame::Raw(crate::media::PackedFrame::pack(&visible_frame)),
+                frame: capture::KeptFrame::Raw(crate::media::PackedFrame::pack(&visible_frame)),
                 caption: None,
                 keyboard_overlay_labels: Vec::new(),
                 pointer: None,

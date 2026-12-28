@@ -158,12 +158,9 @@ impl PackedFrames {
         }
     }
 
-    /// Frames already compressed, in order, whose strips are kept in `memory`.
-    pub(crate) fn from_frames(frames: Vec<(PackedFrame, Duration)>, memory: FrameMemory) -> Self {
-        Self {
-            frames,
-            packer: FramePacker::new(memory),
-        }
+    /// Add a frame already compressed by the decoration worker.
+    pub(crate) fn push_packed(&mut self, frame: PackedFrame, delay: Duration) {
+        self.frames.push((frame, delay));
     }
 
     /// Compress and add the next frame.

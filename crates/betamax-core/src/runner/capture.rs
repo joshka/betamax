@@ -36,9 +36,9 @@ pub(super) struct CaptureState {
     pub(super) frames: Vec<(CapturedFrame, Duration)>,
     /// Compresses frames as they are kept, and holds the last one raw for comparing the next.
     pub(super) packer: FramePacker,
-    /// Decorates frames while the tape runs; when set, frames go here instead of [`Self::packer`].
+    /// Decorates frames while the tape runs; overflow goes to [`Self::packer`].
     pub(super) decorator: Option<Decorator>,
-    /// The last frame sent to [`Self::decorator`], for comparing the next.
+    /// The latest frame if sent to the worker, otherwise the packer holds it.
     pub(super) last_sent: Option<Arc<Frame>>,
     /// Whether every frame is kept for animated outputs.
     ///
@@ -74,9 +74,9 @@ impl CaptureState {
 
     /// The pixels of the last frame kept, for comparing the next.
     fn last_pixels(&self) -> Option<&Frame> {
-        match &self.decorator {
-            Some(_) => self.last_sent.as_deref(),
-            None => self.packer.last_frame(),
+        match &self.frames.last()?.0.frame {
+            KeptFrame::Sent(_) => self.last_sent.as_deref(),
+            KeptFrame::Raw(_) => self.packer.last_frame(),
         }
     }
 
@@ -86,15 +86,22 @@ impl CaptureState {
             return KeptFrame::Raw(self.packer.pack(frame));
         };
         let frame = Arc::new(frame);
-        self.last_sent = Some(Arc::clone(&frame));
-        KeptFrame::Sent(decorator.send(Job {
-            frame,
+        let index = decorator.try_send(Job {
+            frame: Arc::clone(&frame),
             caption: captured.caption.clone(),
             keyboard_overlay_labels: captured.keyboard_overlay_labels.clone(),
             window_title: captured.window_title.clone(),
             background: captured.background,
             pointer: captured.pointer.clone(),
-        }))
+        });
+        if let Some(index) = index {
+            self.last_sent = Some(frame);
+            KeptFrame::Sent(index)
+        } else {
+            self.last_sent = None;
+            // try_send dropped the rejected job's reference.
+            KeptFrame::Raw(self.packer.pack(Arc::unwrap_or_clone(frame)))
+        }
     }
 }
 

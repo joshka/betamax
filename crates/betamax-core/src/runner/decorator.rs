@@ -3,14 +3,14 @@
 //! Decorating a frame (margin, window, captions, key labels, pointer) costs several milliseconds,
 //! so decorating every frame after the last command made long recordings wait seconds at the end.
 //! With CPUs to spare, a worker decorates and compresses each frame as it is captured instead.
-//! The capture loop only hands frames over: the queue has no limit, so a slow worker never slows
-//! recording. It runs at low priority, so the recorded program and the capture loop come first.
+//! A short queue absorbs bursts. When it fills, capture compresses the frame for later decoration
+//! instead of waiting for the low-priority worker while the recorded program writes to the PTY.
 //!
 //! Decoration depends only on a frame's pixels and presentation state, never on its hold or its
 //! place in the loop, so frames decorated early are the same as frames decorated at the end.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, SyncSender};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
@@ -31,6 +31,10 @@ pub(super) const ENCODE_VARIABLE: &str = "BETAMAX_ENCODE";
 const MIN_PARALLEL_CPUS: usize = 4;
 /// CPUs left for the recorded program and capture loops when sizing the worker count.
 const RESERVED_CPUS: usize = 2;
+
+/// Four waiting frames cost about 15 MiB at 1200 × 800 RGBA, independent of tape length.
+/// The worker also holds the frame it is decorating.
+const QUEUE_CAPACITY: usize = 4;
 
 /// Workers running in this process, so parallel runs share the spare CPUs.
 static ACTIVE_WORKERS: AtomicUsize = AtomicUsize::new(0);
@@ -89,7 +93,7 @@ pub(super) struct Job {
 
 /// A background thread that decorates and compresses frames in the order it receives them.
 pub(super) struct Decorator {
-    sender: Option<Sender<Job>>,
+    sender: Option<SyncSender<Job>>,
     /// Set once the tape has finished, so the worker catches up at normal priority.
     finishing: Arc<AtomicBool>,
     worker: Option<JoinHandle<Result<Vec<PackedFrame>>>>,
@@ -131,7 +135,7 @@ impl Decorator {
         }
         let presentation = presentation.clone();
         let memory = memory.clone();
-        let (sender, receiver) = mpsc::channel::<Job>();
+        let (sender, receiver) = mpsc::sync_channel::<Job>(QUEUE_CAPACITY);
         let finishing = Arc::new(AtomicBool::new(false));
         let worker_finishing = Arc::clone(&finishing);
         let worker = thread::Builder::new()
@@ -179,17 +183,14 @@ impl Decorator {
         })
     }
 
-    /// Queue a frame, returning its index in [`Self::finish`]'s result.
+    /// Return the worker result index, or `None` to pack this frame on the capture thread.
     ///
-    /// Never blocks. If the worker has stopped on an error, the frame is dropped and the error is
-    /// reported by [`Self::finish`].
-    pub(super) fn send(&mut self, job: Job) -> usize {
-        if let Some(sender) = &self.sender {
-            // A send fails only when the worker has stopped, whose error `finish` returns.
-            let _ = sender.send(job);
-        }
+    /// A disconnected worker reports its error or panic through [`Self::finish`].
+    pub(super) fn try_send(&mut self, job: Job) -> Option<usize> {
+        self.sender.as_ref()?.try_send(job).ok()?;
+        let index = self.sent;
         self.sent += 1;
-        self.sent - 1
+        Some(index)
     }
 
     /// Wait for every queued frame and return them decorated, in the order they were sent.
@@ -276,7 +277,13 @@ fn set_priority(priority: Priority) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+    use crate::media::PixelFormat;
+    use crate::runner::capture::{append_visible_frame, CaptureState, KeptFrame};
+    use crate::runner::Settings;
+    use crate::tape::Tape;
 
     #[test]
     fn small_machines_decorate_after_the_run() {
@@ -284,5 +291,96 @@ mod tests {
         assert_eq!(DecorateMode::from_cpus(3), DecorateMode::After);
         assert_eq!(DecorateMode::from_cpus(4), DecorateMode::During);
         assert_eq!(DecorateMode::from_cpus(12), DecorateMode::During);
+    }
+
+    #[test]
+    fn stalled_worker_defers_overflow_and_resumes_in_order() {
+        let settings =
+            Settings::from_tape(&Tape::parse("Set Width 320\nSet Height 240").unwrap()).unwrap();
+        let presentation = &settings.presentation;
+        let memory = FrameMemory::default();
+        let mut decorator =
+            Decorator::start(DecorateMode::During, true, presentation, &memory).unwrap();
+        // Hold the first job until the second has overflowed, regardless of scheduling.
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let worker = decorator.sender.replace(sender).unwrap();
+        let mut capture = CaptureState {
+            decorator: Some(decorator),
+            packer: FramePacker::new(memory.clone()),
+            ..Default::default()
+        };
+        let width = presentation.terminal_canvas_width();
+        let height = presentation.terminal_canvas_height();
+        let frame = |red| Frame {
+            width,
+            height,
+            stride: width as usize * 4,
+            format: PixelFormat::Rgba8,
+            pixels: [red, 0, 0, 255].repeat((width * height) as usize),
+        };
+        let delay = Duration::from_millis(20);
+        append_visible_frame(&mut capture, frame(10), delay);
+        append_visible_frame(&mut capture, frame(20), delay);
+        append_visible_frame(&mut capture, frame(20), delay);
+        worker.send(receiver.try_recv().unwrap()).unwrap();
+        append_visible_frame(&mut capture, frame(30), delay);
+        append_visible_frame(&mut capture, frame(30), delay);
+        worker.send(receiver.try_recv().unwrap()).unwrap();
+        drop(worker);
+        assert_eq!(capture.frames.len(), 3);
+        assert!(matches!(capture.frames[0].0.frame, KeptFrame::Sent(0)));
+        assert!(matches!(capture.frames[1].0.frame, KeptFrame::Raw(_)));
+        assert!(matches!(capture.frames[2].0.frame, KeptFrame::Sent(1)));
+
+        // A loop offset puts the second worker result ahead of the first.
+        capture.frames.rotate_right(1);
+        let ready = capture.decorator.take().unwrap().finish().unwrap();
+        let output = presentation
+            .decorate_captured_frames(capture.frames, ready, &memory)
+            .unwrap()
+            .to_vec();
+        assert_eq!(output.len(), 3);
+        for ((actual, hold), (red, ticks)) in output.iter().zip([(30, 2), (10, 1), (20, 2)]) {
+            let expected = presentation
+                .decorate_frame_with_overlays(&frame(red), None, &[])
+                .unwrap();
+            assert_eq!(*hold, delay * ticks);
+            assert!(actual.pixels == expected.pixels);
+        }
+    }
+
+    #[test]
+    fn disconnected_worker_reports_its_error_at_finish() {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        drop(receiver);
+        let decorator = Decorator {
+            sender: Some(sender),
+            finishing: Arc::new(AtomicBool::new(false)),
+            worker: Some(thread::spawn(|| Err(miette!("decoration failed").into()))),
+            sent: 0,
+        };
+        let mut capture = CaptureState {
+            decorator: Some(decorator),
+            ..Default::default()
+        };
+        let frame = Frame {
+            width: 1,
+            height: 1,
+            stride: 4,
+            format: PixelFormat::Rgba8,
+            pixels: vec![0; 4],
+        };
+        append_visible_frame(&mut capture, frame, Duration::from_millis(20));
+        assert!(matches!(capture.frames[0].0.frame, KeptFrame::Raw(_)));
+        assert_eq!(
+            capture
+                .decorator
+                .take()
+                .unwrap()
+                .finish()
+                .unwrap_err()
+                .to_string(),
+            "decoration failed"
+        );
     }
 }
