@@ -485,6 +485,67 @@ jobs:
           - macos-15
     steps: *package-steps
 
+  # Builds the macOS binaries the way `release-plz.yml` does, so a change that breaks them shows up
+  # before a release.
+  cross-macos:
+    name: Cross-build ${{ matrix.target }}
+    if: *check-source
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - aarch64-apple-darwin
+          - x86_64-apple-darwin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      - name: Install mise tools
+        uses: jdx/mise-action@v5.6.2
+        with:
+          install: true
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          prefix-key: v2-rust-baseline
+          key: cross-${{ matrix.target }}-${{ hashFiles('.mise.toml') }}
+          env-vars: CARGO CC CFLAGS CXX CMAKE RUST
+          cache-targets: true
+
+      - name: Install cargo-zigbuild
+        uses: taiki-e/install-action@v2.91.5
+        with:
+          tool: cargo-zigbuild@0.25.0
+          fallback: none
+
+      - name: Build CLI
+        env:
+          TARGET: ${{ matrix.target }}
+          MACOSX_DEPLOYMENT_TARGET: "14.0"
+          SDKROOT: ${{ github.workspace }}/scripts/macos-link-stubs
+        run: mise exec zig@0.15.2 -- cargo zigbuild --locked --release -p betamax --target "$TARGET"
+
+      - name: Upload CLI
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: betamax-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/betamax
+          if-no-files-found: error
+          retention-days: 7
+
   dependencies:
     name: Dependency check (${{ matrix.name }})
     if: *check-source

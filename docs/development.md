@@ -156,6 +156,11 @@ against glibc 2.34 stubs, so the floor does not follow the runner image. cargo-z
 [`scripts/check-glibc-floor.sh`](../scripts/check-glibc-floor.sh) fails the release job if the
 binary references a newer glibc symbol version.
 
+macOS archives need macOS 14 or newer. They also build on Linux with cargo-zigbuild, because GitHub
+is short of macOS runners. [`scripts/macos-link-stubs`](../scripts/macos-link-stubs/README.md) stands in
+for the parts of Apple's SDK the linker needs. CI's `cross-macos` job runs the same build on pull
+requests and uploads the binaries, which can't run on Linux, so you can try them on a Mac.
+
 ## Scripts and tasks
 
 Use mise tasks as the primary developer entrypoints. They load the repository toolchain before
@@ -267,12 +272,10 @@ installation smoke test still installs into an empty prefix, but reuses Cargo's 
 and target directory instead of downloading and rebuilding every dependency from scratch.
 The first run populates these caches; later compatible runs can restore them.
 
-Binary release assets are built by the `prepare-release-assets`, `release-assets-linux`, and
-`release-assets-macos` jobs in [`release-plz.yml`](../.github/workflows/release-plz.yml) after
-release-plz reports that the `betamax` package was released. Both macOS archives come from one job,
-so a release needs only one macOS runner. Release-plz remains the owner of crates.io publishing, tags,
-changelog content, and GitHub Release creation; the asset jobs upload cargo-binstall archives for
-supported native targets.
+Binary release assets are built by the `prepare-release-assets` and `release-assets` jobs in
+[`release-plz.yml`](../.github/workflows/release-plz.yml) after release-plz reports that the `betamax`
+package was released. Release-plz remains the owner of crates.io publishing, tags, changelog content,
+and GitHub Release creation; the asset jobs upload cargo-binstall archives for supported targets.
 
 The `bump-homebrew-tap` job then updates the formula in [joshka/homebrew-tap][homebrew-tap]. The
 formula runs `betamax completion` and `betamax man` during installation, so changing those commands'
