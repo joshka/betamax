@@ -132,7 +132,7 @@ jobs:
             echo "tag=$tag"
           } >> "$GITHUB_OUTPUT"
 
-  release-assets:
+  release-assets-linux:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     needs: prepare-release-assets
@@ -147,12 +147,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Both macOS targets build on arm64; x86_64 is cross-compiled because Intel runners are
-          # being retired and Intel Macs are not a priority for this tool.
-          - runner: macos-15
-            target: x86_64-apple-darwin
-          - runner: macos-15
-            target: aarch64-apple-darwin
           # Linux archives link against an explicit glibc so they run on older distributions than
           # the runner. 2.34 covers Ubuntu 22.04+, Debian 12+, RHEL 9+ and Amazon Linux 2023.
           - runner: ubuntu-26.04
@@ -185,27 +179,19 @@ jobs:
           env-vars: CARGO CC CFLAGS CXX CMAKE RUST
           cache-targets: true
       - name: Install cargo-zigbuild
-        if: ${{ matrix.glibc }}
         uses: taiki-e/install-action@v2.91.5
         with:
           # The pinned install-action must list this version. Its v2.91.4 stops at 0.25.0.
           tool: cargo-zigbuild@0.25.0
           fallback: none
-      - name: Build CLI
-        if: ${{ !matrix.glibc }}
-        env:
-          TARGET: ${{ matrix.target }}
-        run: mise run build-release -- "$TARGET"
       # cargo-zigbuild links with Zig against glibc stubs for the `.<version>` suffix
       # and writes the binary to the usual target/<triple> directory.
       - name: Build CLI for glibc ${{ matrix.glibc }}
-        if: ${{ matrix.glibc }}
         env:
           TARGET: ${{ matrix.target }}
           GLIBC: ${{ matrix.glibc }}
         run: mise exec zig@0.15.2 -- cargo zigbuild --locked --release -p betamax --target "$TARGET.$GLIBC"
       - name: Check glibc floor
-        if: ${{ matrix.glibc }}
         env:
           TARGET: ${{ matrix.target }}
           GLIBC: ${{ matrix.glibc }}
@@ -235,12 +221,107 @@ jobs:
           ARCHIVE: ${{ steps.package.outputs.archive }}
         run: gh release upload "$RELEASE_TAG" "$ARCHIVE" --clobber
 
+  # Both macOS targets build in one job, so a release needs only one macOS runner: GitHub is short of
+  # them and drops jobs that wait too long. x86_64 is cross-compiled because Intel runners are being
+  # retired. Each archive uploads as soon as it is built, and a failed target does not stop the next.
+  release-assets-macos:
+    name: Build macOS archives
+    runs-on: macos-15
+    needs: prepare-release-assets
+    if: ${{ needs.prepare-release-assets.outputs.betamax_released == 'true' }}
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          # Build from the tag cargo-binstall downloads from, not from the workflow SHA.
+          ref: ${{ needs.prepare-release-assets.outputs.tag }}
+          persist-credentials: false
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Install mise tools
+        id: mise
+        uses: jdx/mise-action@v5.6.2
+        with:
+          install: true
+      - name: Cache release dependencies
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          prefix-key: v2-rust-baseline
+          key: release-macos-${{ hashFiles('.mise.toml') }}
+          env-vars: CARGO CC CFLAGS CXX CMAKE RUST
+          cache-targets: true
+      - name: Build aarch64-apple-darwin
+        id: build-arm64
+        env:
+          TARGET: aarch64-apple-darwin
+        run: mise run build-release -- "$TARGET"
+      - name: Package aarch64-apple-darwin
+        id: package-arm64
+        shell: bash
+        env:
+          TARGET: aarch64-apple-darwin
+          VERSION: ${{ needs.prepare-release-assets.outputs.version }}
+        run: |
+          set -euo pipefail
+          archive="$(scripts/package-binstall-archive.sh "$TARGET" "$VERSION" target/dist)"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - name: Attest aarch64-apple-darwin
+        uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-path: ${{ steps.package-arm64.outputs.archive }}
+      - name: Upload aarch64-apple-darwin
+        env:
+          # This token only mutates the release created earlier in the same workflow run.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare-release-assets.outputs.tag }}
+          ARCHIVE: ${{ steps.package-arm64.outputs.archive }}
+        run: gh release upload "$RELEASE_TAG" "$ARCHIVE" --clobber
+      - name: Build x86_64-apple-darwin
+        id: build-x86_64
+        if: ${{ !cancelled() && steps.mise.outcome == 'success' }}
+        env:
+          TARGET: x86_64-apple-darwin
+        run: mise run build-release -- "$TARGET"
+      - name: Package x86_64-apple-darwin
+        if: ${{ !cancelled() && steps.build-x86_64.outcome == 'success' }}
+        id: package-x86_64
+        shell: bash
+        env:
+          TARGET: x86_64-apple-darwin
+          VERSION: ${{ needs.prepare-release-assets.outputs.version }}
+        run: |
+          set -euo pipefail
+          archive="$(scripts/package-binstall-archive.sh "$TARGET" "$VERSION" target/dist)"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - name: Attest x86_64-apple-darwin
+        id: attest-x86_64
+        if: ${{ !cancelled() && steps.package-x86_64.outcome == 'success' }}
+        uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-path: ${{ steps.package-x86_64.outputs.archive }}
+      - name: Upload x86_64-apple-darwin
+        if: ${{ !cancelled() && steps.attest-x86_64.outcome == 'success' }}
+        env:
+          # This token only mutates the release created earlier in the same workflow run.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare-release-assets.outputs.tag }}
+          ARCHIVE: ${{ steps.package-x86_64.outputs.archive }}
+        run: gh release upload "$RELEASE_TAG" "$ARCHIVE" --clobber
+
   sign-release-manifest:
     name: Sign packslip manifest
     runs-on: ubuntu-26.04
     needs:
       - prepare-release-assets
-      - release-assets
+      - release-assets-linux
+      - release-assets-macos
     if: ${{ needs.prepare-release-assets.outputs.betamax_released == 'true' }}
     # packslip signs a manifest of the uploaded archives with this workflow's OIDC identity, so
     # `mise use packslip:joshka/betamax` can verify the signer and each archive's digest. The project
@@ -328,7 +409,8 @@ jobs:
     runs-on: ubuntu-26.04
     needs:
       - prepare-release-assets
-      - release-assets
+      - release-assets-linux
+      - release-assets-macos
     if: ${{ needs.prepare-release-assets.outputs.betamax_released == 'true' }}
     permissions: {}
     steps:
