@@ -17,7 +17,11 @@ target="${1:?target triple is required}"
 version="${2:?version is required}"
 dist_dir="${3:-target/dist}"
 
-binary="target/${target}/release/betamax"
+files=(betamax THIRD_PARTY.md)
+if [[ "$target" == *-windows-* ]]; then
+  files=(betamax.exe conpty.dll OpenConsole.exe conpty-license.txt THIRD_PARTY.md)
+fi
+binary="target/${target}/release/${files[0]}"
 if [[ ! -x "$binary" ]]; then
   echo "missing release binary: $binary" >&2
   exit 1
@@ -29,7 +33,17 @@ archive="${dist_dir}/betamax-${version}-${target}.tgz"
 rm -rf "$work_dir" "$archive"
 mkdir -p "$work_dir" "$dist_dir"
 
-cp "$binary" "$work_dir/betamax"
+cp "$binary" "$work_dir/"
+if [[ "$target" == *-windows-* ]]; then
+  # betamax.exe uses this console host when it is in the same directory.
+  case "$target" in
+    x86_64-*) arch=x64 ;;
+    aarch64-*) arch=arm64 ;;
+    *) echo "no console host for $target" >&2 && exit 1 ;;
+  esac
+  scripts/fetch-conpty.sh "$arch" "$work_dir"
+  cp scripts/conpty-license.txt "$work_dir/"
+fi
 cp crates/betamax-core/THIRD_PARTY.md "$work_dir/THIRD_PARTY.md"
-tar -C "$work_dir" -czf "$archive" betamax THIRD_PARTY.md
+tar -C "$work_dir" -czf "$archive" "${files[@]}"
 echo "$archive"

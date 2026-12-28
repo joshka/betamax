@@ -149,6 +149,10 @@ model. Those archive names must stay aligned with
 The terminal engine is compiled into the binary. The cargo-binstall archive therefore only needs
 the `betamax` executable and does not need a companion shared library payload.
 
+The Windows archive also holds Microsoft's console host, `conpty.dll` and `OpenConsole.exe`, which
+Betamax loads from its own directory. cargo-binstall installs only `betamax.exe`, so those installs
+use the host built into Windows.
+
 Linux archives need glibc 2.34 or newer: Ubuntu 22.04+, Debian 12+, RHEL 9+ and Amazon Linux 2023.
 The release jobs run on current Ubuntu runners but link with [cargo-zigbuild][cargo-zigbuild]
 against glibc 2.34 stubs, so the floor does not follow the runner image. cargo-zigbuild uses
@@ -272,10 +276,11 @@ installation smoke test still installs into an empty prefix, but reuses Cargo's 
 and target directory instead of downloading and rebuilding every dependency from scratch.
 The first run populates these caches; later compatible runs can restore them.
 
-Binary release assets are built by the `prepare-release-assets` and `release-assets` jobs in
-[`release-plz.yml`](../.github/workflows/release-plz.yml) after release-plz reports that the `betamax`
-package was released. Release-plz remains the owner of crates.io publishing, tags, changelog content,
-and GitHub Release creation; the asset jobs upload cargo-binstall archives for supported targets.
+Binary release assets are built by the `prepare-release-assets`, `release-assets`, and
+`release-assets-windows` jobs in [`release-plz.yml`](../.github/workflows/release-plz.yml) after
+release-plz reports that the `betamax` package was released. Release-plz remains the owner of
+crates.io publishing, tags, changelog content, and GitHub Release creation; the asset jobs upload
+cargo-binstall archives for supported targets.
 
 The `bump-homebrew-tap` job then updates the formula in [joshka/homebrew-tap][homebrew-tap]. The
 formula runs `betamax completion` and `betamax man` during installation, so changing those commands'

@@ -510,6 +510,62 @@ jobs:
           fi
 
 
+  # Builds the archive as a release does, then runs a tape from the unpacked copy.
+  package-windows:
+    name: Package and smoke (windows-latest)
+    if: *check-source
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: x86_64-pc-windows-msvc
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          shared-key: package-windows
+
+      - name: Build CLI
+        run: .mise/tasks/build-release "$TARGET"
+
+      - name: Package archive
+        run: |
+          archive="$(scripts/package-binstall-archive.sh "$TARGET" 0.0.0 target/dist)"
+          mkdir -p target/unpacked
+          tar -C target/unpacked -xzf "$archive"
+          ls -l target/unpacked
+
+      - name: Render tapes with the unpacked CLI
+        run: |
+          for tape in examples/windows*.tape; do
+            target/unpacked/betamax.exe run "$tape"
+          done
+
+      - name: Upload the archive and rendered tapes
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-package
+          path: |
+            target/dist/*.tgz
+            examples/output/windows*
+          retention-days: 14
+
   # Not required for now; see `test-macos`.
   package-macos:
     name: Package and smoke (${{ matrix.os }})

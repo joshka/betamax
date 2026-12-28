@@ -58,6 +58,11 @@ manifest; for 0.3.0, use Homebrew or cargo-binstall. The release signer's finger
 `ps1_bhdbr6k4ktbuamxnsuhnrmnl6q`; pass it to `packslip install --pin` to check the signer on first
 install.
 
+On Windows, download `betamax-<version>-x86_64-pc-windows-msvc.tgz` from the
+[latest release][releases], unpack it, and keep its files together. `cargo binstall betamax` also
+works, but installs only `betamax.exe`, without the [newer console
+host](../reference/tape-reference/#shells-on-windows).
+
 `cargo install betamax` also works, and builds everything from source. See
 [Build from source](../reference/development/#build-from-source).
 
@@ -228,3 +233,4 @@ betamax themes --markdown
 [cargo-binstall]: https://github.com/cargo-bins/cargo-binstall
 [homebrew-tap]: https://github.com/joshka/homebrew-tap
 [mise]: https://mise.jdx.dev/
+[releases]: https://github.com/joshka/betamax/releases/latest
