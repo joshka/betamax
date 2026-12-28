@@ -1221,24 +1221,24 @@ dependencies = [
 
 [[package]]
 name = "qwertty-term-input"
-version = "0.5.0"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b201e1c402be0ea0d27655234d353846527bae8d9cf742c917147faa32e4943"
+checksum = "5372b19b1b8e9adba5c375e94e74aaa355055e65a017f2217b0b9868823c108e"
 
 [[package]]
 name = "qwertty-term-sprite"
-version = "0.5.0"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56c820a9a6c04293c16f6825018e875293c9faff9c61e37c1c4113132df232fa"
+checksum = "15af964d7993c1c4519adc31eef1058fe12ab0c61ec3d12233868997bc76ad47"
 dependencies = [
  "tiny-skia",
 ]
 
 [[package]]
 name = "qwertty-term-vt"
-version = "0.5.0"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a8b11bd6b2fc9af5f67c769a8a1e43ca64f68d6839145476e9a7802ff607eed"
+checksum = "ef47d5ad281fbb0d776f14103283affbbbaaa40cb673628b731aaf3d4f1a14d0"
 dependencies = [
  "base64",
  "flate2",
@@ -1250,9 +1250,9 @@ dependencies = [
 
 [[package]]
 name = "qwertty-term-vt-compat"
-version = "0.5.0-alpha.1"
+version = "0.5.0-alpha.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d5a3e359e569a54a82487178c49074ada23fe31dc5544394346e6d17c04386f"
+checksum = "8c549429225fded38caafb7b0eb35c56942322dbc782f6060d61c7bd4b5e7674"
 dependencies = [
  "bitflags 2.11.1",
  "int-enum",

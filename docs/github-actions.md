@@ -34,6 +34,8 @@ For now, the macOS jobs run on every PR but aren't in `needs:`, because GitHub i
 runners. A PR, including a release PR, can merge while they are waiting or failing, so check their
 results when a change could behave differently on macOS.
 
+The Windows job is also left out of `needs:`, because Windows isn't supported.
+
 The `lockfile` job runs `gh actions-lock --verify`. It fails when the lockfile doesn't match the
 workflows, or when a locked commit no longer checks out upstream.
 

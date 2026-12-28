@@ -43,7 +43,6 @@ image-webp.workspace = true
 libghostty-vt.workspace = true
 lz4_flex.workspace = true
 miette.workspace = true
-nix.workspace = true
 png.workspace = true
 portable-pty.workspace = true
 qwertty-term-sprite.workspace = true
@@ -55,6 +54,9 @@ tiny-skia.workspace = true
 tracing.workspace = true
 webp-animation = { version = "0.10", default-features = false, features = ["static"] }
 zeno.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true

@@ -1,7 +1,7 @@
 #![warn(missing_docs)]
 #![cfg_attr(
     windows,
-    doc = "This crate is not supported on Windows because it uses Unix terminal and file APIs."
+    doc = "This crate is not supported on Windows. It compiles there, but running a tape returns an error."
 )]
 
 //! Core library for Betamax terminal capture.
@@ -56,11 +56,6 @@
 //! primary stable API. Lower-level rendering and media modules are public because
 //! they are useful for tests and tools, but their exact shape may still change as
 //! the terminal engine exposes more rendering functionality.
-
-#[cfg(windows)]
-compile_error!(
-    "betamax-core is not supported on Windows because it uses Unix terminal and file APIs."
-);
 
 mod assertion;
 mod code;
