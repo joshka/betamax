@@ -188,19 +188,27 @@ fn title_transitions_survive_video_quantization() {
 
 #[test]
 fn without_animated_output_only_the_last_frame_is_kept_but_all_are_counted() {
+    use crate::media::{FrameLimits, FrameMemory};
+
     let mut keeping = CaptureState::default();
+    // A still-only run never needs storage for compressed strips.
+    let memory = FrameMemory::new(FrameLimits { memory: 0, disk: 0 });
     let mut dropping = CaptureState {
         keep_frames: false,
+        packer: FramePacker::new(memory.clone()),
         ..Default::default()
     };
     for capture in [&mut keeping, &mut dropping] {
-        for caption in ["one", "two", "two", "three"] {
+        for (caption, red) in [("one", 1), ("two", 1), ("two", 1), ("two", 2), ("three", 2)] {
             capture.caption = Some(caption.to_string());
-            append_visible_frame(capture, test_frame(), Duration::from_millis(20));
+            let mut frame = test_frame();
+            frame.pixels[0] = red;
+            append_visible_frame(capture, frame, Duration::from_millis(20));
         }
     }
 
-    assert_eq!(keeping.frames.len(), 3);
+    memory.check().unwrap();
+    assert_eq!(keeping.frames.len(), 4);
     assert_eq!(dropping.frames.len(), 1);
     assert_eq!(dropping.frame_count(), keeping.frame_count());
     assert_eq!(dropping.frames[0].0.caption.as_deref(), Some("three"));
