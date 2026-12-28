@@ -232,9 +232,10 @@ installation smoke test still installs into an empty prefix, but reuses Cargo's 
 and target directory instead of downloading and rebuilding every dependency from scratch.
 The first run populates these caches; later compatible runs can restore them.
 
-Binary release assets are built by the `prepare-release-assets` and `release-assets` jobs in
-[`release-plz.yml`](../.github/workflows/release-plz.yml) after release-plz reports that the
-`betamax` package was released. Release-plz remains the owner of crates.io publishing, tags,
+Binary release assets are built by the `prepare-release-assets`, `release-assets-linux`, and
+`release-assets-macos` jobs in [`release-plz.yml`](../.github/workflows/release-plz.yml) after
+release-plz reports that the `betamax` package was released. Both macOS archives come from one job,
+so a release needs only one macOS runner. Release-plz remains the owner of crates.io publishing, tags,
 changelog content, and GitHub Release creation; the asset jobs upload cargo-binstall archives for
 supported native targets.
 
