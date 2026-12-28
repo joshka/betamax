@@ -5,6 +5,18 @@ versions and identify the core version shipped in the release lockfile.
 
 ## [Unreleased]
 
+## [0.6.1](https://github.com/joshka/betamax/compare/betamax-v0.6.0...betamax-v0.6.1) - 2026-12-28
+
+### Fixed
+
+- make room for the border and corners when a tape sets `Margin 0` ([#437](https://github.com/joshka/betamax/pull/437))
+
+### Other
+
+- update Cargo.toml dependencies
+- compile on Windows and check it in CI ([#426](https://github.com/joshka/betamax/pull/426))
+- time the synchronized update hold directly ([#431](https://github.com/joshka/betamax/pull/431))
+
 ## [0.6.0](https://github.com/joshka/betamax/compare/betamax-v0.5.0...betamax-v0.6.0) - 2026-12-26
 
 ### Added
