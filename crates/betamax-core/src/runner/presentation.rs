@@ -144,6 +144,11 @@ impl Presentation {
         Ok(())
     }
 
+    /// Fail when the border and rounded corners would cover terminal cells.
+    pub(super) fn check_decoration_room(&self) -> Result<()> {
+        WindowLayer::outline_for(&self.style, &self.text, self.terminal_size()).map(|_| ())
+    }
+
     /// Prepare the backdrop once after all startup settings have been applied.
     ///
     /// `tape_dir` is a fallback base for relative `MarginFill` image paths.

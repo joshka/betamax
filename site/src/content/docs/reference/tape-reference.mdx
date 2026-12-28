@@ -324,10 +324,15 @@ background, using linear-sRGB relative luminance with a 0.179 threshold. Explici
 survive subsequent theme changes. Invalid color strings are errors; `auto` resets an override.
 
 The shell expands outward into the margin until its border and rounded corners surround the complete
-terminal cell rectangle. They never paint over or clip cells, including with `Padding 0`. If the
-margin cannot hold the shell, startup reports an error: increase `Margin` or reduce `BorderRadius`
-or `WindowBorder`. Output dimensions, cell placement, PTY rows/columns, raw frames, and state JSON
-do not change when border width or radius changes. Captions and keyboard overlays draw afterward.
+terminal cell rectangle. They never paint over or clip cells, including with `Padding 0`.
+
+If the margin is too narrow for them, as with `Margin 0`, Betamax raises `Padding` by the few pixels
+they need. `Width` and `Height` stay as set, so the terminal can lose a row or column; `Columns` and
+`Rows` grow the output instead. For cells that reach the edge of the image, turn both off with
+`Set BorderRadius 0` and `Set WindowBorder 0`. Otherwise, output dimensions, cell placement, PTY
+rows/columns, raw frames, and state JSON do not change with border width or radius.
+
+Captions and keyboard overlays draw afterward.
 Rounded edges blend against the backdrop at the same coordinates, including a shadow when available.
 Output remains opaque.
 

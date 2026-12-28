@@ -47,31 +47,7 @@ impl WindowLayer {
     ) -> Result<Self> {
         let margin = style.effective_margin();
         let bar_height = style.window_bar_height();
-        let bounds = PixelRect {
-            x: margin.left,
-            y: margin.top,
-            width: terminal.width,
-            height: terminal.height.saturating_add(bar_height),
-        };
-        let padding = text.padding;
-        let content = PixelRect {
-            x: bounds.x.saturating_add(padding),
-            y: bounds.y.saturating_add(bar_height).saturating_add(padding),
-            width: terminal.width.saturating_sub(padding.saturating_mul(2)),
-            height: terminal.height.saturating_sub(padding.saturating_mul(2)),
-        };
-        let border_width = if style.border.visible() {
-            style.border.width
-        } else {
-            0
-        };
-        let outline = WindowOutline::containing(
-            bounds,
-            content,
-            style.border_radius,
-            border_width,
-            margin.min_side(),
-        )?;
+        let outline = Self::outline_for(style, text, terminal)?;
         let shell = outline.rect;
         let mut backdrop = margin_fill.clone();
         style.prepare_backdrop(&mut backdrop, shell);
@@ -84,7 +60,7 @@ impl WindowLayer {
             theme.background,
         );
         let body_y = if bar_height > 0 {
-            bounds.y + bar_height
+            margin.top + bar_height
         } else {
             shell.y
         };
@@ -114,6 +90,45 @@ impl WindowLayer {
             bar_overlay,
             outline,
         })
+    }
+
+    /// Fit the window outline around a terminal of this size without drawing anything.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the corners or border would cover terminal cells.
+    pub(super) fn outline_for(
+        style: &WindowStyle,
+        text: &TextSettings,
+        terminal: PixelSize,
+    ) -> Result<WindowOutline> {
+        let margin = style.effective_margin();
+        let bar_height = style.window_bar_height();
+        let bounds = PixelRect {
+            x: margin.left,
+            y: margin.top,
+            width: terminal.width,
+            height: terminal.height.saturating_add(bar_height),
+        };
+        let padding = text.padding;
+        let content = PixelRect {
+            x: bounds.x.saturating_add(padding),
+            y: bounds.y.saturating_add(bar_height).saturating_add(padding),
+            width: terminal.width.saturating_sub(padding.saturating_mul(2)),
+            height: terminal.height.saturating_sub(padding.saturating_mul(2)),
+        };
+        let border_width = if style.border.visible() {
+            style.border.width
+        } else {
+            0
+        };
+        WindowOutline::containing(
+            bounds,
+            content,
+            style.border_radius,
+            border_width,
+            margin.min_side(),
+        )
     }
 
     /// Fill the window below the bar with a background the program set, before drawing the frame.

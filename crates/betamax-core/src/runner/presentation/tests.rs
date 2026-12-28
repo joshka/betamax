@@ -445,12 +445,13 @@ fn decoration_preserves_every_terminal_pixel_and_grid_with_zero_padding() {
 }
 
 #[test]
-fn decoration_rejects_insufficient_margin_instead_of_cropping_cells() {
+fn decoration_pads_cells_instead_of_cropping_them_without_a_margin() {
     let tape =
         Tape::parse("Set Preset Default-0.1\nSet Padding 0\nSet Margin 0\nSet BorderRadius 11")
             .unwrap();
-    let error = Settings::from_tape(&tape).unwrap_err().to_string();
-    assert!(error.contains("increase Margin"), "{error}");
+    let settings = Settings::from_tape(&tape).unwrap();
+    assert!(settings.presentation.text.padding > 0);
+    settings.presentation.check_decoration_room().unwrap();
 }
 
 #[test]
