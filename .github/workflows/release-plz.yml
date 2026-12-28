@@ -473,11 +473,29 @@ jobs:
           persist-credentials: false
       - *install-rust
       - *install-mise
+      # release-plz.toml puts this text at the top of the changelog entry when its first line names
+      # the version being released.
+      - name: Read release introduction
+        id: intro
+        run: |
+          set -euo pipefail
+          file=.github/release-intro.md
+          if [[ ! -f "$file" ]]; then
+            exit 0
+          fi
+          delimiter="intro-$(openssl rand -hex 16)"
+          {
+            echo "text<<$delimiter"
+            cat "$file"
+            echo
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
       - name: Run release-plz
         uses: release-plz/action@v0.5.149
         with:
           command: release-pr
         env:
+          RELEASE_INTRO: ${{ steps.intro.outputs.text }}
           # A PAT makes each PR update trigger CI and CodeQL without close/reopen.
           # Keep publishing and asset upload on their job-scoped GITHUB_TOKEN.
           GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
