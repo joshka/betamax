@@ -42,7 +42,7 @@ When a change is visible on screen, give the user pictures of it during the work
 
 If `betamax` is missing or too old, say so once and offer whichever of these fits the user's setup:
 `brew install joshka/tap/betamax`, `mise use -g packslip:joshka/betamax`, or
-`cargo binstall betamax`. It is too old for this skill if `betamax run` doesn't start by printing
+`cargo install betamax`. It is too old for this skill if `betamax run` doesn't start by printing
 its version, as in `betamax 0.5.0: running x.tape`.
 
 An update is a message with the picture embedded in it, sent between tool calls. "I'll capture the
