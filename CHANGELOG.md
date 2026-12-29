@@ -7,6 +7,14 @@ versions and identify the core version shipped in the release lockfile.
 
 ## [0.7.0](https://github.com/joshka/betamax/compare/betamax-v0.6.1...betamax-v0.7.0) - 2026-12-29
 
+Betamax now runs on Windows. Tapes start in `cmd` unless they set another shell, and PowerShell and Git for Windows' bash work too.
+
+- **Install on Windows:** download the Windows x64 archive below, unpack it, and keep its files together. `cargo binstall betamax` also works, but it uses the console host built into Windows, which [has a few limits](https://www.joshka.net/betamax/reference/tape-reference/#shells-on-windows).
+- **`Wait+Prompt` in more shells:** it now works in `cmd`, `powershell` and `pwsh`.
+- **Less CPU work:** scrolling PNG recordings and short GIFs take less processor time to make.
+
+Tapes that use `Set Shell "pwsh"` on macOS or Linux can look different after upgrading; see the [upgrade notes](https://www.joshka.net/betamax/reference/upgrade-notes/).
+
 ### Breaking changes
 
 - run tapes on Windows ([#438](https://github.com/joshka/betamax/pull/438))
