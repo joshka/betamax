@@ -71,14 +71,14 @@ State ready.json
 ## Install
 
 ```sh
-cargo binstall betamax
+cargo binstall betamax    # requires the separate cargo-binstall tool
 # or
 brew install joshka/tap/betamax
 ```
 
-`cargo install betamax` also works, and builds everything from source. Betamax
-runs on macOS, Linux, and Windows. See [Install][install] for details, including `ffmpeg` for
-video output.
+`cargo binstall` downloads a prebuilt Betamax release. `cargo install betamax --locked` builds
+it from source. Betamax runs on macOS, Linux, and Windows. See [Install][install] for installer
+setup, other prebuilt options, and `ffmpeg` for video output.
 
 Homebrew also installs shell completions and man pages. Otherwise, generate them with
 `betamax completion <shell>` and `betamax man`; see [CLI commands][cli-commands].

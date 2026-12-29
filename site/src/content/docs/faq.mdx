@@ -1,0 +1,81 @@
+---
+title: FAQ
+description: Choose a recording tool, troubleshoot installation, and use the Betamax skill in Codex.
+---
+
+## When should I use Betamax?
+
+Use asciinema to record a terminal session as it happens, or `agg` to turn an existing
+asciinema `.cast` into a GIF. Use Betamax when you want to replay the same demo or test.
+Its tape can wait for the app to be ready before sending input, then save GIFs, screenshots,
+and terminal state that you can check in CI. See [Compare recording tools](../recording-tools/).
+
+## Why did cargo install cargo-binstall fail?
+
+There are two separate packages. `cargo install cargo-binstall` compiles the installer, and
+its Rust requirement can be higher than Betamax's. If the installer fails to build, Cargo
+may then report `no such command: binstall` because that subcommand was never installed.
+
+- To keep your current Rust toolchain, use a prebuilt installer from the
+  [cargo-binstall installation guide][binstall]. You can also skip Cargo entirely and use
+  another [prebuilt Betamax install](../quick-start/#install).
+- If you use rustup and can update your toolchain, run `rustup update stable` and try
+  `cargo +stable install cargo-binstall --locked` before running `cargo binstall betamax`.
+- If Cargo reports an older compatible installer version, you can pin that version. For
+  example, if it recommends 1.27.0, run `cargo install cargo-binstall --version '=1.27.0' --locked`.
+  Use the version Cargo reports for your toolchain.
+- To compile Betamax directly, use `cargo install betamax --locked`.
+  Its compiler requirements depend on the Betamax release and its dependencies.
+
+## Why does Betamax still report an older version?
+
+If you install through more than one tool, your shell runs the first `betamax` it finds on
+`PATH`. Run `betamax --version` in the same shell where you run tapes. To see which binary it
+selected, run `command -v betamax` in a POSIX shell or `Get-Command betamax` in PowerShell.
+Update that installation or put the directory for the desired binary earlier on `PATH`.
+
+## What does a prebuilt install verify?
+
+`cargo binstall betamax` uses the download URL declared by the Betamax crate. It fetches the
+archive for your platform from [GitHub Releases][releases]. To verify a downloaded archive's
+GitHub build provenance separately, run:
+
+```sh
+gh attestation verify "$archive" --repo joshka/betamax
+```
+
+Set `archive` to the path of the downloaded `.tgz` file. This checks the archive against a
+build attestation from the Betamax repository. If you use mise's `packslip` backend, it checks
+the archive against the signed release manifest. With the standalone Packslip CLI, you can also
+pin the release signer when installing:
+
+```sh
+packslip install github.com/joshka/betamax --pin ps1_bhdbr6k4ktbuamxnsuhnrmnl6q
+```
+
+## Why didn't Codex use the Betamax skill?
+
+Starting in [Codex CLI 0.176.0][codex-release], the default model-facing catalog includes skill
+names and locations but omits their descriptions. A request like “make the selected row easier
+to see” may skip Betamax even when the skill is installed. See the
+[Codex change that set this default][codex-change] and the
+[report on missed activations][codex-issue].
+
+For one task, invoke `$betamax` explicitly. For a project where you want visual checks on every
+terminal change, copy the [project instructions][project-rule] into the root `AGENTS.md` and
+install the skill for the agent running the task.
+
+To restore descriptions in the Codex CLI catalog, set this under the existing `[features]`
+table in `~/.codex/config.toml` and start a fresh session. Codex still decides which skill to use.
+
+```toml
+[features]
+omit_skill_descriptions = false
+```
+
+[binstall]: https://github.com/cargo-bins/cargo-binstall#installation
+[codex-change]: https://github.com/openai/codex/pull/65812
+[codex-issue]: https://github.com/openai/codex/issues/67374
+[codex-release]: https://github.com/openai/codex/releases/tag/rust-v0.176.0
+[project-rule]: ../testing/visual-development/#use-the-skill-for-every-visible-terminal-change
+[releases]: https://github.com/joshka/betamax/releases

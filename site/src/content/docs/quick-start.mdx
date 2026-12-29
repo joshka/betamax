@@ -44,68 +44,64 @@ Betamax runs on macOS, Linux, and Windows.
 
 ## Install
 
-Install the CLI with Homebrew from [joshka/homebrew-tap][homebrew-tap]. If Homebrew requires trusted
-taps, trust the formula first. Homebrew also installs [shell
-completions](../reference/tape-reference/#shell-completions) and [man
-pages](../reference/tape-reference/#man-pages); with other install methods, `betamax completion` and
-`betamax man` generate them.
+Choose an install method for your machine.
 
-Rust users can install from crates.io with [cargo-binstall][cargo-binstall].
+| If you use…                                 | Install with…                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------- |
+| Homebrew                                    | `brew install joshka/tap/betamax`                                   |
+| Cargo with [cargo-binstall][cargo-binstall] | `cargo binstall betamax`                                            |
+| mise                                        | `mise use -g packslip:joshka/betamax`                               |
+| Windows or no package manager               | Unpack the archive for your system from [GitHub Releases][releases] |
+| Cargo and want to build locally             | `cargo install betamax --locked`                                    |
 
-[mise][mise] users can install the same release archives with its `packslip` backend, which checks
-each archive against a manifest signed by the release workflow. Releases after 0.3.0 carry that
-manifest; for 0.3.0, use Homebrew or cargo-binstall. The release signer's fingerprint is
-`ps1_bhdbr6k4ktbuamxnsuhnrmnl6q`; pass it to `packslip install --pin` to check the signer on first
-install.
+`cargo binstall` is a Cargo subcommand provided by the separate `cargo-binstall` tool. It looks
+up Betamax on crates.io and downloads the prebuilt binary for your platform from GitHub Releases.
+If Cargo says `no such command: binstall`, install the tool first using its [installation guide][cargo-binstall].
+That guide includes prebuilt options if your Rust compiler is too old to build the installer.
+See [installation troubleshooting](../faq/#why-did-cargo-install-cargo-binstall-fail).
 
-On Windows, download `betamax-<version>-x86_64-pc-windows-msvc.tgz` from the
-[latest release][releases], unpack it, and keep its files together. `cargo binstall betamax` also
-works, but installs only `betamax.exe`, without the [newer console
-host](../reference/tape-reference/#shells-on-windows).
+On Windows, choose the `x86_64-pc-windows-msvc` archive and keep its files together. A
+`cargo binstall` install copies only `betamax.exe`. The archive also includes the
+[newer console host](../reference/tape-reference/#shells-on-windows).
 
-`cargo install betamax` also works, and builds everything from source. See
-[Build from source](../reference/development/#build-from-source).
+`cargo install betamax --locked` compiles Betamax and its dependencies from source using the
+release's lockfile. It takes longer and needs a Rust toolchain that can build that release.
+See [Build from source](../reference/development/#build-from-source).
 
-GIF, PNG, screenshot, and state JSON outputs are written in process. MP4 and WebM output require
-[ffmpeg](../authoring/outputs/#video-encoding) on `PATH`.
+Homebrew installs shell completions and man pages. With other methods, generate them using
+[`betamax completion`](../reference/tape-reference/#shell-completions) and
+[`betamax man`](../reference/tape-reference/#man-pages).
 
 </div>
 <div class="bm-step-action">
 
-```sh
-brew install joshka/tap/betamax
-brew trust --formula joshka/tap/betamax
-```
+For Homebrew, trust the formula first if your configuration requires it.
 
 ```sh
-cargo install cargo-binstall
+brew trust --formula joshka/tap/betamax
+brew install joshka/tap/betamax
+```
+
+If you already have `cargo-binstall`, run:
+
+```sh
 cargo binstall betamax
 ```
 
-```sh
-mise use -g packslip:joshka/betamax
-```
+Verify that your shell can find the installed CLI:
 
 ```sh
-packslip install github.com/joshka/betamax --pin ps1_bhdbr6k4ktbuamxnsuhnrmnl6q
+betamax --version
 ```
 
-```sh
-# macOS
-brew install ffmpeg
-
-# Debian/Ubuntu
-sudo apt-get update
-sudo apt-get install ffmpeg
-```
-
-<aside class="bm-step-note" aria-label="Install notes">
-  <p class="bm-note-label">Notes</p>
+<aside class="bm-step-note" aria-label="Video dependencies">
+  <p class="bm-note-label">Video output</p>
   <p>
-    Homebrew is the shortest path. Cargo works well when Rust is already part of the
-    machine.
+    GIF, PNG, and state JSON work out of the box. MP4 and WebM need
+    <a href="../authoring/outputs/#video-encoding">ffmpeg</a> on your PATH.
   </p>
 </aside>
+
 </div>
 </section>
 
@@ -231,6 +227,4 @@ betamax themes --markdown
 </div>
 
 [cargo-binstall]: https://github.com/cargo-bins/cargo-binstall
-[homebrew-tap]: https://github.com/joshka/homebrew-tap
-[mise]: https://mise.jdx.dev/
 [releases]: https://github.com/joshka/betamax/releases/latest
