@@ -1,0 +1,34 @@
+---
+title: Compare recording tools
+description: Choose between Betamax, asciinema, and agg for terminal recordings, demos, and tests.
+---
+
+| If you want to…                                                           | Use                    |
+| ------------------------------------------------------------------------- | ---------------------- |
+| Record the terminal session you’re doing now and share it in a web player | [asciinema][asciinema] |
+| Turn an existing asciinema `.cast` into an animated GIF                   | [`agg`][agg]           |
+| Script a demo you can rerun after changing the app                        | Betamax                |
+| Drive an interactive app in CI and check what appeared in the terminal    | Betamax                |
+
+## Why choose Betamax over asciinema and agg?
+
+Choose Betamax when you expect to run the same terminal session again. A [tape file][tapes]
+describes the commands to run, which keys to press, and what output to wait for. For example, a
+tape can wait for a full-screen app to display `Ready` before pressing the next key. Keep the
+tape with your source so you can rerun it locally or [in CI][action] when the app changes.
+
+One run can produce a GIF for your README, a screenshot at a checkpoint, and a
+[terminal state snapshot][testing] for assertions on text, scrollback, or styles. See the
+[output formats][outputs] for other options. If you already have a `.cast` and just need a GIF,
+`agg` is the direct path.
+
+[Render your first tape][quick-start] or see [Differences from VHS][vhs] if you already have VHS tapes.
+
+[action]: ../testing/github-action/
+[agg]: https://docs.asciinema.org/manual/agg/
+[asciinema]: https://docs.asciinema.org/getting-started/
+[outputs]: ../authoring/outputs/
+[quick-start]: ../quick-start/
+[tapes]: ../authoring/tape-files/
+[testing]: ../testing/terminal-testing/
+[vhs]: ../reference/vhs-differences/
