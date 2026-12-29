@@ -4,17 +4,19 @@
 //! that convention without requiring every tape to configure a prompt manually.
 
 use std::ffi::{OsStr, OsString};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use portable_pty::CommandBuilder;
 
 use crate::environment::InheritedEnvironment;
+use crate::program::find_in;
 use crate::{DiagnosticCode, Error, Result};
 
 /// Shell used when a tape has no `Set Shell`.
 ///
-/// This matches VHS, so tape commands behave the same regardless of the host user's `$SHELL`.
-pub(crate) const DEFAULT_SHELL: &str = "bash";
+/// This matches VHS, which uses `cmd` on Windows because every system has it. It is the same
+/// whatever the host user's `$SHELL` is.
+pub(crate) const DEFAULT_SHELL: &str = if cfg!(windows) { "cmd" } else { "bash" };
 
 /// Invisible marker at the end of a prompt, so `Wait+Prompt` can tell that the shell is ready.
 ///
@@ -50,6 +52,25 @@ const FISH_PROMPT: &str = concat!(
     "'; end"
 );
 
+/// Sets up PowerShell: no saved history or suggestions, and the prompt.
+///
+/// Windows PowerShell comes with a PSReadLine too old to know about suggestions.
+///
+/// PSReadLine redraws the end of the prompt to show whether the line has a syntax error. It would
+/// count the prompt marker as visible text and draw over the prompt, so `-PromptText` says what is
+/// there: the same text with and without an error, as most half-typed lines have one.
+const POWERSHELL_SETUP: &str = concat!(
+    "try { Set-PSReadLineOption -HistorySaveStyle SaveNothing -PredictionSource None } ",
+    "catch { Set-PSReadLineOption -HistorySaveStyle SaveNothing }; ",
+    r#"& { $p = "$([char]27)[38;2;90;86;224m>$([char]27)[0m "; "#,
+    "Set-PSReadLineOption -PromptText $p, $p }; ",
+    r#"function prompt { $e = [char]27; $a = [char]7; "#,
+    r#""${e}[38;2;90;86;224m>${e}[0m ${e}]133;B${a}${e}]133;D${a}" }"#
+);
+
+/// The prompt for `cmd`, where `$E` is an escape character and `$G` is `>`.
+const CMD_PROMPT: &str = r"$E[38;2;90;86;224m$G$E[0m $E]133;B$E\$E]133;D$E\";
+
 /// Shell family that Betamax knows how to make deterministic for examples.
 ///
 /// The distinction matters because each shell has a different mechanism for disabling startup
@@ -59,10 +80,14 @@ const FISH_PROMPT: &str = concat!(
 pub(crate) enum ShellKind {
     /// GNU/bash-compatible startup flags and PS1 handling.
     Bash,
+    /// Command Prompt on Windows, set up through `PROMPT`.
+    Cmd,
     /// Fish startup flags and prompt function handling.
     Fish,
     /// Unknown shell; only generic terminal environment variables are applied.
     Other,
+    /// PowerShell or Windows PowerShell startup flags and prompt function handling.
+    PowerShell,
     /// Zsh startup flags and prompt handling.
     Zsh,
 }
@@ -120,6 +145,11 @@ impl ShellLaunch {
                     ["--noprofile", "--norc", "--login", "+o", "history"].map(OsString::from),
                 );
             }
+            ShellKind::Cmd => {
+                // `/D` skips startup commands from the registry. `/K` with a command that does
+                // nothing leaves out the version banner.
+                argv.extend(["/D", "/K", "rem"].map(OsString::from));
+            }
             ShellKind::Fish => {
                 argv.extend(
                     [
@@ -130,6 +160,18 @@ impl ShellLaunch {
                         "function fish_greeting; end",
                         "-C",
                         FISH_PROMPT,
+                    ]
+                    .map(OsString::from),
+                );
+            }
+            ShellKind::PowerShell => {
+                argv.extend(
+                    [
+                        "-NoLogo",
+                        "-NoProfile",
+                        "-NoExit",
+                        "-Command",
+                        POWERSHELL_SETUP,
                     ]
                     .map(OsString::from),
                 );
@@ -150,11 +192,53 @@ impl ShellLaunch {
     /// Whether the shell is sure to report its first prompt.
     ///
     /// Startup files or other arguments of the tape's own can remove the marker, as can a tape
-    /// that sets `PROMPT_COMMAND` in bash.
+    /// that sets `PROMPT_COMMAND` in bash or `PROMPT` in `cmd`.
     pub(crate) fn reports_prompt(&self, env: &[(String, String)]) -> bool {
-        self.managed
-            && !(self.kind == ShellKind::Bash && env.iter().any(|(key, _)| key == "PROMPT_COMMAND"))
+        let replaced_by = match self.kind {
+            ShellKind::Bash => "PROMPT_COMMAND",
+            ShellKind::Cmd => "PROMPT",
+            _ => return self.managed,
+        };
+        self.managed && !env.iter().any(|(key, _)| is_variable(key, replaced_by))
     }
+}
+
+/// Whether `key` names the environment variable `name`. Windows ignores case in names.
+fn is_variable(key: &str, name: &str) -> bool {
+    if cfg!(windows) {
+        key.eq_ignore_ascii_case(name)
+    } else {
+        key == name
+    }
+}
+
+/// Split a `Set Shell` value into a program and its arguments, as a POSIX shell would.
+///
+/// With `windows_paths`, a backslash is an ordinary character unless it is before a quote, a space
+/// or another backslash, so `C:\\tools\\app.exe` can be written as it is.
+pub(crate) fn split_command(
+    command: &str,
+    windows_paths: bool,
+) -> std::result::Result<Vec<String>, shell_words::ParseError> {
+    if !windows_paths {
+        return shell_words::split(command);
+    }
+    let mut posix = String::with_capacity(command.len());
+    let mut quote = None;
+    let mut chars = command.chars().peekable();
+    while let Some(ch) = chars.next() {
+        posix.push(ch);
+        match ch {
+            '\\' if quote != Some('\'') => match chars.peek() {
+                Some('\\' | '"' | '\'' | ' ') => posix.extend(chars.next()),
+                _ => posix.push('\\'),
+            },
+            '\'' | '"' if quote == Some(ch) => quote = None,
+            '\'' | '"' if quote.is_none() => quote = Some(ch),
+            _ => {}
+        }
+    }
+    shell_words::split(&posix)
 }
 
 /// Whether a shell program names a path rather than a command to look up on `PATH`.
@@ -162,31 +246,47 @@ fn has_separator(program: &Path) -> bool {
     program.components().count() > 1
 }
 
-/// Fail before PTY startup when the shell program can't be found.
+/// Find the shell program, failing before PTY startup when there is none.
+///
+/// Returns the program to start: `program` itself on Unix. On Windows this is the full path,
+/// because `portable-pty` would search `PATH` differently there.
 ///
 /// A program containing a path separator must exist as given, relative to the current directory,
 /// which is also where the shell starts. A bare name is looked up on `PATH`, using a tape `Env
 /// PATH` override when present because that is the `PATH` the spawn sees.
 /// Checking here gives a targeted error instead of a vague PTY spawn failure, which matters most
 /// for the bash default on hosts without bash.
-pub(crate) fn ensure_shell_exists(program: &OsStr, env: &[(String, String)]) -> Result<()> {
+pub(crate) fn find_shell(program: &OsStr, env: &[(String, String)]) -> Result<OsString> {
     let path = Path::new(program);
     let found = if has_separator(path) {
-        path.is_file()
+        find_file(path)
     } else {
         let search_path = env
             .iter()
             .rev()
-            .find(|(key, _)| key == "PATH")
+            .find(|(key, _)| is_variable(key, "PATH"))
             .map(|(_, value)| OsString::from(value))
             .or_else(|| std::env::var_os("PATH"))
             .unwrap_or_default();
-        std::env::split_paths(&search_path).any(|dir| dir.join(program).is_file())
+        find_in(program, &search_path)
     };
-    if found {
-        return Ok(());
+    if let Some(found) = found {
+        return Ok(if cfg!(windows) {
+            std::path::absolute(&found).unwrap_or(found).into()
+        } else {
+            program.to_owned()
+        });
     }
     let name = program.to_string_lossy();
+    if program == "bash" && cfg!(windows) {
+        return Err(Error::new(
+            DiagnosticCode::ShellNotFound,
+            format!(
+                "shell `{name}` not found; install Git for Windows, which includes it, or set \
+                 another shell, such as `Set Shell \"powershell\"`"
+            ),
+        ));
+    }
     if program == DEFAULT_SHELL {
         return Err(Error::new(
             DiagnosticCode::ShellNotFound,
@@ -220,14 +320,30 @@ pub(crate) fn ensure_shell_exists(program: &OsStr, env: &[(String, String)]) -> 
     ))
 }
 
+/// Find the file a program path names.
+fn find_file(path: &Path) -> Option<PathBuf> {
+    #[cfg(windows)]
+    return crate::program::with_extension(path);
+    #[cfg(not(windows))]
+    path.is_file().then(|| path.to_path_buf())
+}
+
 /// Infer a supported shell family from the executable name.
 fn shell_kind(shell: &OsString) -> ShellKind {
     let name = Path::new(shell)
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or_default();
+    let windows_name = name.to_ascii_lowercase();
+    let name = if cfg!(windows) {
+        windows_name.strip_suffix(".exe").unwrap_or(&windows_name)
+    } else {
+        name
+    };
     match name {
         "bash" => ShellKind::Bash,
+        "cmd" if cfg!(windows) => ShellKind::Cmd,
+        "pwsh" | "powershell" => ShellKind::PowerShell,
         "fish" => ShellKind::Fish,
         "zsh" => ShellKind::Zsh,
         _ => ShellKind::Other,
@@ -259,7 +375,8 @@ pub(crate) fn apply_terminal_environment(
         ShellKind::Bash | ShellKind::Other => {
             command.env("PS1", r"\[\e[38;2;90;86;224m\]> \[\e[0m\]");
         }
-        ShellKind::Fish => {}
+        ShellKind::Cmd => command.env("PROMPT", CMD_PROMPT),
+        ShellKind::Fish | ShellKind::PowerShell => {}
         ShellKind::Zsh => {
             command.env("PROMPT", "%F{#5B56E0}> %f");
             command.env("RPROMPT", "");
@@ -293,6 +410,16 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(windows)]
+    fn empty_argv_defaults_to_clean_cmd() {
+        let launch = ShellLaunch::from_argv(&[]);
+
+        assert_eq!(launch.kind, ShellKind::Cmd);
+        assert_eq!(launch.argv, ["cmd", "/D", "/K", "rem"].map(OsString::from));
+    }
+
+    #[test]
+    #[cfg(unix)]
     fn empty_argv_defaults_to_clean_bash() {
         let launch = ShellLaunch::from_argv(&[]);
 
@@ -304,10 +431,11 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn missing_default_shell_suggests_set_shell() {
         let env = [("PATH".to_string(), "/nonexistent-betamax-dir".to_string())];
 
-        let error = ensure_shell_exists(OsStr::new("bash"), &env).unwrap_err();
+        let error = find_shell(OsStr::new("bash"), &env).unwrap_err();
 
         let message = error.to_string();
         assert!(
@@ -319,7 +447,7 @@ mod tests {
 
     #[test]
     fn missing_shell_path_is_an_error() {
-        let error = ensure_shell_exists(OsStr::new("/nonexistent/zsh"), &[]).unwrap_err();
+        let error = find_shell(OsStr::new("/nonexistent/zsh"), &[]).unwrap_err();
 
         assert!(error
             .to_string()
@@ -328,7 +456,7 @@ mod tests {
 
     #[test]
     fn missing_relative_shell_path_names_its_base() {
-        let error = ensure_shell_exists(OsStr::new("./nonexistent/app"), &[]).unwrap_err();
+        let error = find_shell(OsStr::new("./nonexistent/app"), &[]).unwrap_err();
 
         let message = error.to_string();
         assert!(message.contains("`./nonexistent/app`"), "{message}");
@@ -341,7 +469,7 @@ mod tests {
     #[test]
     fn bare_name_in_current_directory_suggests_a_path() {
         // Cargo runs unit tests from the package root, which has a Cargo.toml.
-        let error = ensure_shell_exists(OsStr::new("Cargo.toml"), &[]).unwrap_err();
+        let error = find_shell(OsStr::new("Cargo.toml"), &[]).unwrap_err();
 
         let message = error.to_string();
         assert!(message.contains("not found on PATH"), "{message}");
@@ -371,13 +499,13 @@ mod tests {
     fn shell_lookup_uses_tape_path() {
         let dir = std::env::temp_dir();
         let env = [("PATH".to_string(), "/nonexistent-betamax-dir".to_string())];
-        assert!(ensure_shell_exists(OsStr::new("sh"), &env).is_err());
+        assert!(find_shell(OsStr::new("sh"), &env).is_err());
 
         let env = [(
             "PATH".to_string(),
             format!("/nonexistent-betamax-dir:/bin:{}", dir.display()),
         )];
-        ensure_shell_exists(OsStr::new("sh"), &env).unwrap();
+        find_shell(OsStr::new("sh"), &env).unwrap();
     }
 
     #[test]
@@ -492,6 +620,30 @@ mod tests {
         assert!(!reports(&["bash"], &hook));
         assert!(!reports(&["bash", "-i"], &[]));
         assert!(!reports(&["sh"], &[]));
+    }
+
+    #[test]
+    fn windows_paths_keep_their_backslashes() {
+        let split = |command| split_command(command, true).unwrap();
+        for path in [
+            r"C:\tools\app.exe",
+            r"'C:\tools\app.exe'",
+            r#""C:\tools\app.exe""#,
+        ] {
+            assert_eq!(split(path), [r"C:\tools\app.exe"], "{path}");
+        }
+        assert_eq!(
+            split(r#""C:\Program Files\Git\bin\bash.exe" -c 'printf "\e[31m"' \"x\" a\ b"#),
+            [
+                r"C:\Program Files\Git\bin\bash.exe",
+                "-c",
+                r#"printf "\e[31m""#,
+                r#""x""#,
+                "a b"
+            ]
+        );
+        assert_eq!(split_command(r"C:\tools", false).unwrap(), ["C:tools"]);
+        assert!(split_command("'open", true).is_err());
     }
 
     #[test]

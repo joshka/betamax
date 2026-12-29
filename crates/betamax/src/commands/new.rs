@@ -112,7 +112,13 @@ fn contents(path: &Path) -> Result<String> {
         ".",
         env!("CARGO_PKG_VERSION_MINOR")
     );
-    iformat!(template, output, version).into_diagnostic()
+    // In cmd, `echo` is built in rather than a program, and prints any quotes.
+    let (program, shell, greeting) = if cfg!(windows) {
+        ("cmd", "cmd", "Welcome to Betamax!")
+    } else {
+        ("echo", "bash", "'Welcome to Betamax!'")
+    };
+    iformat!(template, output, version, program, shell, greeting).into_diagnostic()
 }
 
 #[cfg(test)]

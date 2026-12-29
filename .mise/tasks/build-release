@@ -4,4 +4,8 @@ set -euo pipefail
 target="${1:?target triple is required}"
 # Keep this task intentionally narrow. The release workflow owns target selection and
 # scripts/package-binstall-archive.sh owns archive layout.
+if [[ "$target" == *-windows-msvc ]]; then
+  # Link the C runtime in, so the program runs without the Visual C++ redistributable.
+  export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static"
+fi
 cargo build --locked --release -p betamax --target "$target"

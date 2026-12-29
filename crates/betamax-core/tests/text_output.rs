@@ -13,7 +13,7 @@ use indoc::formatdoc;
 fn text_output_matches_vhs_golden() {
     let path = std::env::temp_dir().join(format!("betamax-text-output-{}.txt", std::process::id()));
     let tape = Tape::parse(&formatdoc! {r#"
-        Output {path}
+        Output '{path}'
         Set Shell bash
         Set Columns 40
         Set Rows 6

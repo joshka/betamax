@@ -68,13 +68,13 @@ fn record(name: &str, settings: &str) -> PathBuf {
             MouseMove 12 6 duration: 200ms
             MouseClick
             Wait+Screen "mouse up left 12 6 none"
-            Screenshot {dir}/plain.png
+            Screenshot '{dir}/plain.png'
             Sleep 500ms
             Hide
             MouseClick 20 3
             Wait+Screen "mouse up left 20 3 none"
-            Screenshot+Mouse {dir}/pointer.png
-            State {dir}/state.json
+            Screenshot+Mouse '{dir}/pointer.png'
+            State '{dir}/state.json'
         "#}
         .replace("MouseMove 12 6 d", &format!("{settings}\nMouseMove 12 6 d")),
     )
@@ -88,8 +88,8 @@ fn run(name: &str, commands: &str) -> PathBuf {
     }
     fs::create_dir_all(&root).unwrap();
     let tape = Tape::parse(&formatdoc! {r#"
-        Output {dir}/frames
-        Output {dir}/final.png
+        Output '{dir}/frames'
+        Output '{dir}/final.png'
         Set Shell "python3 {fixture}"
         Set Preset Bare
         Set Width 600

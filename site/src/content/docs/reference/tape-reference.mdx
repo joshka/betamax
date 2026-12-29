@@ -248,6 +248,31 @@ Built-in shells are ready within tens of milliseconds. A program that never take
 wait for startup output to stop; output after the shell is ready is recorded as it arrives. To
 start from a particular screen, begin the tape with `Wait+Screen`.
 
+#### Shells on Windows
+
+Without `Set Shell`, tapes run in `cmd` on Windows, as in VHS. To run one tape on every platform,
+write `Set Shell "bash"`, which finds the bash in Git for Windows even when it isn't on `PATH`. The
+bash that starts WSL is never used.
+
+Betamax also starts `cmd`, `powershell`, and `pwsh` with a clean setup and the `>` prompt, and
+`Wait+Prompt` works in all of them. It waits up to 10 seconds for the first prompt, because
+PowerShell can take several seconds to start.
+
+A tape treats a backslash inside single quotes as an ordinary character, so put Windows paths in
+single quotes: `Output 'demos\hello.gif'`. Forward slashes work too.
+
+Programs on Windows draw through a console host, which can change what they send. The release archive
+includes Microsoft's newer host, which Betamax uses when `conpty.dll` and `OpenConsole.exe` are beside
+`betamax.exe`. Without those files, Betamax uses the host built into Windows, which has these limits:
+
+- On Windows Server 2022, and probably other older versions, `Wait+Prompt` can time out. Use
+  `Wait+Screen` instead. Programs there also don't see key releases.
+- Programs that ask about the clipboard, colors, or Kitty graphics get no answer.
+- A window title that repeats the program's last one is dropped.
+
+If you installed Betamax with Cargo, get both files from the release archive or from the
+[console host package][conpty-package].
+
 ### Presets
 
 An unconfigured tape uses `Default`, which currently selects `Framed`. `Set Preset Default`
@@ -1128,8 +1153,8 @@ Type "q"
 AssertExit 0
 ```
 
-Without `Set Shell` it is `bash`. To check a command typed into a shell, end the line with
-`; exit`. The shell then exits with that command's status:
+Without `Set Shell` it is `bash`, or `cmd` on Windows. To check a command typed into bash, end the
+line with `; exit`. The shell then exits with that command's status:
 
 ```tape
 Type "./app; exit"
@@ -1528,3 +1553,4 @@ export MANPAGER='less -R --use-color -Dd+b -Du+g'
 [gif]: ../../authoring/outputs/#gif-encoding
 [webp]: ../../authoring/outputs/#webp-encoding
 [resize-src]: https://github.com/joshka/betamax/blob/main/examples/resize.tape
+[conpty-package]: https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY

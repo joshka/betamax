@@ -271,7 +271,24 @@ fn set_priority(priority: Priority) {
             tracing::debug!(status, "could not change the decorating thread's priority");
         }
     }
-    #[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+            THREAD_PRIORITY_NORMAL,
+        };
+
+        let level = match priority {
+            Priority::Background => THREAD_PRIORITY_BELOW_NORMAL,
+            Priority::Normal => THREAD_PRIORITY_NORMAL,
+        };
+        // SAFETY: the handle names the calling thread, is always valid, and needs no closing.
+        let succeeded = unsafe { SetThreadPriority(GetCurrentThread(), level) } != 0;
+        if !succeeded {
+            tracing::debug!("could not change the decorating thread's priority");
+        }
+    }
+    #[cfg(not(any(target_vendor = "apple", target_os = "linux", windows)))]
     let _ = priority;
 }
 

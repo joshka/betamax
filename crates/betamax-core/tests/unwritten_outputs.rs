@@ -50,7 +50,7 @@ State "$DIR/late.json"
 "#,
     );
 
-    let path = |file: &str| dir.join(file).display().to_string();
+    let path = |file: &str| format!("{}/{file}", dir.display());
     let stale = [path("old.gif"), path("frames"), path("late.json")];
     let missing = [path("new.png"), path("empty")];
     let (_, bundle) = error.split_once("\nfailure bundle: ").unwrap();
@@ -98,8 +98,8 @@ Output "$DIR/old.gif"
     assert!(
         error.ends_with(&format!(
             "\nthese files were not updated and show an earlier run: {}\nthese files were not created: {}",
-            dir.join("old.gif").display(),
-            dir.join("blocker/state.json").display(),
+            format_args!("{}/old.gif", dir.display()),
+            format_args!("{}/blocker/state.json", dir.display()),
         )),
         "{error}"
     );

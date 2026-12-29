@@ -26,8 +26,8 @@ fn typing_records_its_nominal_duration_in_gif_and_webp() {
     ));
     let (gif, webp) = (root.join("typing.gif"), root.join("typing.webp"));
     let tape = Tape::parse(&formatdoc! {r#"
-        Output "{gif}"
-        Output "{webp}"
+        Output '{gif}'
+        Output '{webp}'
         Set Shell "bash"
         Set Width 1200
         Set Height 720
@@ -84,7 +84,7 @@ fn typing_duration_scales_with_typing_speed() {
         ));
         let webp = root.join("typing.webp");
         let tape = Tape::parse(&formatdoc! {r#"
-            Output "{webp}"
+            Output '{webp}'
             Set Shell "bash"
             Set Width 1200
             Set Height 720

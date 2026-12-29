@@ -1,8 +1,4 @@
 #![warn(missing_docs)]
-#![cfg_attr(
-    windows,
-    doc = "This crate is not supported on Windows. It compiles there, but running a tape returns an error."
-)]
 
 //! Core library for Betamax terminal capture.
 //!
@@ -66,6 +62,7 @@ mod key;
 pub mod media;
 mod oklab;
 mod output;
+mod program;
 pub mod runner;
 mod shell;
 pub mod state_diff;

@@ -29,8 +29,9 @@ fn betamax(dir: &Path, args: &[&str]) -> String {
         .output()
         .unwrap();
     format!(
-        "{}\n--- stdout\n{}--- stderr\n{}",
-        output.status,
+        "exit status: {}\n--- stdout\n{}--- stderr\n{}",
+        // Windows would print this as an exit code.
+        output.status.code().unwrap(),
         String::from_utf8(output.stdout).unwrap(),
         String::from_utf8(output.stderr).unwrap(),
     )
@@ -47,6 +48,8 @@ fn files(dir: &Path) -> Vec<String> {
 }
 
 /// Read `demo.tape` with its Betamax version masked, so a release does not change the snapshot.
+///
+/// On Windows this also swaps the lines for `cmd` with the ones for bash in the snapshot.
 fn starter_tape(dir: &Path) -> String {
     let line = concat!(
         "\nBetamax ",
@@ -57,7 +60,21 @@ fn starter_tape(dir: &Path) -> String {
     );
     let tape = fs::read_to_string(dir.join("demo.tape")).unwrap();
     assert!(tape.contains(line), "{tape}");
-    tape.replacen(line, "\nBetamax [version]\n", 1)
+    let mut tape = tape.replacen(line, "\nBetamax [version]\n", 1);
+    if cfg!(windows) {
+        for (cmd, bash) in [
+            ("\nRequire cmd\n", "\nRequire echo\n"),
+            ("\nSet Shell \"cmd\"\n", "\nSet Shell \"bash\"\n"),
+            (
+                "\nType \"echo Welcome to Betamax!\"\n",
+                "\nType \"echo 'Welcome to Betamax!'\"\n",
+            ),
+        ] {
+            assert!(tape.contains(cmd), "{tape}");
+            tape = tape.replacen(cmd, bash, 1);
+        }
+    }
+    tape
 }
 
 #[test]
@@ -145,6 +162,10 @@ fn quotes_names_that_need_it() {
         ("it's", r"Output 'it'\''s.gif'"),
         (r#"say "hi""#, r#"Output 'say "hi".gif'"#),
     ] {
+        // Windows doesn't allow double quotes in file names.
+        if cfg!(windows) && name.contains('"') {
+            continue;
+        }
         betamax(&dir, &["new", name]);
         let file = format!("{name}.tape");
         let tape = fs::read_to_string(dir.join(&file)).unwrap();

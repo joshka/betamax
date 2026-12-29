@@ -6,6 +6,14 @@ description: What to check in your tapes, scripts, and Rust code when upgrading 
 This page lists changes that can affect tapes, scripts, or Rust code that already work. For
 everything else in a release, see the [changelog][changelog].
 
+## 0.6 to 0.7
+
+On macOS and Linux, only tapes that use `Set Shell "pwsh"` need a check. PowerShell now starts as the
+other shells do: with the `>` prompt, and without your profile, saved history, or suggestions. To keep
+your own prompt and profile, give the shell an argument, such as `Set Shell "pwsh -NoLogo"`.
+
+Betamax now runs on Windows. See [Shells on Windows](../tape-reference/#shells-on-windows).
+
 ## 0.5 to 0.6
 
 Most tapes need no changes. Check these first:

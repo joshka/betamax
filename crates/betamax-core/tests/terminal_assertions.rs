@@ -46,8 +46,8 @@ fn asserts_unicode_cells_full_attributes_and_explicit_state_baseline() {
         AssertStyle 0 0 4 '{{"fg":"#ff0000","bold":true}}'
         AssertStyle 4 0 1 '{{}}'
         AssertAbsent@50ms "FORBIDDEN"
-        State {}
-        AssertState {}
+        State '{}'
+        AssertState '{}'
         Type "q"
     "##,
         baseline.display(),

@@ -533,8 +533,8 @@ fn theme_dirs() -> Vec<PathBuf> {
     if let Some(config_home) = env::var_os("XDG_CONFIG_HOME") {
         dirs.push(PathBuf::from(config_home).join("ghostty/themes"));
     }
-    if let Some(home) = env::var_os("HOME") {
-        dirs.push(PathBuf::from(home).join(".config/ghostty/themes"));
+    if let Some(home) = env::home_dir() {
+        dirs.push(home.join(".config/ghostty/themes"));
     }
     if let Some(resources) = env::var_os("GHOSTTY_RESOURCES_DIR") {
         dirs.push(PathBuf::from(resources).join("themes"));

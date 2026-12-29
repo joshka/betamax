@@ -19,7 +19,7 @@ use super::preset::Preset;
 use crate::environment::InheritedEnvironment;
 use crate::ghostty::TerminalTheme;
 use crate::media::{GifColors, WebpCompression};
-use crate::shell::DEFAULT_SHELL;
+use crate::shell::{split_command, DEFAULT_SHELL};
 use crate::tape::{Command, Tape, Value, WaitPattern};
 use crate::wait::regex_source;
 use crate::{DiagnosticCode, Error, Result};
@@ -264,7 +264,7 @@ impl Settings {
     fn apply_set(&mut self, key: &str, value: &Value) -> Result<()> {
         match (key, value) {
             ("Shell", Value::String(shell)) => {
-                let parts = shell_words::split(shell).map_err(|error| {
+                let parts = split_command(shell, cfg!(windows)).map_err(|error| {
                     Error::new(
                         DiagnosticCode::InvalidSetting,
                         format!("invalid Shell setting `{shell}`: {error}"),
@@ -787,11 +787,12 @@ mod tests {
     }
 
     #[test]
-    fn shell_defaults_to_bash_regardless_of_host_shell() {
+    fn default_shell_ignores_host_shell() {
         let tape = Tape::parse("Type \"ls\"\n").unwrap();
         let settings = Settings::from_tape(&tape).unwrap();
 
-        assert_eq!(settings.shell, [OsString::from("bash")]);
+        let shell = if cfg!(windows) { "cmd" } else { "bash" };
+        assert_eq!(settings.shell, [OsString::from(shell)]);
     }
 
     #[test]

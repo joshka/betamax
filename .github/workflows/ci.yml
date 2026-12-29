@@ -294,15 +294,21 @@ jobs:
           - macos-15
     steps: *test-steps
 
-  # Windows isn't supported. This job shows what breaks the build there, and is left out of `required`
-  # so it can't block merging. Tests that start a terminal are ignored on Windows.
+  # Betamax uses the console host beside it when there is one, and otherwise the one in Windows. The
+  # two treat a program's output differently, so test both.
   test-windows:
-    name: Test (windows-latest, not required)
+    name: Test (windows-latest, ${{ matrix.console }} console host)
     if: *check-source
     runs-on: windows-latest
     timeout-minutes: 45
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        console:
+          - packaged
+          - built-in
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -316,12 +322,46 @@ jobs:
 
       - name: Cache Rust builds
         uses: Swatinem/rust-cache@v2.9.3
+        with:
+          shared-key: test-windows
 
-      - name: Check workspace
-        run: cargo check --workspace --all-targets
+      - name: Add the packaged console host to PATH
+        if: matrix.console == 'packaged'
+        shell: bash
+        run: |
+          scripts/fetch-conpty.sh x64 target/conpty
+          cygpath -w "$PWD/target/conpty" >> "$GITHUB_PATH"
 
-      - name: Test without a terminal
-        run: cargo test --workspace --lib --bins --no-fail-fast
+      - name: Test
+        run: cargo test --workspace --all-targets --no-fail-fast
+
+      # The traces show what the console host sent, which is the first thing to check when a
+      # recording looks wrong on only one of the hosts.
+      - name: Render tapes
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          RUST_LOG: betamax_core::runner::pty=trace
+        run: |
+          mkdir -p examples/output
+          for tape in examples/windows*.tape; do
+            name="$(basename "$tape" .tape)"
+            cargo run -q -p betamax -- run "$tape" 2> "examples/output/$name.log" ||
+              { cat "examples/output/$name.log"; failed=1; }
+          done
+          exit "${failed:-0}"
+
+      - name: Upload the rendered tapes
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-tape-${{ matrix.console }}
+          path: |
+            examples/output/windows*
+            target/tmp/*.gif
+            target/betamax-failures
+            crates/*/target/betamax-failures
+          retention-days: 14
 
   package:
     name: Package and smoke (${{ matrix.os }})
@@ -469,6 +509,62 @@ jobs:
             echo "### [Betamax field guide — scenarios, expectations and checkpoints]($GUIDE_URL)" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+
+  # Builds the archive as a release does, then runs a tape from the unpacked copy.
+  package-windows:
+    name: Package and smoke (windows-latest)
+    if: *check-source
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: x86_64-pc-windows-msvc
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          shared-key: package-windows
+
+      - name: Build CLI
+        run: .mise/tasks/build-release "$TARGET"
+
+      - name: Package archive
+        run: |
+          archive="$(scripts/package-binstall-archive.sh "$TARGET" 0.0.0 target/dist)"
+          mkdir -p target/unpacked
+          tar -C target/unpacked -xzf "$archive"
+          ls -l target/unpacked
+
+      - name: Render tapes with the unpacked CLI
+        run: |
+          for tape in examples/windows*.tape; do
+            target/unpacked/betamax.exe run "$tape"
+          done
+
+      - name: Upload the archive and rendered tapes
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-package
+          path: |
+            target/dist/*.tgz
+            examples/output/windows*
+          retention-days: 14
 
   # Not required for now; see `test-macos`.
   package-macos:
@@ -622,7 +718,7 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-    # The macOS jobs are left out for now; see `test-macos`. `test-windows` is left out on purpose.
+    # The macOS jobs are left out for now; see `test-macos`.
     needs:
       - lint
       - test

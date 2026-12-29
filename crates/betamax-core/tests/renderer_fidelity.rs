@@ -964,6 +964,8 @@ fn session_with_theme(theme: TerminalTheme) -> GhosttySession {
     let family = FONT.get_or_init(|| {
         let family = if cfg!(target_os = "macos") {
             "Menlo"
+        } else if cfg!(windows) {
+            "Consolas"
         } else {
             "DejaVu Sans Mono"
         };

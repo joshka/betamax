@@ -132,8 +132,8 @@ jobs:
             echo "tag=$tag"
           } >> "$GITHUB_OUTPUT"
 
-  # All archives build on Linux. GitHub is short of macOS runners and drops jobs that wait too long,
-  # which left releases without macOS archives, a signed manifest or a Homebrew update.
+  # Linux and macOS archives build on Linux. GitHub is short of macOS runners and drops jobs that
+  # wait too long, which left releases without macOS archives, a signed manifest or a Homebrew update.
   release-assets:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
@@ -243,12 +243,73 @@ jobs:
           ARCHIVE: ${{ steps.package.outputs.archive }}
         run: gh release upload "$RELEASE_TAG" "$ARCHIVE" --clobber
 
+  release-assets-windows:
+    name: Build x86_64-pc-windows-msvc
+    runs-on: windows-latest
+    needs: prepare-release-assets
+    if: ${{ needs.prepare-release-assets.outputs.betamax_released == 'true' }}
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    env:
+      TARGET: x86_64-pc-windows-msvc
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          # Build from the tag cargo-binstall downloads from, not from the workflow SHA.
+          ref: ${{ needs.prepare-release-assets.outputs.tag }}
+          persist-credentials: false
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+      - name: Cache release dependencies
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          prefix-key: v2-rust-baseline
+          key: release-x86_64-pc-windows-msvc
+          cache-targets: true
+      # The build task is a plain script, so this job needs no mise.
+      - name: Build and package archive
+        id: package
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare-release-assets.outputs.version }}
+        run: |
+          set -euo pipefail
+          # A repair run can name a release from before Windows support. Signing must not wait on it.
+          if [ ! -f scripts/fetch-conpty.sh ]; then
+            echo "::notice::$VERSION does not support Windows, so it gets no Windows archive"
+            exit 0
+          fi
+          .mise/tasks/build-release "$TARGET"
+          archive="$(scripts/package-binstall-archive.sh "$TARGET" "$VERSION" target/dist)"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - name: Attest archive
+        if: ${{ steps.package.outputs.archive != '' }}
+        uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-path: ${{ steps.package.outputs.archive }}
+      - name: Upload archive
+        if: ${{ steps.package.outputs.archive != '' }}
+        shell: bash
+        env:
+          # This token only mutates the release created earlier in the same workflow run.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.prepare-release-assets.outputs.tag }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        run: gh release upload "$RELEASE_TAG" "$ARCHIVE" --clobber
+
   sign-release-manifest:
     name: Sign packslip manifest
     runs-on: ubuntu-26.04
     needs:
       - prepare-release-assets
       - release-assets
+      - release-assets-windows
     if: ${{ needs.prepare-release-assets.outputs.betamax_released == 'true' }}
     # packslip signs a manifest of the uploaded archives with this workflow's OIDC identity, so
     # `mise use packslip:joshka/betamax` can verify the signer and each archive's digest. The project

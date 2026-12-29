@@ -78,6 +78,10 @@ fn keys_follow_the_modes_the_program_turns_on() {
 
 #[test]
 fn tape_and_program_share_the_clipboard() {
+    if built_in_console_host() {
+        // It never answers a program that reads the clipboard.
+        return;
+    }
     // The fixture copies `^`, which it reports as key 5e when `Paste` types it.
     run_fixture(
         "clipboard",
@@ -236,7 +240,7 @@ fn run_fixture(name: &str, commands: &str) -> betamax_core::ghostty::TerminalSta
         .map(|line| {
             if line.trim_start().starts_with("Wait") {
                 format!(
-                    "State {}/actual.json\nScreenshot {}/actual.png\n{line}",
+                    "State '{}/actual.json'\nScreenshot '{}/actual.png'\n{line}",
                     root.display(),
                     root.display()
                 )
@@ -260,7 +264,7 @@ fn run_fixture(name: &str, commands: &str) -> betamax_core::ghostty::TerminalSta
         {commands}
         Type "q"
         Wait+Screen@2s "bye"
-        State {}/final.json
+        State '{}/final.json'
     "#,
         fixture.display(),
         root.display()
@@ -534,4 +538,14 @@ fn bounds_and_button_transitions_fail_actionably() {
         .unwrap_err()
         .to_string()
         .contains("already pressed"));
+}
+
+/// Whether the console host built into Windows runs the program, not Microsoft's packaged one.
+///
+/// The packaged one is used when its `conpty.dll` is on `PATH`, as in one of the Windows CI jobs.
+fn built_in_console_host() -> bool {
+    cfg!(windows)
+        && !std::env::var_os("PATH").is_some_and(|path| {
+            std::env::split_paths(&path).any(|directory| directory.join("conpty.dll").is_file())
+        })
 }

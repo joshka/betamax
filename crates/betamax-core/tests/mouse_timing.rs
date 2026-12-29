@@ -68,7 +68,7 @@ fn assert_drag_time(name: &str, drag: &str, nominal: u64) {
     let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/mouse_trail.py");
     let tape = Tape::parse(&formatdoc! {r#"
         Require python3
-        Output "{webp}"
+        Output '{webp}'
         Set Shell "python3 {fixture}"
         Set Width 2400
         Set Height 1350

@@ -104,9 +104,17 @@ fn parse_size(value: &str) -> Option<u64> {
 }
 
 /// Physical memory in bytes, when the system reports it.
-#[cfg(not(unix))]
+#[cfg(windows)]
 fn physical_memory() -> Option<u64> {
-    None
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+
+    let mut status = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `status` is a valid, writable structure whose length field is set as required.
+    let succeeded = unsafe { GlobalMemoryStatusEx(&mut status) } != 0;
+    succeeded.then_some(status.ullTotalPhys)
 }
 
 /// Physical memory in bytes, when the system reports it.
@@ -441,7 +449,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "memory is not looked up")]
     fn physical_memory_is_reported() {
         assert!(physical_memory().is_some_and(|bytes| bytes > 1 << 20));
     }

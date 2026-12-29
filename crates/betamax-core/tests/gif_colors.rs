@@ -19,8 +19,9 @@ Set FontSize 10
 Set TypingSpeed 0
 {settings}
 Hide
-Type "clear; for y in {{0..19}}; do for x in {{0..59}}; do printf '\e[48;2;%d;%d;%dm ' $((x*4)) $((y*12)) $((x*y*7%256)); done; printf '\e[0m\n'; done; echo do''ne" Enter
-Wait+Screen@20s /done/
+Type "clear; for y in {{0..19}}; do for x in {{0..59}}; do printf '\e[48;2;%d;%d;%dm ' $((x*4)) $((y*12)) $((x*y*7%256)); done; printf '\e[0m\n'; done; echo done" Enter
+# The typed command also contains `done`, but never alone on a row.
+Wait+Screen@20s /(?m)^done$/
 Show
 Sleep 200ms
 "#,
