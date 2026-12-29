@@ -269,6 +269,8 @@ includes Microsoft's newer host, which Betamax uses when `conpty.dll` and `OpenC
   `Wait+Screen` instead. Programs there also don't see key releases.
 - Programs that ask about the clipboard, colors, or Kitty graphics get no answer.
 - A window title that repeats the program's last one is dropped.
+- Betamax sends a release of `Shift` when typing pauses, because this host can otherwise hold the last
+  key until another arrives. It types nothing, but a program that reads raw key events sees it.
 
 If you installed Betamax with Cargo, get both files from the release archive or from the
 [console host package][conpty-package].

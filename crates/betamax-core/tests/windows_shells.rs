@@ -100,3 +100,38 @@ fn powershell_keeps_its_prompt_while_a_line_is_unfinished() {
         .unwrap_or_else(|error| panic!("{shell}: {error}"));
     }
 }
+
+/// The console host built into Windows sometimes held an `Enter` until the next key, most often the
+/// first one after `cmd` started, on a busy machine.
+#[test]
+fn a_line_typed_at_full_speed_is_run() {
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                for _ in 0..15 {
+                    run("cmd", r#"Type "rem 0123456789abcdef" Enter Wait+Prompt"#).unwrap();
+                }
+            });
+        }
+    });
+}
+
+/// The key release that frees held input must not look like typing to a program.
+#[test]
+fn programs_receive_only_the_keys_a_tape_types() {
+    let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/show_input.py");
+    // Each pause is long enough for Betamax to follow the key with a release.
+    let commands =
+        "Wait+Screen \"ready:\" Type \"a\" Sleep 200ms F3 Sleep 200ms Shift+Up Sleep 200ms \
+                    Type \"b\" Sleep 200ms Type \"q\" Wait+Screen \"end\"";
+    for (reader, expected) in [
+        ("vt", r"ready: a\x1bOR\x1b[1;2Abq end"),
+        // `getwch` gives a function or arrow key as a prefix and then a code.
+        ("keys", r"ready: a\x00=\xe0Hbq end"),
+    ] {
+        let run = run(&format!("python {fixture} {reader}"), commands)
+            .unwrap_or_else(|error| panic!("{reader}: {error}"));
+        let screen = run.final_state.unwrap().viewport_text;
+        assert_eq!(screen.trim(), expected, "{reader}");
+    }
+}
