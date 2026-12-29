@@ -5,6 +5,17 @@ versions and identify the core version shipped in the release lockfile.
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/joshka/betamax/compare/betamax-v0.6.1...betamax-v0.7.0) - 2026-12-29
+
+### Breaking changes
+
+- run tapes on Windows ([#438](https://github.com/joshka/betamax/pull/438))
+
+### Performance
+
+- avoid packing still captures and cloning animation frames ([#425](https://github.com/joshka/betamax/pull/425))
+- bound raw frames waiting for decoration ([#434](https://github.com/joshka/betamax/pull/434))
+
 ## [0.6.1](https://github.com/joshka/betamax/compare/betamax-v0.6.0...betamax-v0.6.1) - 2026-12-28
 
 ### Fixed
