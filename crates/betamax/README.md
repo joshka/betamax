@@ -71,7 +71,7 @@ State ready.json
 ## Install
 
 ```sh
-cargo binstall betamax
+cargo install betamax
 # or
 brew install joshka/tap/betamax
 ```

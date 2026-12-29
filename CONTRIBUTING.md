@@ -11,7 +11,7 @@ Betamax is a Rust workspace with two crates:
 - `crates/betamax-core`: the reusable terminal runner, parser, renderer, media, and state logic.
 
 The CLI is the primary product. Keep command-line behavior, release installability with
-`cargo binstall betamax`, and generated terminal output in mind when changing shared code.
+`cargo install betamax`, and generated terminal output in mind when changing shared code.
 
 The core crate should avoid CLI-only dependencies such as `clap`. Put argument parsing, terminal
 logging setup, and command dispatch in the CLI crate; put tape parsing, running, rendering, and

@@ -9,7 +9,7 @@ versions and identify the core version shipped in the release lockfile.
 
 Betamax now runs on Windows. Tapes start in `cmd` unless they set another shell, and PowerShell and Git for Windows' bash work too.
 
-- **Install on Windows:** download the Windows x64 archive below, unpack it, and keep its files together. `cargo binstall betamax` also works, but it uses the console host built into Windows, which [has a few limits](https://www.joshka.net/betamax/reference/tape-reference/#shells-on-windows).
+- **Install on Windows:** download the Windows x64 archive below, unpack it, and keep its files together. `cargo install betamax` also works, but it uses the console host built into Windows, which [has a few limits](https://www.joshka.net/betamax/reference/tape-reference/#shells-on-windows).
 - **`Wait+Prompt` in more shells:** it now works in `cmd`, `powershell` and `pwsh`.
 - **Less CPU work:** scrolling PNG recordings and short GIFs take less processor time to make.
 
