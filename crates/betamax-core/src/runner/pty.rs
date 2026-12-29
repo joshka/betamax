@@ -106,6 +106,9 @@ pub(super) struct PtySession {
     /// Whether the console host has the cursor position it asks for before starting the shell.
     #[cfg(windows)]
     console_host_answered: bool,
+    /// The console host's first output, which shows whether it can hold input.
+    #[cfg(windows)]
+    console_host_opening: windows::ConsoleHostOpening,
     /// Prompts received before the tape last submitted a line, which `Wait+Prompt` ignores.
     prompts_before_submit: u64,
     /// Names of inherited variables the shell did not get.
@@ -226,6 +229,8 @@ impl PtySession {
             exited_at: None,
             #[cfg(windows)]
             console_host_answered: false,
+            #[cfg(windows)]
+            console_host_opening: windows::ConsoleHostOpening::new(),
             prompts_before_submit: 0,
             removed_environment,
         })
@@ -551,6 +556,8 @@ impl PtySession {
     /// otherwise block a `Wait` past its timeout.
     fn feed(&mut self, terminal: &mut impl TerminalSession, bytes: &[u8]) -> Result<()> {
         log_pty_drain("applying PTY bytes", bytes);
+        #[cfg(windows)]
+        self.release_held_input(bytes);
         #[cfg(windows)]
         let bytes = self.without_window_request(bytes);
         terminal.write_vt(bytes);
