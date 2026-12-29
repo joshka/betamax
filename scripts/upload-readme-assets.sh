@@ -6,7 +6,7 @@ set -euo pipefail
 # stable URLs.
 #
 # Renders only the tapes whose GIFs are uploaded, so example tapes that need other programs, such as
-# the ratatui-diff viewer, don't block a refresh. `quick-start.tape` runs `cargo binstall betamax`,
+# the ratatui-diff viewer, don't block a refresh. `quick-start.tape` runs `cargo install betamax`,
 # and `btop.tape` needs `btop` installed.
 #
 # Prefer `mise run upload-readme-assets`. Pass an alternate release tag as the first argument only

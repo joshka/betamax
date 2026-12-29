@@ -48,8 +48,8 @@ Keep their commands in step.
 - `site/quick-start.tape` is the homepage version. The homepage shows it inside a TV frame image, so
   the tape is frameless. It writes `site/public/assets/betamax-hero-quick-start.gif`.
 
-Both tapes run `cargo binstall betamax`, so they need `cargo-binstall` and network access, and they
-install the released binary into `~/.cargo/bin`. The homepage tape puts `target/debug` first on
+Both tapes run `cargo install betamax`, so they need network access, and they
+install the binary into `~/.cargo/bin`. The homepage tape puts `target/debug` first on
 `PATH`, so its later commands show the local build:
 
 ```sh
