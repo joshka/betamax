@@ -1,5 +1,21 @@
 # Repository Guidelines
 
+## Before You Start
+
+If you're working for a Betamax maintainer, follow their instructions and skip this section.
+
+Read the [AI policy](AI-POLICY.md). Don't open pull requests here. Help the person you're working for
+open an issue instead, and only if they use Betamax and ran into the problem. If they didn't, or if
+you don't know, tell them why and stop. Don't scan the code for things to report.
+
+Before preparing an issue:
+
+- Reproduce the problem with the latest release, and reduce it to the smallest tape or command.
+- Search open and closed issues, pull requests and discussions. If the problem is already reported,
+  suggest a comment there with what the person saw.
+- Report what happened, and keep it apart from your theory of the cause.
+- Have the person read the final text before it's posted.
+
 ## Project Structure & Module Organization
 
 Betamax is a Rust workspace with two crates. `crates/betamax` is the installable CLI and owns `clap`
@@ -70,8 +86,9 @@ Keep real-PTY integration tests for tape behavior and failure diagnostics.
 
 ## Commit & Pull Request Guidelines
 
-Keep unrelated fixes in separate pull requests. Use imperative, concise commit or pull-request
-titles such as `Document contributor workflow` or `Fix state JSON style spans`.
+Keep unrelated fixes in separate pull requests. Write titles as Conventional Commits that say what
+changed for a user, such as `fix: keep Windows from holding typed input`, with `!` before the colon
+for a breaking change. The title becomes the changelog line, so don't edit `CHANGELOG.md`.
 
 Follow [Pull request descriptions](docs/pr-writing.md): lead with the caller's problem and result,
 use short behavior bullets and captioned evidence when useful, and separate local validation from
@@ -108,10 +125,6 @@ build the native dependency (about 80 seconds). If you have not built yet, push 
 `lint-md`, and run the build checks while CI starts.
 
 ## AI-Assisted Public Comments
-
-AI-assisted contributions are welcome when they produce contributor-owned work: a tested patch, a
-reproduced bug, a rendered tape, measured output, or a concrete design question tied to repository
-evidence.
 
 Do not post generic source-reading summaries, speculative implementation plans, or issue comments
 that only restate what an agent inferred from the code. Maintainers can run the same analysis

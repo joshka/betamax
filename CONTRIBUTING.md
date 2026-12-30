@@ -1,7 +1,29 @@
 # Contributing
 
-Keep contributions small enough to review on their own. Include a reproducing tape or test for
-behavior changes, and update the reference when commands or settings change.
+The most helpful contribution is telling me what happened when you used Betamax.
+
+## Open an issue, not a pull request
+
+I use coding agents to work on Betamax, so writing the code is rarely what holds a fix up. A pull
+request encodes your view of how something should work, and I still have to work out whether it
+matches mine. Knowing that you hit a bug, or that you can confirm one, is what I can't get any other
+way.
+
+[Open an issue](https://github.com/joshka/betamax/issues/new/choose) when you hit a bug or need
+something Betamax can't do. First search the existing issues. If yours is already there, add what
+you saw. Include:
+
+- what you were using Betamax for
+- the smallest tape or command that shows the problem
+- what happened, and what you expected
+- your Betamax version, platform and shell
+
+If you already have a fix, link your branch in the issue. I may use it, or fix the problem another
+way.
+
+If you use AI tools, read the [AI policy](AI-POLICY.md) too.
+
+The rest of this guide is for people and agents working on the code, including in a fork.
 
 ## Project shape
 
@@ -132,8 +154,11 @@ editing either README, refreshing the hero recording, or uploading example media
 
 ## Pull requests
 
-Keep unrelated fixes in separate pull requests. Prefer clear, imperative commit or pull-request
-titles such as `Document contributor workflow` or `Fix state JSON style spans`.
+Keep unrelated fixes in separate pull requests.
+
+Write the title as a [Conventional Commit][conventional-commits] that says what changed for a user,
+such as `fix: keep Windows from holding typed input`. Pull requests are squashed, and the title
+becomes the changelog line. See [Release notes](#release-notes).
 
 Pull requests should explain user-visible behavior, mention relevant docs or examples, and list the
 validation commands run. If `mise run check` was not run, note which narrower check was sufficient
@@ -147,14 +172,22 @@ project.
 
 ## Release notes
 
-User-visible changes should update [CHANGELOG.md](CHANGELOG.md). Keep entries short and focused on
-behavior: new commands, changed defaults, supported output formats, public API changes, important
-bug fixes, and known limitations.
+Don't edit [CHANGELOG.md](CHANGELOG.md) in your pull request. [release-plz][release-plz] writes it
+from pull request titles, so choose the type that matches the change:
 
+- `feat`, `fix` and `perf` titles appear in the changelog.
+- `build`, `chore`, `ci`, `docs`, `refactor`, `style` and `test` titles don't.
+- For a breaking change, add `!` before the colon, such as `feat!: run tapes on Windows`, and add an
+  entry to the [upgrade notes](site/src/content/docs/reference/upgrade-notes.mdx).
+
+[Writing release notes](docs/development.md#writing-release-notes) covers the rest.
+
+[conventional-commits]: https://www.conventionalcommits.org/
 [rumdl]: https://rumdl.dev/
 [mise]: https://mise.jdx.dev/
 [nix]: https://nixos.org/
 [pnpm]: https://pnpm.io/
+[release-plz]: https://release-plz.dev/
 [rustup]: https://rustup.rs/
 [tape-reference]: https://www.joshka.net/betamax/reference/tape-reference/
 [tape-reference-src]: site/src/content/docs/reference/tape-reference.mdx
