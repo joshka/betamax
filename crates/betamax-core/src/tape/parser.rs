@@ -1947,6 +1947,19 @@ Wait+Screen ready WindowTitle final"#,
     }
 
     #[test]
+    fn treats_a_backtick_string_as_text() {
+        let tape = Tape::parse("Wait+Screen `Enter`").unwrap();
+        assert_eq!(
+            tape.commands,
+            [Command::Wait {
+                target: WaitTarget::Screen,
+                pattern: Some(WaitPattern::Contains("Enter".to_string())),
+                timeout: None,
+            }]
+        );
+    }
+
+    #[test]
     fn rejects_quoted_text_where_a_command_starts() {
         for (source, text) in [(r#"Wait+Screen "a" "b""#, "b"), (r#""Enter""#, "Enter")] {
             let error = Tape::parse(source).unwrap_err().to_string();
