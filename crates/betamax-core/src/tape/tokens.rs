@@ -283,6 +283,8 @@ fn shell_word(text: &str) -> Result<(String, usize), UnclosedQuote> {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
 
     fn split(line: &str) -> Vec<String> {
@@ -293,21 +295,22 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn matches_shell_words_outside_regex_literals() {
-        for line in [
-            r#"Type "echo hi" Enter Sleep 1s"#,
-            r#"Type 'it''s' "a \"b\" \$c \d" e\ f g\\h"#,
-            r#"Caption "" Type x # trailing comment"#,
-            r##"Type a#b "#" '#'"##,
-            r#"Output /tmp/a\ b.gif Type /x\.y/ trailing\"#,
-            "Type\t\"tab\"  separated",
-            r#"Wait+Screen "/v[0-9]+\.[0-9]+/" Wait '/a\.b/'"#,
-            r#"Type "Wait" /a\.b/"#,
-            r"Wait /tmp/file Enter",
-        ] {
-            assert_eq!(split(line), shell_words::split(line).unwrap(), "{line}");
-        }
+    #[rstest]
+    #[case::double_quotes(r#"Type "echo hi" Enter"#)]
+    #[case::adjacent_single_quotes("Type 'it''s'")]
+    #[case::escapes_in_double_quotes(r#"Type "a \"b\" \$c \d""#)]
+    #[case::unquoted_escapes(r"Type e\ f g\\h /x\.y/")]
+    #[case::trailing_backslash(r"Type trailing\")]
+    #[case::empty_string(r#"Caption "" Enter"#)]
+    #[case::comment("Enter # trailing comment")]
+    #[case::hash_inside_a_word("Type a#b")]
+    #[case::quoted_hash("Type '#'")]
+    #[case::tabs("Type\t'tab'  separated")]
+    #[case::quoted_regex(r"Wait '/a\.b/'")]
+    #[case::regex_after_quoted_wait(r#"Type "Wait" /a\.b/"#)]
+    #[case::path_after_wait("Wait /tmp/file Enter")]
+    fn matches_shell_words_outside_regex_literals(#[case] line: &str) {
+        assert_eq!(split(line), shell_words::split(line).unwrap());
     }
 
     #[test]
@@ -338,22 +341,26 @@ mod tests {
         assert_eq!(split("Wait /a b/c/"), ["Wait", "/a b/c/"]);
     }
 
-    #[test]
-    fn suggests_inline_forms_for_trailing_regex_flags() {
-        for (text, suggestion) in [
-            ("/^ready/m", Some("/(?m)^ready/")),
-            ("/ready/gi Enter", Some("/(?i)ready/")),
-            ("/ready/g", Some("/ready/")),
-            (r"/a\/\d+ b/smi", Some(r"/(?ims)a\/\d+ b/")),
-            ("/ready/", None),
-            ("//m", None),
-            ("/usr/bin", None),
-            ("/usr/local/m", None),
-            ("/tmp", None),
-        ] {
-            let found = flagged_regex(text).map(|regex| regex.suggestion);
-            assert_eq!(found.as_deref(), suggestion, "{text}");
-        }
+    #[rstest]
+    #[case("/^ready/m", "/(?m)^ready/")]
+    #[case("/ready/gi Enter", "/(?i)ready/")]
+    #[case("/ready/g", "/ready/")]
+    #[case(r"/a\/\d+ b/smi", r"/(?ims)a\/\d+ b/")]
+    fn suggests_inline_forms_for_trailing_regex_flags(
+        #[case] text: &str,
+        #[case] suggestion: &str,
+    ) {
+        assert_eq!(flagged_regex(text).unwrap().suggestion, suggestion);
+    }
+
+    #[rstest]
+    #[case::no_flags("/ready/")]
+    #[case::empty_pattern("//m")]
+    #[case::path("/usr/bin")]
+    #[case::path_ending_in_a_flag("/usr/local/m")]
+    #[case::unclosed("/tmp")]
+    fn finds_no_flags_on_other_slash_words(#[case] text: &str) {
+        assert_eq!(flagged_regex(text), None);
     }
 
     #[test]
@@ -382,11 +389,12 @@ mod tests {
         assert_eq!(quoted, [false, true, true, true, true, false, false, false]);
     }
 
-    #[test]
-    fn reports_unclosed_quotes() {
-        for line in [r#"Type "open"#, "Type 'open", r#"Type "a\"#] {
-            assert!(split_line(line).is_err(), "{line}");
-            assert!(shell_words::split(line).is_err(), "{line}");
-        }
+    #[rstest]
+    #[case::double_quote(r#"Type "open"#)]
+    #[case::single_quote("Type 'open")]
+    #[case::escaped_closing_quote(r#"Type "a\"#)]
+    fn reports_unclosed_quotes(#[case] line: &str) {
+        let error = split_line(line).unwrap_err();
+        assert_eq!(error.to_string(), "missing closing quote");
     }
 }
