@@ -19,6 +19,8 @@
   and refreshing the hero recording and example media.
 - [Module design](module-design.md): feature ownership, extending modules, choosing siblings or
   children, and reviewing boundaries and size.
+- [Code conventions](conventions/code.md): how functions, types, and changes should read.
+- [Testing conventions](conventions/testing.md): linear tests, named cases, and regression tests.
 - [Pull request descriptions](pr-writing.md): caller context, scannable behavior, visual evidence,
   and validation reporting.
 
