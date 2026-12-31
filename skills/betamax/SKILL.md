@@ -42,12 +42,10 @@ Otherwise, choose a prebuilt install that fits the environment:
 - With no package manager: unpack the matching archive from [GitHub Releases][releases].
   On Windows, keep the archive's files together so Betamax can use the bundled console host.
 
-If Cargo reports `no such command: binstall`, use a different prebuilt method or get the
-installer from the [cargo-binstall installation guide][binstall]. It offers prebuilt installers
-that avoid compiling `cargo-binstall` on an older Rust toolchain. Use
-`cargo install betamax --locked` when building from source fits the environment. See the
-[install guide][install] for details. If installation needs user action, explain what is missing
-and give the matching command.
+If `cargo binstall` is unavailable, see the [cargo-binstall installation guide][binstall] or
+choose another prebuilt method. Use `cargo install betamax --locked` when building from source
+fits the environment. See the [Betamax install guide][install] for details. If installation
+needs user action, explain what is missing and give the matching command.
 
 [binstall]: https://github.com/cargo-bins/cargo-binstall#installation
 [install]: https://www.joshka.net/betamax/quick-start/#install

@@ -3,23 +3,6 @@ title: FAQ
 description: Troubleshoot Betamax installation and learn how to use its skill in Codex.
 ---
 
-## Why did cargo install cargo-binstall fail?
-
-There are two separate packages. `cargo install cargo-binstall` compiles the installer, and
-its Rust requirement can be higher than Betamax's. If the installer fails to build, Cargo
-may then report `no such command: binstall` because that subcommand was never installed.
-
-- To keep your current Rust toolchain, use a prebuilt installer from the
-  [cargo-binstall installation guide][binstall]. You can also skip Cargo entirely and use
-  another [prebuilt Betamax install](../quick-start/#install).
-- If you use rustup and can update your toolchain, run `rustup update stable` and try
-  `cargo +stable install cargo-binstall --locked` before running `cargo binstall betamax`.
-- If Cargo reports an older compatible installer version, you can pin that version. For
-  example, if it recommends 1.27.0, run `cargo install cargo-binstall --version '=1.27.0' --locked`.
-  Use the version Cargo reports for your toolchain.
-- To compile Betamax directly, use `cargo install betamax --locked`.
-  Its compiler requirements depend on the Betamax release and its dependencies.
-
 ## Why does Betamax still report an older version?
 
 If you install through more than one tool, your shell runs the first `betamax` it finds on
@@ -67,7 +50,6 @@ table in `~/.codex/config.toml` and start a fresh session. Codex still decides w
 omit_skill_descriptions = false
 ```
 
-[binstall]: https://github.com/cargo-bins/cargo-binstall#installation
 [codex-change]: https://github.com/openai/codex/pull/65812
 [codex-issue]: https://github.com/openai/codex/issues/67374
 [codex-release]: https://github.com/openai/codex/releases/tag/rust-v0.176.0

@@ -56,9 +56,8 @@ Choose an install method for your machine.
 
 `cargo binstall` is a Cargo subcommand provided by the separate `cargo-binstall` tool. It looks
 up Betamax on crates.io and downloads the prebuilt binary for your platform from GitHub Releases.
-If Cargo says `no such command: binstall`, install the tool first using its [installation guide][cargo-binstall].
-That guide includes prebuilt options if your Rust compiler is too old to build the installer.
-See [installation troubleshooting](../faq/#why-did-cargo-install-cargo-binstall-fail).
+If Cargo says `no such command: binstall`, follow the
+[cargo-binstall installation guide][binstall-install] or choose another method above.
 
 On Windows, choose the `x86_64-pc-windows-msvc` archive and keep its files together. A
 `cargo binstall` install copies only `betamax.exe`. The archive also includes the
@@ -226,5 +225,6 @@ betamax themes --markdown
 
 </div>
 
+[binstall-install]: https://github.com/cargo-bins/cargo-binstall#installation
 [cargo-binstall]: https://github.com/cargo-bins/cargo-binstall
 [releases]: https://github.com/joshka/betamax/releases/latest
