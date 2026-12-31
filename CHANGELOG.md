@@ -5,6 +5,12 @@ versions and identify the core version shipped in the release lockfile.
 
 ## [Unreleased]
 
+## [0.7.1](https://github.com/joshka/betamax/compare/betamax-v0.7.0...betamax-v0.7.1) - 2026-12-31
+
+### Fixed
+
+- keep Windows from holding typed input ([#447](https://github.com/joshka/betamax/pull/447))
+
 ## [0.7.0](https://github.com/joshka/betamax/compare/betamax-v0.6.1...betamax-v0.7.0) - 2026-12-29
 
 Betamax now runs on Windows. Tapes start in `cmd` unless they set another shell, and PowerShell and Git for Windows' bash work too.
