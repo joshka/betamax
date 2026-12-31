@@ -8,6 +8,9 @@ Give your coding agent a Betamax tape and it can run your TUI, inspect screensho
 cells, and replay interactions after each change. Keep the tape for CI, then slow the recording down
 for a PR or documentation.
 
+[Set up the Betamax skill](#install-the-agent-skill) to give your agent this workflow. The guide
+includes a prompt you can paste into Codex to install the skill and add an `AGENTS.md` rule.
+
 In [ratatui-diff's sticky-header PR](https://github.com/joshka/ratatui-diff/pull/26), scrolling
 used to push the file path and change counts off screen. The new option keeps them above the
 source:
@@ -73,6 +76,28 @@ gh skill install joshka/betamax betamax --pin main --agent claude-code --scope u
 `--pin main` installs from the current development branch. Run the same command with `--force`
 to update an existing copy. Start a fresh agent session after installing.
 
+### Ask Codex to set it up
+
+Paste this prompt into Codex from the project where you want to use Betamax.
+
+```text title="Codex setup prompt"
+Install the Betamax skill for me by running:
+gh skill install joshka/betamax betamax --pin main --agent codex --scope user
+
+Check whether the Betamax CLI is on PATH. If it is missing, install it using
+https://www.joshka.net/betamax/quick-start/#install and verify with betamax --version.
+
+Add this rule to the existing instructions in the repository's root AGENTS.md,
+or create that file if needed:
+
+Before editing anything that changes what a terminal app displays or how it responds to input,
+load and follow the betamax skill. Capture and show the current screen before editing, then replay
+the same interaction and show the result as you work.
+```
+
+To apply the rule across your projects, replace the repository's root `AGENTS.md` in the
+prompt with your global Codex instructions file. See the scope choices below.
+
 ## Use the skill for a task
 
 Name the skill explicitly when you want to use it for one task. In Codex, type `$betamax` or
@@ -86,8 +111,17 @@ In Claude Code, use `/betamax Keep the file path visible while scrolling.`
 
 ## Use the skill for every visible terminal change
 
-Paste this into the root `AGENTS.md` for Codex or `CLAUDE.md` for Claude Code. Install the
-skill for each agent that will use the project rule.
+Install the skill for each agent that will use the rule. Choose where to put the rule.
+
+- **One repository in Codex.** Add it to the root `AGENTS.md`. Commit the rule if you want to
+  share it with collaborators.
+- **All your repositories in Codex.** Add it to `~/.codex/AGENTS.md`, or use
+  `$CODEX_HOME/AGENTS.md` if you set a custom Codex home. If that location already has an active
+  `AGENTS.override.md`, add the rule there. See the
+  [Codex instructions guide](https://developers.openai.com/codex/guides/agents-md).
+- **One repository in Claude Code.** Add it to the root `CLAUDE.md`.
+
+Start a fresh session after updating the rule.
 
 ```md title="Project instructions"
 Before editing anything that changes what a terminal app displays or how it responds to input,

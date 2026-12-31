@@ -1,14 +1,7 @@
 ---
 title: FAQ
-description: Choose a recording tool, troubleshoot installation, and use the Betamax skill in Codex.
+description: Troubleshoot Betamax installation and learn how to use its skill in Codex.
 ---
-
-## When should I use Betamax?
-
-Use asciinema to record a terminal session as it happens, or `agg` to turn an existing
-asciinema `.cast` into a GIF. Use Betamax when you want to replay the same demo or test.
-Its tape can wait for the app to be ready before sending input, then save GIFs, screenshots,
-and terminal state that you can check in CI. See [Compare recording tools](../recording-tools/).
 
 ## Why did cargo install cargo-binstall fail?
 
@@ -62,8 +55,9 @@ to see” may skip Betamax even when the skill is installed. See the
 [report on missed activations][codex-issue].
 
 For one task, invoke `$betamax` explicitly. For a project where you want visual checks on every
-terminal change, copy the [project instructions][project-rule] into the root `AGENTS.md` and
-install the skill for the agent running the task.
+terminal change, install the skill and add the [copyable rule][project-rule] to the repository's
+`AGENTS.md` or your global `~/.codex/AGENTS.md`. The guide includes a prompt you can paste into
+Codex to do the setup for you.
 
 To restore descriptions in the Codex CLI catalog, set this under the existing `[features]`
 table in `~/.codex/config.toml` and start a fresh session. Codex still decides which skill to use.
