@@ -1,34 +1,49 @@
 ---
 title: Compare recording tools
-description: Choose between Betamax, asciinema, and agg for terminal recordings, demos, and tests.
+description: Choose between running a repeatable terminal test or demo and recording a live session.
 ---
 
-| If you want to…                                                           | Use                    |
-| ------------------------------------------------------------------------- | ---------------------- |
-| Record the terminal session you’re doing now and share it in a web player | [asciinema][asciinema] |
-| Turn an existing asciinema `.cast` into an animated GIF                   | [`agg`][agg]           |
-| Script a demo you can rerun after changing the app                        | Betamax                |
-| Drive an interactive app in CI and check what appeared in the terminal    | Betamax                |
+| If you want to…                                                             | Use                    |
+| --------------------------------------------------------------------------- | ---------------------- |
+| Drive the app yourself and share a recording of that session                | [asciinema][asciinema] |
+| Turn an existing asciicast into an animated GIF                             | [`agg`][agg]           |
+| Rerun the same interaction against a new build and check the app's behavior | Betamax                |
+| Regenerate screenshots or a demo from the same scripted interaction         | Betamax                |
 
-## Why choose Betamax over asciinema and agg?
+## Run the interaction again with Betamax
 
-Choose Betamax when you expect to run the same terminal session again. A [tape file][tapes]
-describes the commands to run, which keys to press, and what output to wait for. For example, a
-tape can wait for a full-screen app to display `Ready` before pressing the next key. Keep the
-tape with your source so you can rerun it locally or [in CI][action] when the app changes.
+A [Betamax tape][tapes] describes a scenario you can run against the current build. Betamax starts
+the app in a pseudo-terminal (PTY), sends scripted input, and renders the terminal output. A tape
+can wait for the app to show a prompt before typing, then assert that the resulting screen contains
+the expected text or that specific cells have the expected styles. A failed assertion or a timed-out
+wait fails the run. See [Terminal testing][testing].
 
-One run can produce a GIF for your README, a screenshot at a checkpoint, and a
-[terminal state snapshot][testing] for assertions on text, scrollback, or styles. See the
-[output formats][outputs] for other options. If you already have a `.cast` and just need a GIF,
-`agg` is the direct path.
+Keep the tape with the app. Run it locally to verify a change or [in CI][action] to catch a
+regression. An agent can replay the same interaction before and after editing, inspect screenshots
+and terminal state, and show the result for review. See [Develop a TUI with visual feedback][visual].
 
-[Render your first tape][quick-start] or see [Differences from VHS][vhs] if you already have VHS tapes.
+The same scenario can generate screenshots for docs, a GIF or video for a demo or PR, and JSON
+snapshots of terminal state for more detailed checks. See [output formats][outputs] or
+[render your first tape][quick-start].
+
+## Record a live session with asciinema
+
+Run `asciinema rec demo.cast` when you want to drive the app yourself and share what happened.
+Asciinema also uses a PTY. It records a stream of timestamped terminal events to an asciicast
+(`.cast`), which you can play back in a terminal or embed in a web player. Playback displays the
+saved session. A Betamax tape runs the interaction again against the app.
+See [How asciinema works][asciinema-pty].
+
+Use [`agg`][agg] to render a saved asciicast as an animated GIF. If you already have VHS tapes,
+see [Differences from VHS][vhs] for how to run them with Betamax.
 
 [action]: ../testing/github-action/
 [agg]: https://docs.asciinema.org/manual/agg/
 [asciinema]: https://docs.asciinema.org/getting-started/
+[asciinema-pty]: https://docs.asciinema.org/how-it-works/
 [outputs]: ../authoring/outputs/
 [quick-start]: ../quick-start/
 [tapes]: ../authoring/tape-files/
 [testing]: ../testing/terminal-testing/
 [vhs]: ../reference/vhs-differences/
+[visual]: ../testing/visual-development/
