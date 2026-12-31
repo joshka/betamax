@@ -58,6 +58,9 @@ rustup toolchain install nightly --component rustfmt
 mise run fmt
 ```
 
+Before writing Rust code, read [Code conventions](docs/conventions/code.md). In short: code reads
+from top to bottom, and each function stays at one level of abstraction.
+
 ### Module ownership
 
 Before adding substantial Rust code, extending a feature, or creating or extracting modules, read
@@ -71,6 +74,9 @@ should explain behavior, return values, edge cases, and examples where useful. M
 with `rumdl` (`.config/rumdl.toml`); wrap prose at 100 columns and keep tables aligned.
 
 ## Testing Guidelines
+
+Before writing tests, read [Testing conventions](docs/conventions/testing.md). In short: tests are
+linear, with no loops or branches, and compare whole values.
 
 Use Rust unit, integration, and doc tests for library behavior. Add or update tape examples when a
 change affects tape syntax, settings, rendering, or output formats. Use `State <path>.json` and
