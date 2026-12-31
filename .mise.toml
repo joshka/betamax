@@ -1,5 +1,5 @@
 [tools]
-rumdl = "0.4.3"
+rumdl = "0.4.4"
 node = "lts"
 pnpm = "10.34.10"
 
