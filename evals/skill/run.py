@@ -63,9 +63,12 @@ TRIGGERS = {
     "does ./chores restore the terminal if it crashes? just checking": False,
 }
 
-# The line README.md suggests for a project's AGENTS.md or CLAUDE.md, tested with --hint.
-HINT = ("Before changing anything visible in the terminal UI, load the betamax skill "
-        "and show me pictures as you go, starting with the current screen.\n")
+# The project instructions from the visual development guide, tested with --hint.
+HINT = (
+    "Before editing anything that changes what a terminal app displays or how it responds to input,\n"
+    "load and follow the betamax skill. Capture and show the current screen before editing, then replay\n"
+    "the same interaction and show the result as you work.\n"
+)
 
 # Mutations of the fixture. Each is one plausible regression that a useful tape should catch.
 DOWN_IGNORED = ('key == "j"', 'key == "J"')

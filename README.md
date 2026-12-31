@@ -13,6 +13,7 @@ as GIFs, screenshots, videos, and JSON snapshots for tests, on macOS, Linux, and
 | See what Betamax does             | The [docs site][docs-site] or the [crates.io page][crate]            |
 | Install and render a first tape   | [Quick start][quick-start]                                           |
 | Write tapes                       | [Writing tapes][tape-files] and the [Tape reference][tape-reference] |
+| Use Betamax with a coding agent   | [Install the agent skill][agent-skill]                               |
 | Test a terminal app               | [Terminal testing][terminal-testing] and [State JSON][state-json]    |
 | Render tapes on pull requests     | [GitHub Action][github-action]                                       |
 | Move tapes over from VHS          | [Differences from VHS][vhs-differences]                              |
@@ -42,6 +43,7 @@ runs the CI checks. Before changing this file or the crate READMEs, see
 Betamax is licensed under MIT or Apache-2.0. Third-party notices are in
 [THIRD_PARTY.md](THIRD_PARTY.md).
 
+[agent-skill]: https://www.joshka.net/betamax/testing/visual-development/#install-the-agent-skill
 [core-docs]: https://docs.rs/betamax-core
 [crate]: https://crates.io/crates/betamax
 [development]: https://www.joshka.net/betamax/reference/development/

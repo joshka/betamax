@@ -1,0 +1,57 @@
+---
+title: FAQ
+description: Troubleshoot Betamax installation and learn how to use its skill in Codex.
+---
+
+## Why does Betamax still report an older version?
+
+If you install through more than one tool, your shell runs the first `betamax` it finds on
+`PATH`. Run `betamax --version` in the same shell where you run tapes. To see which binary it
+selected, run `command -v betamax` in a POSIX shell or `Get-Command betamax` in PowerShell.
+Update that installation or put the directory for the desired binary earlier on `PATH`.
+
+## What does a prebuilt install verify?
+
+`cargo binstall betamax` uses the download URL declared by the Betamax crate. It fetches the
+archive for your platform from [GitHub Releases][releases]. To verify a downloaded archive's
+GitHub build provenance separately, run:
+
+```sh
+gh attestation verify "$archive" --repo joshka/betamax
+```
+
+Set `archive` to the path of the downloaded `.tgz` file. This checks the archive against a
+build attestation from the Betamax repository. If you use mise's `packslip` backend, it checks
+the archive against the signed release manifest. With the standalone Packslip CLI, you can also
+pin the release signer when installing:
+
+```sh
+packslip install github.com/joshka/betamax --pin ps1_bhdbr6k4ktbuamxnsuhnrmnl6q
+```
+
+## Why didn't Codex use the Betamax skill?
+
+Starting in [Codex CLI 0.176.0][codex-release], the default model-facing catalog includes skill
+names and locations but omits their descriptions. A request like “make the selected row easier
+to see” may skip Betamax even when the skill is installed. See the
+[Codex change that set this default][codex-change] and the
+[report on missed activations][codex-issue].
+
+For one task, invoke `$betamax` explicitly. For a project where you want visual checks on every
+terminal change, install the skill and add the [copyable rule][project-rule] to the repository's
+`AGENTS.md` or your global `~/.codex/AGENTS.md`. The guide includes a prompt you can paste into
+your coding agent to do the setup for you.
+
+To restore descriptions in the Codex CLI catalog, set this under the existing `[features]`
+table in `~/.codex/config.toml` and start a fresh session. Codex still decides which skill to use.
+
+```toml
+[features]
+omit_skill_descriptions = false
+```
+
+[codex-change]: https://github.com/openai/codex/pull/65812
+[codex-issue]: https://github.com/openai/codex/issues/67374
+[codex-release]: https://github.com/openai/codex/releases/tag/rust-v0.176.0
+[project-rule]: ../testing/visual-development/#use-the-skill-for-every-visible-terminal-change
+[releases]: https://github.com/joshka/betamax/releases

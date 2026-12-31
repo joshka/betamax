@@ -51,6 +51,7 @@ export default defineConfig({
             { label: 'Quick start', slug: 'quick-start' },
             { label: 'Examples', slug: 'examples' },
             { label: 'Compare recording tools', slug: 'recording-tools' },
+            { label: 'FAQ', slug: 'faq' },
           ],
         },
         {

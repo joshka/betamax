@@ -57,7 +57,9 @@ is set, which it is during the evals.
   already passes, the line costs context and buys nothing.
 - Read `transcript.jsonl` before believing a failure. Early graders failed correct work because it
   was saved somewhere unexpected.
-- Check whether the skill loaded before editing its body. If it didn't, the description is at fault.
+- Check whether the skill loaded before editing its body. Codex CLI 0.176.0 began omitting
+  descriptions from the default model-facing catalog. Compare the default trigger run with
+  `--hint` to test the project rule. See [Codex PR #65812](https://github.com/openai/codex/pull/65812).
 - Try more than one model, including small ones and low effort.
 - Don't tune against `resize`. It is held out to show whether the skill helps with tasks it wasn't
   written for.

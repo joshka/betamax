@@ -28,9 +28,33 @@ tapes run unchanged. What differs:
 - The default look has a window frame and margin. `Set Preset Bare` removes them.
 - `Wait` takes plain text in quotes as well as a `/regex/`.
 
+## Check the CLI first
+
+Run `betamax --version` before building a tape. Use a current release. Check the tape with
+`betamax validate` if you are unsure whether the installed version supports a command.
+
+If the CLI is missing or needs an update, use the project's install method if it has one.
+Otherwise, choose a prebuilt install that fits the environment:
+
+- Homebrew: `brew install joshka/tap/betamax`
+- mise: `mise use -g packslip:joshka/betamax`
+- With the separate `cargo-binstall` tool already installed: `cargo binstall betamax`
+- With no package manager: unpack the matching archive from [GitHub Releases][releases].
+  On Windows, keep the archive's files together so Betamax can use the bundled console host.
+
+If `cargo binstall` is unavailable, see the [cargo-binstall installation guide][binstall] or
+choose another prebuilt method. Use `cargo install betamax --locked` when building from source
+fits the environment. See the [Betamax install guide][install] for details. If installation
+needs user action, explain what is missing and give the matching command.
+
+[binstall]: https://github.com/cargo-bins/cargo-binstall#installation
+[install]: https://www.joshka.net/betamax/quick-start/#install
+[releases]: https://github.com/joshka/betamax/releases/latest
+
 ## Show the user as you go
 
-When a change is visible on screen, give the user pictures of it during the work:
+When a change is visible on screen or affects terminal input, give the user pictures of it during
+the work:
 
 1. **Before editing**, write a tape that reaches the screen you are about to change, and send the
    user that picture with a line on what you plan to do to it. Send it before the first edit: this
@@ -39,11 +63,6 @@ When a change is visible on screen, give the user pictures of it during the work
    what changed or what still looks wrong.
 3. **In the final reply**, show the result: before and after PNGs for a layout change, a GIF for
    anything that moves or responds to input.
-
-If `betamax` is missing or too old, say so once and offer whichever of these fits the user's setup:
-`brew install joshka/tap/betamax`, `mise use -g packslip:joshka/betamax`, or
-`cargo binstall betamax`. It is too old for this skill if `betamax run` doesn't start by printing
-its version, as in `betamax 0.5.0: running x.tape`.
 
 An update is a message with the picture embedded in it, sent between tool calls. "I'll capture the
 current screen first" is not an update, because the user still can't see anything. Opening the PNG
