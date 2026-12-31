@@ -1980,6 +1980,26 @@ Wait+Screen ready WindowTitle final"#,
     }
 
     #[test]
+    fn reads_a_backtick_chord() {
+        let tape = Tape::parse("Ctrl+`").unwrap();
+        let ctrl = KeyModifiers {
+            ctrl: true,
+            ..KeyModifiers::default()
+        };
+        assert_eq!(
+            tape.commands,
+            [Command::Key {
+                key: Key::Press {
+                    key: KeyCode::Char('`'),
+                    modifiers: ctrl,
+                },
+                delay: None,
+                count: 1,
+            }]
+        );
+    }
+
+    #[test]
     fn rejects_key_tokens_with_unknown_parts_or_several_keys() {
         for name in [
             "Ctrl+Foo+C",

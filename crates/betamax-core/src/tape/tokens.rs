@@ -379,6 +379,26 @@ mod tests {
         assert_eq!(split(r#"En"ter" "Type"x"#), ["Enter", "Typex"]);
     }
 
+    #[rstest]
+    #[case::alone("`")]
+    #[case::unclosed("`open")]
+    #[case::inside_a_word("a`b`c")]
+    #[case::code_fence("```rust")]
+    #[case::key_chord("Ctrl+`")]
+    fn keeps_other_backticks(#[case] word: &str) {
+        assert_eq!(split(word), [word]);
+    }
+
+    #[test]
+    fn keeps_backticks_inside_single_quotes() {
+        assert_eq!(split("Type 'echo `date`'"), ["Type", "echo `date`"]);
+    }
+
+    #[test]
+    fn keeps_backticks_inside_double_quotes() {
+        assert_eq!(split(r#"Type "echo `date`""#), ["Type", "echo `date`"]);
+    }
+
     #[test]
     fn marks_quoted_and_escaped_words() {
         let quoted: Vec<_> = split_line(r#"Wait "Enter" 'q' \x En"ter" Enter Wait /a b/"#)
