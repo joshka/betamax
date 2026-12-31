@@ -9,7 +9,7 @@ cells, and replay interactions after each change. Keep the tape for CI, then slo
 for a PR or documentation.
 
 [Set up the Betamax skill](#install-the-agent-skill) to give your agent this workflow. The guide
-includes a prompt you can paste into Codex to install the skill and add an `AGENTS.md` rule.
+includes a prompt you can paste into your agent to install the skill and add a project rule.
 
 In [ratatui-diff's sticky-header PR](https://github.com/joshka/ratatui-diff/pull/26), scrolling
 used to push the file path and change counts off screen. The new option keeps them above the
@@ -76,27 +76,27 @@ gh skill install joshka/betamax betamax --pin main --agent claude-code --scope u
 `--pin main` installs from the current development branch. Run the same command with `--force`
 to update an existing copy. Start a fresh agent session after installing.
 
-### Ask Codex to set it up
+### Ask your agent to set it up
 
-Paste this prompt into Codex from the project where you want to use Betamax.
+Paste this prompt into your coding agent from the project where you want to use Betamax.
 
-```text title="Codex setup prompt"
-Install the Betamax skill for me by running:
-gh skill install joshka/betamax betamax --pin main --agent codex --scope user
+```text title="Setup prompt"
+Install the Betamax skill from https://github.com/joshka/betamax/tree/main/skills/betamax
+at user scope using the skill installation method supported by this agent.
 
 Check whether the Betamax CLI is on PATH. If it is missing, install it using
 https://www.joshka.net/betamax/quick-start/#install and verify with betamax --version.
 
-Add this rule to the existing instructions in the repository's root AGENTS.md,
-or create that file if needed:
+Add the following rule to the project's instruction file that this agent reads.
+Preserve any existing instructions:
 
 Before editing anything that changes what a terminal app displays or how it responds to input,
 load and follow the betamax skill. Capture and show the current screen before editing, then replay
 the same interaction and show the result as you work.
 ```
 
-To apply the rule across your projects, replace the repository's root `AGENTS.md` in the
-prompt with your global Codex instructions file. See the scope choices below.
+To apply the rule across your projects, ask the agent to use its global instruction file instead.
+See the [scope choices below](#use-the-skill-for-every-visible-terminal-change).
 
 ## Use the skill for a task
 
