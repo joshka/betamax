@@ -86,14 +86,16 @@ a clear error.
 
 ## Same syntax, different behavior
 
-These tapes parse, but run differently or print a warning that VHS doesn't.
+VHS accepts these tapes, but Betamax runs them differently, warns, or rejects them.
 
 | VHS tape uses                         | What happens in Betamax                         | Change it to                                |
 | ------------------------------------- | ----------------------------------------------- | ------------------------------------------- |
 | `Env` or `Require` after commands     | Warns; `Require` is checked, VHS skips it       | Move them to the top                        |
 | `Type "a" "b"` (several strings)      | Types `a b`, as VHS does, and warns             | One string: `Type "a b"`                    |
 | `Env` before a `Set`                  | `Set` applies; VHS ignores it                   | Nothing                                     |
-| Backtick strings or `\` in `"…"`      | Strings follow shell quoting rules              | Single quotes for literal text: `'C:\path'` |
+| `\` in `"…"`                          | Double quotes follow shell quoting rules        | Single quotes for literal text: `'C:\path'` |
+| A string with no closing quote        | Fails; VHS uses the rest of the line            | Add the closing quote                       |
+| `Ctrl+"c"` (a quoted key)             | Fails; quoted text is never a key               | `Ctrl+c`                                    |
 | `Output frames.png`                   | Writes one PNG of the final frame               | `Output frames/` for a frames directory     |
 
 `vhs new` replaces an existing tape without asking. `betamax new` fails instead; pass `--force` to

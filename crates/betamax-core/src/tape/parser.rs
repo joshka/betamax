@@ -1947,6 +1947,19 @@ Wait+Screen ready WindowTitle final"#,
     }
 
     #[test]
+    fn treats_a_backtick_string_as_text() {
+        let tape = Tape::parse("Wait+Screen `Enter`").unwrap();
+        assert_eq!(
+            tape.commands,
+            [Command::Wait {
+                target: WaitTarget::Screen,
+                pattern: Some(WaitPattern::Contains("Enter".to_string())),
+                timeout: None,
+            }]
+        );
+    }
+
+    #[test]
     fn rejects_quoted_text_where_a_command_starts() {
         for (source, text) in [(r#"Wait+Screen "a" "b""#, "b"), (r#""Enter""#, "Enter")] {
             let error = Tape::parse(source).unwrap_err().to_string();
@@ -1976,6 +1989,26 @@ Wait+Screen ready WindowTitle final"#,
                 press(KeyCode::Function(5), true, true, true),
                 press(KeyCode::Char('/'), false, true, false),
             ]
+        );
+    }
+
+    #[test]
+    fn reads_a_backtick_chord() {
+        let tape = Tape::parse("Ctrl+`").unwrap();
+        let ctrl = KeyModifiers {
+            ctrl: true,
+            ..KeyModifiers::default()
+        };
+        assert_eq!(
+            tape.commands,
+            [Command::Key {
+                key: Key::Press {
+                    key: KeyCode::Char('`'),
+                    modifiers: ctrl,
+                },
+                delay: None,
+                count: 1,
+            }]
         );
     }
 

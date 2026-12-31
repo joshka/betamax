@@ -35,6 +35,7 @@ line 2: betamax 0.5.0 has no command `MouseTeleport`
 - One physical line may contain more than one command, such as `Type "echo hi" Enter`.
 - A word with quotes or backslash escapes is always text, never a command: `"Enter"` is the text
   `Enter`. Quoted text where a command should start is an error.
+- VHS's backtick-quoted strings work too, and keep their text exactly as written.
 - Startup commands belong before runtime commands.
 - A [`Betamax <version>`](#betamax-version) line, if there is one, comes before every other command.
 

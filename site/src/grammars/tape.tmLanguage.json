@@ -70,7 +70,7 @@
       }
     },
     "path-command": {
-      "match": "\\b(Output|Screenshot|State|Source|AssertState|Require)\\b(?:\\s+([^\\s\"']+))?",
+      "match": "\\b(Output|Screenshot|State|Source|AssertState|Require)\\b(?:\\s+([^\\s\"'`]+))?",
       "captures": {
         "1": { "name": "keyword.control.command.tape" },
         "2": { "name": "string.unquoted.path.tape" }
@@ -137,6 +137,15 @@
           "end": "'",
           "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.tape" } },
           "endCaptures": { "0": { "name": "punctuation.definition.string.end.tape" } }
+        },
+        {
+          "comment": "VHS backtick strings. A backtick after `+` is a key.",
+          "name": "string.quoted.other.tape",
+          "match": "(?<!\\+)(`)[^`]*(`)",
+          "captures": {
+            "1": { "name": "punctuation.definition.string.begin.tape" },
+            "2": { "name": "punctuation.definition.string.end.tape" }
+          }
         }
       ]
     },

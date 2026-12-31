@@ -67,6 +67,7 @@ criterion.workspace = true
 image = { workspace = true, features = ["gif"] }
 indoc.workspace = true
 insta.workspace = true
+rstest.workspace = true
 
 [[bench]]
 name = "render"

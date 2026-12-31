@@ -13,6 +13,10 @@
 //! As in VHS, `Set Theme` also takes an unquoted `{...}` object on one line.
 //!
 //! As in VHS, a command that takes a string may be followed directly by it: `Type"text"`.
+//!
+//! VHS also quotes strings with backticks. A backtick at the start of a word opens a string that is
+//! kept exactly as written up to the next backtick. Inside a word it is an ordinary character, so
+//! `` Ctrl+` `` is a key.
 
 use std::fmt;
 use std::ops::Deref;
@@ -89,6 +93,14 @@ fn next_token(raw_words: &[&str], rest: &str) -> Result<(Token, usize), Unclosed
         };
         return Ok((token, len));
     }
+    if let Some(string) = backtick_string(rest)? {
+        let token = Token {
+            text: string.to_string(),
+            quoted: true,
+            flagged_regex: None,
+        };
+        return Ok((token, string.len() + 2));
+    }
     let (text, len) = shell_word(rest)?;
     let token = Token {
         text,
@@ -148,15 +160,31 @@ fn theme_object_len(text: &str) -> Option<usize> {
     text.strip_prefix('{')?.find('}').map(|index| index + 2)
 }
 
+/// Contents of a backtick string at the start of `text`.
+///
+/// A backtick on its own, with no other after it, is a key and not an unclosed string.
+fn backtick_string(text: &str) -> Result<Option<&str>, UnclosedQuote> {
+    let Some(body) = text.strip_prefix('`') else {
+        return Ok(None);
+    };
+    if let Some((string, _)) = body.split_once('`') {
+        return Ok(Some(string));
+    }
+    if body.is_empty() || body.starts_with(is_separator) {
+        return Ok(None);
+    }
+    Err(UnclosedQuote)
+}
+
 /// Length of a string-taking command written directly before its quoted string.
 fn command_before_string_len(text: &str) -> Option<usize> {
-    let len = text.find(|ch| is_separator(ch) || matches!(ch, '"' | '\'' | '\\'))?;
+    let len = text.find(|ch| is_separator(ch) || matches!(ch, '"' | '\'' | '`' | '\\'))?;
     let name = text[..len].split('@').next()?;
     let takes_string = matches!(
         name,
         "Type" | "Output" | "Require" | "Copy" | "Source" | "Screenshot" | "Screenshot+Mouse"
     );
-    (takes_string && text[len..].starts_with(['"', '\''])).then_some(len)
+    (takes_string && text[len..].starts_with(['"', '\'', '`'])).then_some(len)
 }
 
 /// Length of a `/regex/` literal at the start of `text`, if it has a closing `/` at a word end.
@@ -283,7 +311,12 @@ fn shell_word(text: &str) -> Result<(String, usize), UnclosedQuote> {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
+
+    /// Characters that need quoting or escaping outside a backtick string.
+    const SPECIAL_CHARACTERS: &str = r#"" ' \ #"#;
 
     fn split(line: &str) -> Vec<String> {
         split_line(line)
@@ -293,21 +326,22 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn matches_shell_words_outside_regex_literals() {
-        for line in [
-            r#"Type "echo hi" Enter Sleep 1s"#,
-            r#"Type 'it''s' "a \"b\" \$c \d" e\ f g\\h"#,
-            r#"Caption "" Type x # trailing comment"#,
-            r##"Type a#b "#" '#'"##,
-            r#"Output /tmp/a\ b.gif Type /x\.y/ trailing\"#,
-            "Type\t\"tab\"  separated",
-            r#"Wait+Screen "/v[0-9]+\.[0-9]+/" Wait '/a\.b/'"#,
-            r#"Type "Wait" /a\.b/"#,
-            r"Wait /tmp/file Enter",
-        ] {
-            assert_eq!(split(line), shell_words::split(line).unwrap(), "{line}");
-        }
+    #[rstest]
+    #[case::double_quotes(r#"Type "echo hi" Enter"#)]
+    #[case::adjacent_single_quotes("Type 'it''s'")]
+    #[case::escapes_in_double_quotes(r#"Type "a \"b\" \$c \d""#)]
+    #[case::unquoted_escapes(r"Type e\ f g\\h /x\.y/")]
+    #[case::trailing_backslash(r"Type trailing\")]
+    #[case::empty_string(r#"Caption "" Enter"#)]
+    #[case::comment("Enter # trailing comment")]
+    #[case::hash_inside_a_word("Type a#b")]
+    #[case::quoted_hash("Type '#'")]
+    #[case::tabs("Type\t'tab'  separated")]
+    #[case::quoted_regex(r"Wait '/a\.b/'")]
+    #[case::regex_after_quoted_wait(r#"Type "Wait" /a\.b/"#)]
+    #[case::path_after_wait("Wait /tmp/file Enter")]
+    fn matches_shell_words_outside_regex_literals(#[case] line: &str) {
+        assert_eq!(split(line), shell_words::split(line).unwrap());
     }
 
     #[test]
@@ -338,22 +372,26 @@ mod tests {
         assert_eq!(split("Wait /a b/c/"), ["Wait", "/a b/c/"]);
     }
 
-    #[test]
-    fn suggests_inline_forms_for_trailing_regex_flags() {
-        for (text, suggestion) in [
-            ("/^ready/m", Some("/(?m)^ready/")),
-            ("/ready/gi Enter", Some("/(?i)ready/")),
-            ("/ready/g", Some("/ready/")),
-            (r"/a\/\d+ b/smi", Some(r"/(?ims)a\/\d+ b/")),
-            ("/ready/", None),
-            ("//m", None),
-            ("/usr/bin", None),
-            ("/usr/local/m", None),
-            ("/tmp", None),
-        ] {
-            let found = flagged_regex(text).map(|regex| regex.suggestion);
-            assert_eq!(found.as_deref(), suggestion, "{text}");
-        }
+    #[rstest]
+    #[case("/^ready/m", "/(?m)^ready/")]
+    #[case("/ready/gi Enter", "/(?i)ready/")]
+    #[case("/ready/g", "/ready/")]
+    #[case(r"/a\/\d+ b/smi", r"/(?ims)a\/\d+ b/")]
+    fn suggests_inline_forms_for_trailing_regex_flags(
+        #[case] text: &str,
+        #[case] suggestion: &str,
+    ) {
+        assert_eq!(flagged_regex(text).unwrap().suggestion, suggestion);
+    }
+
+    #[rstest]
+    #[case::no_flags("/ready/")]
+    #[case::empty_pattern("//m")]
+    #[case::path("/usr/bin")]
+    #[case::path_ending_in_a_flag("/usr/local/m")]
+    #[case::unclosed("/tmp")]
+    fn finds_no_flags_on_other_slash_words(#[case] text: &str) {
+        assert_eq!(flagged_regex(text), None);
     }
 
     #[test]
@@ -373,6 +411,45 @@ mod tests {
     }
 
     #[test]
+    fn keeps_backtick_strings_as_written() {
+        let line = format!("Type `{SPECIAL_CHARACTERS}` Enter");
+        assert_eq!(split(&line), ["Type", SPECIAL_CHARACTERS, "Enter"]);
+    }
+
+    #[test]
+    fn reads_an_empty_backtick_string() {
+        assert_eq!(split("Caption `` Enter"), ["Caption", "", "Enter"]);
+    }
+
+    #[test]
+    fn splits_a_command_from_a_backtick_string_without_a_space() {
+        assert_eq!(split("Type`a b` Enter"), ["Type", "a b", "Enter"]);
+    }
+
+    #[test]
+    fn splits_a_backtick_string_from_a_command_without_a_space() {
+        assert_eq!(split("Type `a b`Enter"), ["Type", "a b", "Enter"]);
+    }
+
+    #[rstest]
+    #[case::alone("`")]
+    #[case::inside_a_word("a`b`c")]
+    #[case::key_chord("Ctrl+`")]
+    fn keeps_other_backticks(#[case] word: &str) {
+        assert_eq!(split(word), [word]);
+    }
+
+    #[test]
+    fn keeps_backticks_inside_single_quotes() {
+        assert_eq!(split("Type 'echo `date`'"), ["Type", "echo `date`"]);
+    }
+
+    #[test]
+    fn keeps_backticks_inside_double_quotes() {
+        assert_eq!(split(r#"Type "echo `date`""#), ["Type", "echo `date`"]);
+    }
+
+    #[test]
     fn marks_quoted_and_escaped_words() {
         let quoted: Vec<_> = split_line(r#"Wait "Enter" 'q' \x En"ter" Enter Wait /a b/"#)
             .unwrap()
@@ -382,11 +459,14 @@ mod tests {
         assert_eq!(quoted, [false, true, true, true, true, false, false, false]);
     }
 
-    #[test]
-    fn reports_unclosed_quotes() {
-        for line in [r#"Type "open"#, "Type 'open", r#"Type "a\"#] {
-            assert!(split_line(line).is_err(), "{line}");
-            assert!(shell_words::split(line).is_err(), "{line}");
-        }
+    #[rstest]
+    #[case::double_quote(r#"Type "open"#)]
+    #[case::single_quote("Type 'open")]
+    #[case::backtick("Type `open")]
+    #[case::code_fence("Type ```rust")]
+    #[case::escaped_closing_quote(r#"Type "a\"#)]
+    fn reports_unclosed_quotes(#[case] line: &str) {
+        let error = split_line(line).unwrap_err();
+        assert_eq!(error.to_string(), "missing closing quote");
     }
 }
