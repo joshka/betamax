@@ -622,7 +622,7 @@ jobs:
           cache-targets: true
 
       - name: Install cargo-zigbuild
-        uses: taiki-e/install-action@v2.91.8
+        uses: taiki-e/install-action@v2.91.9
         with:
           tool: cargo-zigbuild@0.25.1
           fallback: none
@@ -705,7 +705,7 @@ jobs:
 
       - name: Install cargo maintenance tools
         if: ${{ matrix.tools != '' }}
-        uses: taiki-e/install-action@v2.91.8
+        uses: taiki-e/install-action@v2.91.9
         with:
           tool: ${{ matrix.tools }}
           fallback: none

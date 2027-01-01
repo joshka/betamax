@@ -193,7 +193,7 @@ jobs:
           env-vars: CARGO CC CFLAGS CXX CMAKE RUST
           cache-targets: true
       - name: Install cargo-zigbuild
-        uses: taiki-e/install-action@v2.91.8
+        uses: taiki-e/install-action@v2.91.9
         with:
           # The pinned install-action must list this version. Its v2.91.4 stops at 0.25.0.
           tool: cargo-zigbuild@0.25.1
