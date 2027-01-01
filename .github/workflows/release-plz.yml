@@ -65,7 +65,7 @@ jobs:
           toolchain: stable
       - &install-mise
         name: Install mise tools
-        uses: jdx/mise-action@v5.6.2
+        uses: jdx/mise-action@v5.7.0
         with:
           install: true
       - name: Run release-plz
@@ -182,7 +182,7 @@ jobs:
           toolchain: stable
           targets: ${{ matrix.target }}
       - name: Install mise tools
-        uses: jdx/mise-action@v5.6.2
+        uses: jdx/mise-action@v5.7.0
         with:
           install: true
       - name: Cache release dependencies
@@ -193,10 +193,10 @@ jobs:
           env-vars: CARGO CC CFLAGS CXX CMAKE RUST
           cache-targets: true
       - name: Install cargo-zigbuild
-        uses: taiki-e/install-action@v2.91.5
+        uses: taiki-e/install-action@v2.91.8
         with:
           # The pinned install-action must list this version. Its v2.91.4 stops at 0.25.0.
-          tool: cargo-zigbuild@0.25.0
+          tool: cargo-zigbuild@0.25.1
           fallback: none
       # cargo-zigbuild links with Zig against glibc stubs for the `.<version>` suffix
       # and writes the binary to the usual target/<triple> directory.
@@ -350,7 +350,7 @@ jobs:
           done
       - name: Sign manifest
         id: packslip
-        uses: jdx/packslip@v1.12.1
+        uses: jdx/packslip@v1.12.2
         with:
           commit: ${{ steps.commit.outputs.sha }}
           tag: ${{ needs.prepare-release-assets.outputs.tag }}
