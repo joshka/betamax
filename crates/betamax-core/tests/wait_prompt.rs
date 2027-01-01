@@ -109,6 +109,23 @@ fn resizing_keeps_an_empty_prompt_empty() {
 }
 
 #[test]
+fn a_prompt_redrawn_after_a_resize_is_still_empty() {
+    // The Windows console host redraws the prompt shortly after the resize, on another row.
+    run_in_each_shell(
+        r#"
+        Type "seq 30"
+        Enter
+        Wait+Prompt
+        Resize 60 8
+        Sleep 500ms
+        Resize 90 12
+        Sleep 500ms
+        Wait+Prompt@1s
+        "#,
+    );
+}
+
+#[test]
 fn bash_keeps_the_marker_when_a_tape_changes_the_prompt() {
     run(
         "bash",
