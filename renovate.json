@@ -1,65 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:best-practices"
-  ],
-  "ignorePresets": [
-    "helpers:pinGitHubActionDigests"
-  ],
-  "semanticCommits": "enabled",
-  "minimumReleaseAge": "7 days",
-  "internalChecksFilter": "strict",
-  "rebaseWhen": "conflicted",
-  "major": {
-    "dependencyDashboardApproval": true
-  },
-  "packageRules": [
-    {
-      "description": "config:best-practices sets 3 days for npm, which overrides the top-level minimumReleaseAge. Keep in step with minimumReleaseAge in pnpm-workspace.yaml, or pnpm refuses to update the lockfile",
-      "matchDatasources": [
-        "npm"
-      ],
-      "matchUpdateTypes": [
-        "major",
-        "minor",
-        "patch"
-      ],
-      "minimumReleaseAge": "7 days"
-    },
-    {
-      "description": "Merge non-major Rust, docs and tool updates once required checks pass",
-      "matchUpdateTypes": [
-        "minor",
-        "patch",
-        "pin",
-        "digest",
-        "lockFileMaintenance"
-      ],
-      "automerge": true,
-      "matchManagers": [
-        "cargo",
-        "npm",
-        "mise"
-      ]
-    },
-    {
-      "description": "Actions release often, so take compatible updates once a month",
-      "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["minor", "patch", "pin", "pinDigest", "digest"],
-      "automerge": true,
-      "schedule": ["* * 1 * *"]
-    },
-    {
-      "description": "One PR per ecosystem for non-major updates; CI is slow",
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
-      "groupName": "{{manager}} non-major",
-      "groupSlug": "{{manager}}-non-major"
-    }
-  ],
+  "extends": ["github>joshka/renovate-config"],
   "constraints": {
     "ghActionsLock": "v0.4.1"
-  }
+  },
+  "semanticCommits": "enabled"
 }
