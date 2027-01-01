@@ -53,7 +53,7 @@ jobs:
           components: clippy
 
       - name: Install mise tools
-        uses: jdx/mise-action@v5.6.2
+        uses: jdx/mise-action@v5.7.0
         with:
           install: true
 
@@ -123,7 +123,7 @@ jobs:
           toolchain: stable
 
       - name: Install mise tools
-        uses: jdx/mise-action@v5.6.2
+        uses: jdx/mise-action@v5.7.0
         with:
           install: true
 
@@ -388,7 +388,7 @@ jobs:
           toolchain: stable
 
       - name: Install mise tools
-        uses: jdx/mise-action@v5.6.2
+        uses: jdx/mise-action@v5.7.0
         with:
           install: true
 
@@ -609,7 +609,7 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Install mise tools
-        uses: jdx/mise-action@v5.6.2
+        uses: jdx/mise-action@v5.7.0
         with:
           install: true
 
@@ -622,9 +622,9 @@ jobs:
           cache-targets: true
 
       - name: Install cargo-zigbuild
-        uses: taiki-e/install-action@v2.91.5
+        uses: taiki-e/install-action@v2.91.8
         with:
-          tool: cargo-zigbuild@0.25.0
+          tool: cargo-zigbuild@0.25.1
           fallback: none
 
       - name: Build CLI
@@ -691,7 +691,7 @@ jobs:
           toolchain: stable
 
       - name: Install mise tools
-        uses: jdx/mise-action@v5.6.2
+        uses: jdx/mise-action@v5.7.0
         with:
           install: true
 
@@ -705,7 +705,7 @@ jobs:
 
       - name: Install cargo maintenance tools
         if: ${{ matrix.tools != '' }}
-        uses: taiki-e/install-action@v2.91.5
+        uses: taiki-e/install-action@v2.91.8
         with:
           tool: ${{ matrix.tools }}
           fallback: none
