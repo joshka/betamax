@@ -5,6 +5,16 @@ versions and identify the core version shipped in the release lockfile.
 
 ## [Unreleased]
 
+## [0.7.2](https://github.com/joshka/betamax/compare/betamax-v0.7.1...betamax-v0.7.2) - 2027-01-02
+
+### Added
+
+- support backtick-quoted strings in tapes ([#443](https://github.com/joshka/betamax/pull/443))
+
+### Fixed
+
+- recognize an empty prompt after a resize on Windows ([#463](https://github.com/joshka/betamax/pull/463))
+
 ## [0.7.1](https://github.com/joshka/betamax/compare/betamax-v0.7.0...betamax-v0.7.1) - 2026-12-31
 
 ### Fixed
