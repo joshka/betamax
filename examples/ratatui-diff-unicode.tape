@@ -21,6 +21,9 @@ Type "v"
 Home
 End
 Type "c"
+# A viewer that gets a key and a resize together can leave the key unread, so wait for each preview
+# before resizing.
+Wait+Screen "Text preview:"
 Resize 250 25
 # The wide footer can appear before the viewer handles "c", so wait for the preview first. Then
 # wait for the footer, the last row drawn, so that State captures the full wide frame.
@@ -36,7 +39,9 @@ End
 Type "c"
 Down
 End
+Wait+Screen "line 3 · byte 104"
 Type "c"
+Wait+Screen "Text preview:"
 Resize 250 25
 # Only the wide preview of all three lines ends this way; the source has no closing quote.
 Wait+Screen 'status=approved"'
