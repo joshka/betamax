@@ -294,6 +294,7 @@ impl TerminalSession for GhosttySession {
     fn write_vt(&mut self, bytes: &[u8]) {
         log_pty_write_start(bytes);
         self.inline_images.write(&mut self.terminal, bytes);
+        self.prompt_marks.follow_redraw(&self.terminal);
         log_pty_write_finish(bytes);
     }
 
@@ -374,6 +375,7 @@ impl TerminalSession for GhosttySession {
     }
 
     fn key_input(&mut self, key: &Key) -> Result<Vec<u8>> {
+        self.prompt_marks.typed();
         key_bytes(key, Some(&self.terminal))
     }
 
@@ -382,6 +384,7 @@ impl TerminalSession for GhosttySession {
     }
 
     fn text_input(&mut self, ch: char) -> Result<Vec<u8>> {
+        self.prompt_marks.typed();
         text_bytes(ch, &self.terminal)
     }
 
@@ -789,6 +792,52 @@ mod tests {
             text: TextSettings::default(),
             theme: TerminalTheme::default(),
         }
+    }
+
+    /// An empty prompt below 30 lines of output, after the window grows from 8 rows to 12.
+    fn resized_at_a_prompt() -> GhosttySession {
+        let mut session = GhosttySession::new(CaptureRequest {
+            grid: TerminalGrid::new(60, 8),
+            ..small_request()
+        })
+        .unwrap();
+        session.write_vt("line\r\n".repeat(30).as_bytes());
+        session.write_vt(b"> \x1b]133;B\x07\x1b]133;D\x07");
+        session.resize(TerminalGrid::new(90, 12)).unwrap();
+        session
+    }
+
+    /// How the Windows console host redraws that prompt: on the row it had before the resize.
+    const CONSOLE_HOST_REDRAW: &[u8] = b"\x1b[8;1H> \x1b[K\x1b[J\x1b[8;3H";
+
+    #[test]
+    fn an_empty_prompt_stays_empty_when_a_resize_redraws_it_on_another_row() {
+        let mut session = resized_at_a_prompt();
+        session.write_vt(CONSOLE_HOST_REDRAW);
+        assert_eq!(
+            session.shell_prompt(),
+            ShellPrompt {
+                count: 1,
+                empty: true,
+                full_screen: false,
+            }
+        );
+    }
+
+    #[test]
+    fn a_prompt_typed_at_after_a_resize_is_not_empty() {
+        let mut session = resized_at_a_prompt();
+        session.write_vt(CONSOLE_HOST_REDRAW);
+        let echo = session.text_input('x').unwrap();
+        session.write_vt(&echo);
+        assert_eq!(
+            session.shell_prompt(),
+            ShellPrompt {
+                count: 1,
+                empty: false,
+                full_screen: false,
+            }
+        );
     }
 
     #[test]
